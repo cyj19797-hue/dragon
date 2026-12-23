@@ -19,6 +19,9 @@
   /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 사진 위에서는 [data-tone="0"]이 밝게 바꾼다. */
   --hover: #16735a;
   --pick: #e2e9da;
+  /* 종류 배지의 바탕 */
+  --badge: #e4e9e0;
+  --badge-web: #dfe9f1;
   --warn: #85451b;
   --warnbg: #f8e9d5;
   --edge: clamp(16px, 4vw, 44px);
@@ -297,14 +300,17 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .summary > li + li { margin-top: var(--gap-block); }
 
 .source-name { display: inline-flex; align-items: center; gap: var(--gap-item); min-width: 0; }
-.kind { flex: none; padding: 0 6px; border: 1px solid var(--edge-line); border-radius: 5px; color: var(--soft); font-size: var(--text-small); font-weight: 500; }
-.kind.web { border-color: #a9bfd0; color: #2f5570; }
+/* 배지는 누를 수 없으므로 테두리 없이 옅은 바탕만 쓴다. */
+.kind { flex: none; padding: 1px 7px; background: var(--badge); border-radius: 5px; color: var(--soft); font-size: var(--text-small); font-weight: 500; }
+.kind.web { background: var(--badge-web); color: #2f5570; }
 /* 먼저 할 일에 쓰는 자료. 상자 없이 아이콘과 굵은 글씨로만 강조한다. */
 .lead-mark { display: inline-flex; flex: none; align-items: center; gap: var(--gap-title); color: var(--go); font-weight: 700; }
 .evidence { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin: var(--gap-item) 0; }
 /* 근거로 쓴 자료의 이름. 파일이면 눌러서 연다. 펼치는 칩과 달리 바탕이 없다. */
 .ref { display: flex; background: transparent; border: 1px solid var(--line); border-radius: 8px; color: var(--soft); font-size: var(--text-sub); }
-button.ref:hover { color: var(--ink); }
+button.ref:hover { background: #fff; border-color: var(--soft); color: var(--ink); }
+/* 웹 자료는 누를 수 없어 상자를 그리지 않는다. */
+span.ref { padding-inline: 0; border-color: transparent; }
 /* 여백은 제목 줄에 둔다. 상자에 두면 테두리 근처를 눌러도 펼쳐지지 않는다. */
 .evidence details { background: #ffffffb8; border: 1px solid var(--line); border-radius: 8px; font-size: var(--text-sub); }
 .ref, .evidence summary, .sources li, .check { padding: var(--source); }
