@@ -297,12 +297,14 @@ summary .kind { flex: none; margin-right: 0; }
 .sources details p, .evidence details p { white-space: pre-wrap; }
 /* ‘열기’ 버튼과 같은 높이다. 버튼이 없는 웹 자료도 카드 높이가 같다. */
 .sources > * + * { margin-top: var(--gap-block); }
-.sources summary { min-height: calc(var(--text-sub) * 1.55 + 12px); }
+.sources summary { min-height: calc(var(--text-sub) * 1.55 + 8px); }
 .sources .error, #files-error { flex-basis: 100%; }
 /* 펼쳐도 ‘열기’ 버튼이 제목 줄 높이에 그대로 있게 위쪽에 맞춘다. */
-.sources li { align-items: flex-start; padding: 12px 10px; background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
+.sources li { align-items: flex-start; padding: 6px 12px; background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
 .sources li + li { margin-top: var(--gap-item); }
 .sources li > button, .setting > button { flex: none; }
+/* 카드 안이라 기본 버튼보다 작다. 바꾸면 위 summary의 높이도 맞춘다. */
+.sources li > button { padding: 3px 10px; }
 
 .task { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--gap-block); }
 .task + .task { margin-top: var(--gap-block); }
