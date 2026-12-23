@@ -91,3 +91,25 @@ def test_endpoint_rejects_unknown_ids(bad):
 
 def test_endpoint_needs_a_token():
     assert client().post("/api/activity-groups", json=BODY, headers={"Authorization": "Bearer no"}).status_code == 401
+
+
+def test_topic_excerpt_is_optional_and_reaches_the_model(monkeypatch):
+    seen = []
+
+    async def model(system, text, schema):
+        seen.append((system, text))
+        return {"works": [item(["A1"]), item(["A2"])]}
+
+    monkeypatch.setattr(grouping, "call_model", model)
+    lectures = [{"id": i, "app": "미리보기", "title": "Lect1.pdf", "minutes": 5} for i in ("a", "b")]
+    lectures[0]["topicExcerpt"] = "운영체제\n프로세스"
+    api = client(grouping.group_activities)
+    assert api.post("/api/activity-groups", json=BODY).status_code == 200
+    assert api.post("/api/activity-groups", json={"activities": lectures, "works": []}).status_code == 200
+    assert seen[0][0] == grouping.SYSTEM and "내용:" not in seen[0][1]
+    assert seen[1][0] == grouping.SYSTEM + grouping.TOPIC_RULE
+    assert "A1 | 미리보기 | Lect1.pdf | 5분 | 내용: 운영체제 프로세스\nA2 | 미리보기 | Lect1.pdf | 5분\n" in seen[1][1]
+    for bad in ("", "가" * 151, "https://example.org/a", "/Users/me/a.pdf"):
+        lectures[0]["topicExcerpt"] = bad
+        assert api.post("/api/activity-groups", json={"activities": lectures, "works": []}).status_code == 422
+    assert len(seen) == 2

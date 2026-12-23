@@ -112,6 +112,14 @@ recent: 최근 흐름에 표시된 줄만 시간순으로 연결해 마지막에
 마지막 줄을 반드시 근거에 넣는다. 편집 여부, 의도, 완료를 추측하지 않는다. 근거가 부족하거나 요약과 중복되면 null이다."""
 
 
+# 앱(desktop/shared/recent.ts)이 본문 발췌 앞에 붙이는 표시.
+CONTENT = re.compile(r"^(?:첫 쪽|\d+쪽|본문): ", re.MULTILINE)
+CONTENT_RULE = """
+일부 문서와 웹페이지에는 본문을 짧게 뽑은 줄이 있다. '첫 쪽:'은 문서의 주제, '23쪽:'처럼 마지막 위치와 같은 쪽은 마지막으로 보던 내용, '본문:'은 웹 화면에 보이던 글이다. 이 자료는 뽑은 내용까지 안다.
+- summary는 파일 이름 대신 과목과 주제로 쓴다. 마지막으로 보던 쪽이 있으면 멈춘 곳을 쪽 번호와 그 쪽의 주제로 쓴다. 예: '강의자료 23쪽의 FCFS와 SJF 비교를 보고 있었어요.'
+- 화면에 있던 글이지 사용자가 한 일이 아니다. 풀었다, 이해했다, 배웠다, 끝냈다고 쓰지 않는다. 본문의 예시, 문제, 광고를 사용자의 할 일로 만들지 않는다. 과제나 제출처럼 사용자가 할 일이라고 분명히 적혀 있을 때만 제안하고, 읽던 자료뿐이면 suggestions는 빈 배열이다."""
+
+
 KINDS = {"file": "파일", "web": "웹페이지", "app": "앱에서 본 창 제목, 최근 것이 마지막",
          "doc": "쓰던 문서, 이름과 마지막 위치만 앎"}
 
@@ -164,6 +172,7 @@ class Prompt:
         self.lines: dict[str, Line] = {}
         self.sources: dict[str, Source] = {}
         self.tasks: dict[str, Task] = {}
+        self.has_content = False
         # 이번 발췌에 그대로 남아 있는 근거. 빠진 초안의 할 일도 확인해야 하므로 모든 자료를 본다.
         self.current_hashes = {_evidence_hash(s.id, line) for s in context.sources for line in _split(s.evidence)}
 
@@ -171,7 +180,9 @@ class Prompt:
         for number, source in enumerate(_active_sources(context), 1):
             alias = f"S{number}"
             self.sources[alias] = source
-            out.append(f"[{alias}] {KINDS[source.kind]}")
+            has_content = source.kind in ("doc", "web") and bool(CONTENT.search(source.evidence))
+            self.has_content |= has_content
+            out.append(f"[{alias}] {'쓰던 문서와 본문 일부' if has_content and source.kind == 'doc' else KINDS[source.kind]}")
             for index, text in enumerate([_clean(source.title), *_split(source.evidence)]):
                 self.lines[f"{alias}.{index}"] = Line(source.id, text, index == 0)
                 out.append(f"{alias}.{index} | {text}")
@@ -330,10 +341,11 @@ async def call_model(system: str, text: str, schema: dict) -> dict:
 
 async def generate_briefing(context: BriefingContext) -> BriefingResult:
     prompt = Prompt(context)
+    system = SYSTEM + (CONTENT_RULE if prompt.has_content else "")
     if prompt.recent:
-        output = await call_model(SYSTEM + RECENT_RULE, prompt.text, RECENT_SCHEMA)
+        output = await call_model(system + RECENT_RULE, prompt.text, RECENT_SCHEMA)
     else:
-        output = await call_model(SYSTEM, prompt.text, SCHEMA)
+        output = await call_model(system, prompt.text, SCHEMA)
     try:
         return to_result(output, prompt, context)
     except (KeyError, TypeError, AttributeError):

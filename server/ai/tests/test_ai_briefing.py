@@ -253,3 +253,28 @@ def test_recent_uses_existing_lines_and_one_call(monkeypatch):
     for refs in (["S3.4"], ["S3.3", "S1.1"], ["S9.2"], []):
         result = convert(ctx, {**output(), "recent": {"evidence": refs, "text": sentence}})
         assert result.summary and result.recentText is None
+
+
+def test_content_rule_only_with_excerpts(monkeypatch):
+    systems, texts = [], []
+
+    async def model(system, text, schema):
+        systems.append(system)
+        texts.append(text)
+        return output()
+
+    monkeypatch.setattr(briefing, "call_model", model)
+    named = {"id": "d", "kind": "doc", "title": "Lect5-1", "evidence": "Lect5-1.pdf\n마지막 위치: 23쪽 (전체 40쪽)"}
+    read = {**named, "evidence": named["evidence"] + "\n첫 쪽: 운영체제\n23쪽: FCFS와 SJF"}
+    for source in (named, read):
+        asyncio.run(briefing.generate_briefing(context(extra=[source])))
+    assert briefing.CONTENT_RULE not in systems[0] and systems[1] == systems[0] + briefing.CONTENT_RULE
+    assert briefing.KINDS["doc"] in texts[0] and briefing.KINDS["doc"] not in texts[1] and "S3.4 | 23쪽: FCFS와 SJF" in texts[1]
+
+
+def test_recent_can_point_to_a_web_page():
+    web = {"id": "w", "kind": "web", "title": "예제", "evidence": "예제\n본문: 평균 대기 시간"}
+    data = context(extra=[web]).model_dump()
+    assert BriefingContext.model_validate({**data, "recent": [{"sourceId": "w", "line": 1}]})
+    with pytest.raises(ValueError):
+        BriefingContext.model_validate({**data, "recent": [{"sourceId": "w", "line": 2}]})

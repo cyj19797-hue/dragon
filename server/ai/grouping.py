@@ -16,6 +16,12 @@ PC에서 쓴 창의 기록을 사람이 하던 일별로 묶는다. 다음에 �
 - 이어서 본 창은 서로 단서가 된다. 과목 페이지 바로 뒤에 연 파일은 그 과목의 자료로 본다.
 - title은 무엇에 대한 어떤 일인지 알아볼 수 있는 20자 이내의 명사구다. 과목, 상품, 장소 이름이 있으면 넣는다. 예: 부산 숙소 고르기, 자료구조 성적 확인, 전기차 보조금 찾아보기. 제목에 없는 내용을 지어내지 않는다."""
 
+TOPIC_RULE = """
+- 줄 끝의 '내용'은 그 문서나 웹페이지에서 짧게 뽑은 글이다. 제목만으로 알 수 없는 과목과 주제를 여기서 확인한다.
+- 제목이 같거나 비슷해도 내용의 과목이나 주제가 다르면 다른 일로 나눈다. 제목이 달라도 같은 과목이나 주제면 한 일로 묶는다. 같은 과목이라도 제출물이나 과제가 다르면 나눈다.
+- title에는 파일 이름 대신 내용에서 확인한 과목이나 주제를 쓴다. 예: 운영체제 공부."""
+
+
 SCHEMA = object_schema(works={
     "type": "array",
     "items": object_schema(
@@ -35,12 +41,14 @@ async def group_activities(request: GroupRequest) -> GroupResult:
     works = {f"W{number}": item for number, item in enumerate(request.works, 1)}
     text = "\n".join([
         "기록",
-        *(f"{alias} | {_line(a.app)} | {_line(a.title)} | {a.minutes}분" for alias, a in activities.items()),
+        *(f"{alias} | {_line(a.app)} | {_line(a.title)} | {a.minutes}분"
+          + (f" | 내용: {_line(a.topicExcerpt)}" if a.topicExcerpt else "") for alias, a in activities.items()),
         "",
         "기존 작업",
         *(f"{alias} | {_line(work.title)}" for alias, work in works.items()),
     ])
-    output = await call_model(SYSTEM, text, SCHEMA)
+    has_topic = any(activity.topicExcerpt for activity in request.activities)
+    output = await call_model(SYSTEM + TOPIC_RULE if has_topic else SYSTEM, text, SCHEMA)
     try:
         return _to_result(output, activities, works)
     except (KeyError, TypeError, AttributeError):
