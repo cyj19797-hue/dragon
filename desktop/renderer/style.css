@@ -300,7 +300,8 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .source-name { display: inline-flex; align-items: center; gap: var(--gap-item); min-width: 0; }
 .kind { flex: none; padding: 0 6px; border: 1px solid var(--edge-line); border-radius: 5px; color: var(--soft); font-size: var(--text-small); font-weight: 500; }
 .kind.web { border-color: #a9bfd0; color: #2f5570; }
-.kind.lead { border-color: var(--go); color: var(--go); }
+/* 먼저 할 일에 쓰는 자료. 상자 없이 아이콘과 굵은 글씨로만 강조한다. */
+.lead-mark { display: inline-flex; flex: none; align-items: center; gap: var(--gap-title); color: var(--go); font-weight: 700; }
 .evidence { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin: var(--gap-item) 0; }
 /* 근거로 쓴 자료의 이름. 파일이면 눌러서 연다. 펼치는 칩과 달리 바탕이 없다. */
 .ref { display: flex; background: transparent; border: 1px solid var(--line); border-radius: 8px; color: var(--soft); font-size: var(--text-sub); }
