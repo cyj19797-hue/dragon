@@ -131,16 +131,22 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return getState()
   }
 
-  /** 파일을 등록할 수 있는 작업인지 확인한다. 선택창을 열기 전과 저장하기 직전에 모두 쓴다. */
-  function requireRecording(id: unknown) {
+  function requireWork(id: unknown) {
     const data = typeof id === 'string' ? dataById.get(id) : undefined
     if (typeof id !== 'string' || !data) throw new Error('작업을 찾을 수 없어요.')
-    if (data.paused) throw new Error('기록이 일시정지된 작업이에요.')
     return { id, data }
   }
 
-  function filePaths(target: unknown) {
-    return (requireRecording(target).data.files ?? []).map(({ path }) => path)
+  /** 파일을 등록할 수 있는 작업인지 확인한다. 선택창을 열기 전과 저장하기 직전에 모두 쓴다. */
+  function requireRecording(target: unknown) {
+    const work = requireWork(target)
+    if (work.data.paused) throw new Error('기록이 일시정지된 작업이에요.')
+    return work
+  }
+
+  /** 등록된 파일의 실제 경로다. Main 밖으로 보내지 않는다. */
+  function getFiles(target: unknown) {
+    return requireWork(target).data.files ?? []
   }
 
   /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
@@ -173,7 +179,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return getState()
   }
 
-  return { getState, createWork, selectWork, requireRecording, filePaths, addFiles }
+  return { getState, createWork, selectWork, requireRecording, getFiles, addFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

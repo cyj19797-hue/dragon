@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { FileSuggestion, WorkState } from '../shared/state'
+import type { FileSuggestion, OpenResult, WorkState } from '../shared/state'
 
 const api = {
   platform: process.platform,
@@ -8,7 +8,8 @@ const api = {
   selectWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:select', workId),
   selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),
   suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
-  addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids)
+  addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),
+  openSources: (workId: string, sourceIds: string[]): Promise<OpenResult> => ipcRenderer.invoke('sources:open', workId, sourceIds)
 }
 contextBridge.exposeInMainWorld('ieoon', api)
 export type Ieoon = typeof api

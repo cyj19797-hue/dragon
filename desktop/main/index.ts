@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
 import { mockState } from './mockState'
+import { openSources } from './openSources'
 import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
+import { checkOpenSources } from './smokeOpen'
 import { checkStorage } from './smokeStorage'
 import { checkSuggestFiles } from './smokeSuggestions'
 import { fileExtensions } from './sourceFile'
@@ -195,13 +197,14 @@ async function openWindow() {
     await checkSelectWork(win)
     await checkSelectFiles(win, dataDir)
     await checkSuggestFiles(win, dataDir)
+    await checkOpenSources(win, dataDir, (id, paths) => getStore().addFiles(id, paths))
     await checkStorage(win, dataDir, async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
       win.webContents.reload()
       await loaded
     })
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, storage, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, storage, React')
     app.exit(0)
   }
 }
@@ -245,11 +248,16 @@ async function main() {
   })
   ipcMain.handle('files:suggest', (event, id: unknown) => {
     assertMainFrame(event)
-    return suggestFiles(getStore().filePaths(id))
+    getStore().requireRecording(id)
+    return suggestFiles(getStore().getFiles(id).map(({ path }) => path))
   })
   ipcMain.handle('files:add-suggested', (event, id: unknown, ids: unknown) => {
     assertMainFrame(event)
     return getStore().addFiles(id, suggestedPaths(ids))
+  })
+  ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
+    assertMainFrame(event)
+    return openSources(getStore().getFiles(id), sourceIds)
   })
   start()
   app.on('activate', () => {

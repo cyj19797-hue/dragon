@@ -8,8 +8,9 @@ export default function App() {
   const [creating, setCreating] = useState(false)
   const [selectingId, setSelectingId] = useState<string | null>(null)
   const [pickingFiles, setPickingFiles] = useState(false)
-  const [error, setError] = useState<{ from: 'create' | 'select' | 'files'; message: string } | null>(null)
-  // 생성, 전환, 파일 등록은 한 번에 하나만 실행해 늦은 응답이 화면을 덮지 않게 한다.
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState<{ from: 'create' | 'select' | 'files' | 'open'; message: string } | null>(null)
+  // 생성, 전환, 파일 등록, 자료 열기는 한 번에 하나만 실행해 늦은 응답이 화면을 덮지 않게 한다.
   // state는 다음 렌더링부터 반영되므로 연속 입력은 ref로 막는다.
   const busy = useRef(false)
 
@@ -81,15 +82,34 @@ export default function App() {
     }
   }
 
-  const pending = creating || pickingFiles || selectingId !== null
+  async function handleOpen({ id, sources }: { id: string; sources: WorkState['sources'] }) {
+    if (busy.current) return
+    busy.current = true
+    setOpening(true)
+    setError(null)
+    try {
+      const { failed } = await window.ieoon.openSources(id, sources.map(source => source.id))
+      const titles = sources.filter(source => failed.includes(source.id)).map(({ title }) => title)
+      if (titles.length) setError({ from: 'open', message: `열지 못한 자료: ${titles.join(', ')}. 파일을 옮기거나 지웠는지 확인해 주세요.` })
+    } catch {
+      setError({ from: 'open', message: '자료를 열지 못했어요. 다시 시도해 주세요.' })
+    } finally {
+      busy.current = false
+      setOpening(false)
+    }
+  }
+
+  const pending = creating || opening || pickingFiles || selectingId !== null
   const createError = error?.from === 'create' ? error.message : ''
   const selectError = error?.from === 'select' ? error.message : ''
   const filesError = error?.from === 'files' ? error.message : ''
+  const openError = error?.from === 'open' ? error.message : ''
   const shownId = selectingId ?? state?.workId
   const work = state?.works.find(item => item.id === shownId)
   const briefing = state?.briefing
   const current = briefing && briefing.workId === state.workId &&
     briefing.revision === state.revision && briefing.tasksRevision === state.tasksRevision
+  const next = current ? briefing.suggestions[0] : undefined
   return (
     <main>
       <header>
@@ -119,12 +139,22 @@ export default function App() {
             {current && briefing.summary.length
               ? briefing.summary.map(({ text }, index) => <p key={index}>{text}</p>)
               : <p>아직 이 작업의 최신 요약이 없어요.</p>}
-            {current && briefing.suggestions[0] && <p>먼저 할 일 · {briefing.suggestions[0].action}</p>}
+            {next && <>
+              <p>먼저 할 일 · {next.action}</p>
+              <button type="button" disabled={pending} onClick={() => void handleOpen({
+                id: work.id, sources: state.sources.filter(({ id }) => next.sourceIds.includes(id))
+              })}>이어하기</button>
+            </>}
+            {openError && <p id="open-error" role="alert">{openError}</p>}
             <div className="sources">
-              {state.sources.map(({ id, kind, title, evidence }) => <details key={id}>
-                <summary>{kind === 'file' ? '파일' : '웹'} · {title}</summary>
-                <p>{evidence || '내용이 비어 있어요.'}</p>
-              </details>)}
+              {state.sources.map(source => <div className="source" key={source.id}>
+                <details>
+                  <summary>{source.kind === 'file' ? '파일' : '웹'} · {source.title}</summary>
+                  <p>{source.evidence || '내용이 비어 있어요.'}</p>
+                </details>
+                {source.kind === 'file' && <button type="button" disabled={pending} aria-label={`${source.title} 열기`}
+                  onClick={() => void handleOpen({ id: work.id, sources: [source] })}>열기</button>}
+              </div>)}
               {window.ieoon.platform === 'darwin' && !state.paused &&
                 <Suggestions key={`${work.id}:${state.sources.length}`} workId={work.id} disabled={pending}
                   auto={state.sources.length === 0}

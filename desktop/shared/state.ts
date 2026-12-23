@@ -48,3 +48,9 @@ export interface FileSuggestion {
   lastUsedAt: string | null
   modifiedAt: string
 }
+
+/** 자료 ID별 열기 결과. */
+export interface OpenResult {
+  opened: string[]
+  failed: string[]
+}
