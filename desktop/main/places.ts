@@ -3,33 +3,13 @@ import { promisify } from 'node:util'
 import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, parse } from 'node:path'
+import { isPlace, type Place } from './place'
 import { isUserFile } from './recentFiles'
+import { goWindowsPlace, openWindowsDocument } from './windows'
 
 const run = promisify(execFile)
 
-/** 문서에서 마지막으로 보거나 편집하던 곳. */
-export interface Place {
-  unit: 'slide' | 'page' | 'sheet'
-  at: number
-  /** 전체 개수. */
-  of?: number
-  /** 시트 이름. */
-  name?: string
-}
-
-export const isPlace = (value: unknown): value is Place => {
-  const place = value as Place | null
-  return typeof place === 'object' && place !== null && ['slide', 'page', 'sheet'].includes(place.unit) &&
-    Number.isSafeInteger(place.at) && place.at > 0 && (place.of === undefined || Number.isSafeInteger(place.of)) &&
-    (place.name === undefined || typeof place.name === 'string')
-}
-
-/** 화면과 AI에 보여 줄 말. 예: 7번 슬라이드 (전체 12장) */
-export function describePlace({ unit, at, of, name }: Place) {
-  if (unit === 'sheet') return name ? `‘${name}’ 시트` : `${at}번째 시트`
-  const total = of && of >= at ? ` (전체 ${of}${unit === 'slide' ? '장' : '쪽'})` : ''
-  return unit === 'slide' ? `${at}번 슬라이드${total}` : `${at}쪽${total}`
-}
+export { describePlace, isPlace, type Place } from './place'
 
 const documentExtensions = [
   'pdf', 'ppt', 'pptx', 'key', 'show', 'xls', 'xlsx', 'xlsm', 'numbers', 'cell', 'doc', 'docx', 'pages', 'hwp', 'hwpx'
@@ -243,7 +223,8 @@ function run([path, page]) {
 // 테스트가 실제 앱을 띄우지 않도록 바꿔 끼울 수 있게 둔다.
 export const documentOpener = {
   /** 쓰던 앱으로 문서를 연다. 그 앱을 지웠으면 기본 앱으로 연다. */
-  open: async (path: string, bundle: string) => {
+  open: async (path: string, bundle: string, place?: Place) => {
+    if (process.platform === 'win32') return openWindowsDocument(path, bundle, place)
     const options = { timeout: 10_000 }
     // 바꿔 여는 앱은 이미 열린 파일을 또 열면 복사본을 만든다. 열려 있으면 그 창을 앞으로 가져온다.
     if (importsFrom(bundle)?.includes(extname(path).slice(1).toLowerCase())) {
@@ -254,6 +235,7 @@ export const documentOpener = {
   },
   /** 연 문서를 마지막 위치로 옮긴다. */
   go: async (path: string, bundle: string, place: Place) => {
+    if (process.platform === 'win32') return goWindowsPlace(path, bundle, place)
     const name = basename(path)
     const script = bundle === 'com.apple.Preview' ? null : goScript(bundle)
     if (bundle !== 'com.apple.Preview' && !script) return

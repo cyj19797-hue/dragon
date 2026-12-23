@@ -51,6 +51,8 @@ Main만 `app.getPath('userData')/ieoon-data`에 저장한다. macOS에서는 `~/
 - Windows는 따로 권한이 필요 없다. `main/windows.ts`가 PowerShell 프로세스 하나를 숨긴 채 띄워 두고 창을 읽으며, 앱이 꺼지면 함께 끝난다. 앱은 실행 파일 이름(`win.chrome`)으로 구분한다.
 - Windows의 Chromium 계열 브라우저는 시크릿 창인지 확인하지 못하면 기록하지 않는다. Firefox는 제목으로만 거른다.
 - Windows는 창이 연 파일의 위치를 알려 주지 않는다. 창 제목의 파일 이름을 최근 문서, 검색 색인, 앱의 실행 인자에서 찾아 하나로 정해질 때만 기록한다. 이름이 같은 파일이 여럿이면 창 제목만 남긴다.
+- Windows의 마지막 위치는 `main/windows.ts`가 다룬다. PowerPoint(슬라이드)와 Excel(시트)은 앱에 물어 읽고 그 위치로 옮긴다. Edge·Chrome 같은 Chromium 브라우저로 연 이 PC의 PDF는 쪽 번호 칸을 읽고 `#page=`로 연다. 한쇼와 한컴 PDF는 읽기만 하고, 다시 열 때는 미니 팝업에 글로 알린다. Acrobat, 워드, 한글은 파일만 연다.
+- 브라우저가 이 PC의 PDF를 열었는지 알기 위해 주소창을 확인한다. 웹 주소는 PowerShell 프로세스 밖으로 넘기지 않고 저장하지 않는다. 한 화면에 여러 쪽이 보이면 브라우저가 다음 쪽 번호를 알려 줄 수 있다.
 - Windows에서 앱 자료를 열면 실행 중인 창을 앞으로 가져오고, 없으면 설치된 앱을 찾아 연다. 설정·계산기처럼 ApplicationFrameHost로 뜨는 스토어 앱은 기록하지 않는다.
 - 파일 링크를 만들 권한이 없는 Windows에서는 `npm test`가 링크를 쓰는 항목만 건너뛰고 SKIP을 출력한다.
 - 설치한 앱은 동의하면 PC 로그인 때 자동으로 켜진다. 개발용 실행(`npm run start:mac`)은 자동으로 켜지지 않는다. 창을 닫아도 트레이(메뉴 막대)에서 계속 기록한다.

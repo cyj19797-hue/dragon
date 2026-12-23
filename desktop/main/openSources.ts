@@ -36,8 +36,8 @@ export async function openSources(
       if (doc) {
         // 등록한 뒤 다른 파일을 가리키는 링크로 바뀌었으면 열지 않는다.
         if (resolveDocument(doc.path) !== doc.path) throw new Error('Document was replaced')
-        if (process.platform === 'darwin') {
-          await documentOpener.open(doc.path, doc.bundle)
+        if (['darwin', 'win32'].includes(process.platform)) {
+          await documentOpener.open(doc.path, doc.bundle, doc.place)
           // 이동하지 못해도 문서는 열렸다.
           if (doc.place) await documentOpener.go(doc.path, doc.bundle, doc.place).catch(() => {})
         } else {

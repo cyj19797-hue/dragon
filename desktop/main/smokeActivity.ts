@@ -8,7 +8,7 @@ import { createHandover, mergeWindows, type Group } from './handover'
 import { appLauncher, openSources } from './openSources'
 import { describePlace, documentOpener, pickImported, splitPlace } from './places'
 import { popupOf } from './popup'
-import { fileNames, findOpenFile, findWindowsRecent, openWindowsApp, pathsIn, readWindowsFront } from './windows'
+import { fileNames, findOpenFile, findWindowsRecent, localPath, openWindowsApp, pathsIn, readWindowsFront } from './windows'
 import { openStore } from './workStore'
 
 function assert(ok: boolean, message: string): asserts ok {
@@ -50,6 +50,13 @@ async function checkWindows(base: string) {
 
   const shared = `\\\\localhost\\${second.replace(':', '$')}`
   assert(await findOpenFile('notepad++', `${shared} - Notepad++`, recent, async () => [shared]) === undefined, 'Network path was opened')
+
+  // 앱이 알려 준 경로는 이 PC의 파일일 때만 쓴다.
+  const pdf = join(dir, '논문 1.pdf')
+  writeFileSync(pdf, '')
+  const typed = pdf.replaceAll('\\', '/')
+  for (const value of [pdf, typed, `${typed}#page=3`, `file:///${encodeURI(typed)}#page=3`]) assert(localPath(value) === pdf, `Path was not read: ${value}`)
+  for (const value of [null, 'https://example.com/논문 1.pdf', shared, dir, join(dir, '없음.pdf')]) assert(!localPath(value), `Unexpected path: ${value}`)
 
   // 감지 프로세스가 실제로 답하고, 이상한 앱 이름은 열지 않는다. 읽은 창은 어디에도 남기지 않는다.
   await readWindowsFront(['win.'])
@@ -211,7 +218,7 @@ export async function checkActivity(base: string) {
   try {
     const openAll = () => openSources([], [], store.getDocs(docWork), [doc.id])
     assert((await openAll()).opened.join() === doc.id, 'Document was not opened')
-    assert(steps.join() === (process.platform === 'darwin' ? 'open:true,go:9' : 'open:true'), 'Unexpected document steps')
+    assert(steps.join() === (['darwin', 'win32'].includes(process.platform) ? 'open:true,go:9' : 'open:true'), 'Unexpected document steps')
     rmSync(paper)
     assert((await openAll()).failed.join() === doc.id, 'Missing document was opened')
   } finally {

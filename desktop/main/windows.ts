@@ -4,11 +4,15 @@ import { readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, isAbsolute, join, parse } from 'node:path'
 import { createInterface } from 'node:readline'
+import { pathToFileURL } from 'node:url'
 import type { Sample } from './activity'
+import { isPlace, type Place } from './place'
 
 /** Windows에는 번들 ID가 없어 실행 파일 이름으로 앱을 구분한다. 예: win.chrome */
 const prefix = 'win.'
 const timeoutMs = 8000
+/** 처음에는 PowerShell이 준비되는 시간까지 기다린다. PC가 바쁘면 몇 초가 걸린다. */
+const firstTimeoutMs = 30_000
 
 // 한 줄을 받을 때마다 한 줄로 답한다. 앱이 꺼지면 입력이 끊겨 스스로 끝난다.
 // 요청은 UTF-8 JSON을 base64로 바꿔 보내므로 값이 명령으로 실행되지 않는다.
@@ -25,12 +29,144 @@ Add-Type -Namespace Ieoon -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
 [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool on);
 [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr c, string k, string t);
+[DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IDispatch)] out object o);
+public static object Native(IntPtr h) {
+  var iid = new Guid("00020400-0000-0000-C000-000000000046");
+  object found;
+  return AccessibleObjectFromWindow(h, 0xFFFFFFF0, ref iid, out found) == 0 ? found : null;
+}
 '@
 $chromium = 'chrome', 'chromium', 'msedge', 'whale', 'brave', 'vivaldi', 'opera'
 $root = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), 'BrowserRootView'
 
-function Read-Front($excluded) {
-  $h = [Ieoon.Win]::GetForegroundWindow()
+$webPage = ''
+$webUntil = [DateTime]::MinValue
+function New-Condition($property, $value) {
+  New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::$property), $value
+}
+$inside = [Windows.Automation.TreeScope]::Descendants
+$edit = New-Condition 'ControlTypeProperty' ([Windows.Automation.ControlType]::Edit)
+
+function Read-Value($element) {
+  $pattern = $null
+  if ($element.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { $pattern.Current.Value }
+}
+
+# 쪽 번호 칸 바로 뒤에 있는 전체 쪽수를 읽는다. 예: '/ 5', 'of 5'
+function Read-Total($element) {
+  $next = $element
+  foreach ($step in 1..2) {
+    $next = [Windows.Automation.TreeWalker]::ControlViewWalker.GetNextSibling($next)
+    if (-not $next) { return $null }
+    if ($next.Current.Name -match '^(?:/|of)?\\s*(\\d+)$') { return [int]$Matches[1] }
+  }
+  # 아무것도 돌려주지 않으면 JSON에 빈 객체가 들어간다.
+  $null
+}
+
+# 막 켜진 Excel은 실행 중인 앱 목록에 없을 수 있어 창에서 바로 연결한다.
+function Get-Excel($h) {
+  $desk = [Ieoon.Win]::FindWindowEx($h, [IntPtr]::Zero, 'XLDESK', [NullString]::Value)
+  $view = [Ieoon.Win]::FindWindowEx($desk, [IntPtr]::Zero, 'EXCEL7', [NullString]::Value)
+  if ($desk -ne [IntPtr]::Zero -and $view -ne [IntPtr]::Zero) { [Ieoon.Win]::Native($view) }
+}
+
+# 열린 문서의 경로와 위치만 읽고 내용은 읽지 않는다. 앱이 바쁘거나 알려 주지 않으면 없는 것으로 본다.
+function Read-Document($name, $h, $title) {
+  try {
+    if ($name -eq 'powerpnt') {
+      $app = [Runtime.InteropServices.Marshal]::GetActiveObject('PowerPoint.Application')
+      $deck = $app.ActivePresentation
+      $at = if ($app.SlideShowWindows.Count) { $app.SlideShowWindows.Item(1).View.Slide.SlideIndex } else { $app.ActiveWindow.View.Slide.SlideIndex }
+      return @{ path = $deck.FullName; place = @{ unit = 'slide'; at = $at; of = $deck.Slides.Count } }
+    }
+    if ($name -eq 'excel') {
+      $window = Get-Excel $h
+      $sheet = $window.ActiveSheet
+      $book = $sheet.Parent
+      return @{ path = $book.FullName; place = @{ unit = 'sheet'; at = $sheet.Index; of = $book.Sheets.Count; name = $sheet.Name } }
+    }
+    if ($name -eq 'hshow') {
+      foreach ($label in [Windows.Automation.AutomationElement]::FromHandle($h).FindAll($inside, (New-Condition 'ClassNameProperty' 'Label'))) {
+        if ($label.Current.Name -match '^(?:슬라이드|Slide) (\\d+)\\s*/\\s*(\\d+)$') { return @{ place = @{ unit = 'slide'; at = [int]$Matches[1]; of = [int]$Matches[2] } } }
+      }
+    }
+    if ($name -eq 'hpdf') {
+      $bar = [Windows.Automation.AutomationElement]::FromHandle($h).FindFirst($inside, (New-Condition 'ClassNameProperty' 'StatusBarImpl'))
+      $box = $bar.FindFirst($inside, $edit)
+      return @{ place = @{ unit = 'page'; at = [int]$box.Current.Name; of = Read-Total $box } }
+    }
+    if ($chromium -contains $name -and ($script:webPage -ne "$h|$title" -or [DateTime]::UtcNow -gt $script:webUntil)) {
+      # PDF의 제목은 파일 이름과 다를 수 있어 주소로 구분한다. 웹 주소는 돌려주지도 저장하지도 않는다.
+      $window = [Windows.Automation.AutomationElement]::FromHandle($h)
+      $address = Read-Value ($window.FindFirst($inside, (New-Condition 'ClassNameProperty' 'OmniboxViewViews')))
+      if ($address -notmatch '^(?:file:///)?[a-z]:/[^?]*\\.pdf(?:#.*)?$') {
+        # 같은 웹 페이지를 보는 동안에는 30초마다만 다시 확인한다. 여는 중이면 주소가 비어 있다.
+        if ($address) { $script:webPage = "$h|$title"; $script:webUntil = [DateTime]::UtcNow.AddSeconds(30) }
+        return @{}
+      }
+      # 이름까지 조건에 넣으면 Edge가 찾지 못한다.
+      $box = $window.FindAll($inside, $edit) | Where-Object { $_.Current.Name -in '페이지 번호', 'Page number' } | Select-Object -First 1
+      if (-not $box) { return @{ path = $address } }
+      return @{ path = $address; place = @{ unit = 'page'; at = [int](Read-Value $box); of = Read-Total $box } }
+    }
+  } catch { }
+  @{}
+}
+
+# 방금 연 문서가 준비됐으면 그 위치로 옮긴다. 다른 문서는 건드리지 않는다.
+function Move-Document($ask) {
+  $isOurs = { param($item) $item.FullName -eq $ask.path -or ($item.FullName -like 'http*' -and $item.Name -eq $ask.file) }
+  try {
+    if ($ask.name -eq 'powerpnt') {
+      $app = [Runtime.InteropServices.Marshal]::GetActiveObject('PowerPoint.Application')
+      foreach ($deck in $app.Presentations) {
+        if (-not (& $isOurs $deck) -or -not $deck.Windows.Count) { continue }
+        if ($ask.at -gt $deck.Slides.Count) { return 'gone' }
+        $deck.Windows.Item(1).Activate()
+        $deck.Windows.Item(1).View.GotoSlide([int]$ask.at)
+        return 'ok'
+      }
+    }
+    if ($ask.name -eq 'excel') {
+      $books = foreach ($process in Get-Process excel -ErrorAction SilentlyContinue) {
+        $window = Get-Excel $process.MainWindowHandle
+        if ($window) { $window.Application.Workbooks }
+      }
+      foreach ($book in $books) {
+        if (-not (& $isOurs $book)) { continue }
+        # 시트 순서가 바뀌었을 수 있어 이름으로 먼저 찾는다.
+        $sheet = $book.Sheets | Where-Object { $ask.sheet -and $_.Name -eq $ask.sheet } | Select-Object -First 1
+        if (-not $sheet -and $ask.at -le $book.Sheets.Count) { $sheet = $book.Sheets.Item([int]$ask.at) }
+        if (-not $sheet) { return 'gone' }
+        $book.Activate()
+        $sheet.Activate()
+        return 'ok'
+      }
+    }
+  } catch { }
+  'wait'
+}
+
+function Find-App($name) {
+  $running = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
+  if ($running) { return $running.Path }
+  foreach ($hive in 'HKCU:', 'HKLM:') {
+    $entry = Get-Item -LiteralPath "$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\$name.exe" -ErrorAction SilentlyContinue
+    if ($entry -and $entry.GetValue('')) { return $entry.GetValue('').Trim('"') }
+  }
+  $links = New-Object -ComObject WScript.Shell
+  foreach ($folder in 'Programs', 'CommonPrograms') {
+    foreach ($link in Get-ChildItem -LiteralPath ([Environment]::GetFolderPath($folder)) -Filter *.lnk -Recurse -ErrorAction SilentlyContinue) {
+      $target = $links.CreateShortcut($link.FullName).TargetPath
+      if ([IO.Path]::GetFileName($target) -eq "$name.exe") { return $target }
+    }
+  }
+}
+
+function Read-Front($excluded, $window) {
+  $h = if ($window) { [IntPtr][int64]$window } else { [Ieoon.Win]::GetForegroundWindow() }
   $id = [uint32]0
   [void][Ieoon.Win]::GetWindowThreadProcessId($h, [ref]$id)
   if (-not $id) { return $null }
@@ -47,7 +183,8 @@ function Read-Front($excluded) {
   $app = ''
   try { $app = $process.MainModule.FileVersionInfo.FileDescription } catch { }
   if (-not $app) { $app = $process.ProcessName }
-  @{ name = $name; app = ($app.Trim() -replace '\\.exe$', ''); title = $text.ToString() }
+  $document = Read-Document $name $h $text.ToString()
+  @{ name = $name; app = ($app.Trim() -replace '\\.exe$', ''); title = $text.ToString(); path = $document.path; place = $document.place }
 }
 
 function Search-Index($home_, $condition) {
@@ -97,7 +234,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   $answer = @{ ok = $true; value = $null }
   try {
     $ask = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) | ConvertFrom-Json
-    if ($ask.command -eq 'front') { $answer.value = Read-Front $ask.excluded }
+    if ($ask.command -eq 'front') { $answer.value = Read-Front $ask.excluded $ask.window }
     elseif ($ask.command -eq 'named') { $answer.value = @(Search-Index $ask.home (Join-Names 'System.FileName' $ask.names)) }
     elseif ($ask.command -eq 'recent') {
       $since = [DateTime]::UtcNow.AddDays(-7).ToString('yyyy-MM-dd HH:mm:ss')
@@ -107,9 +244,16 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       $answer.value = @(Get-CimInstance Win32_Process -Filter "Name = '$($ask.name).exe'" -Property CommandLine | ForEach-Object { [string]$_.CommandLine })
     }
     elseif ($ask.command -eq 'open') { Open-App $ask.name }
+    elseif ($ask.command -eq 'openWith') {
+      $app = Find-App $ask.name
+      if ($app -and (Test-Path -LiteralPath $app)) { Start-Process -FilePath $app -ArgumentList ('"' + $ask.target + '"'); $answer.value = $true }
+    }
+    elseif ($ask.command -eq 'go') { $answer.value = Move-Document $ask }
     else { throw 'Unknown command' }
   } catch { $answer = @{ ok = $false } }
   [Console]::Out.WriteLine((ConvertTo-Json -Compress -Depth 4 $answer))
+  # 문서 앱을 붙잡고 있으면 사용자가 닫아도 끝나지 않는다.
+  if ($ask.command -eq 'go' -or $ask.command -eq 'front') { [GC]::Collect(); [GC]::WaitForPendingFinalizers() }
 }`
 
 interface Helper {
@@ -125,13 +269,15 @@ function startHelper(): Helper {
   let settle: ((line: string | null) => void) | undefined
   let queue: Promise<unknown> = Promise.resolve()
   let ended = false
+  let ready = false
   const self: Helper = {
     ask(request) {
       const result = queue.then(() => new Promise<unknown>((resolve, reject) => {
         if (ended) return reject(new Error('Helper is not running'))
-        const timer = setTimeout(end, timeoutMs)
+        const timer = setTimeout(end, ready ? timeoutMs : firstTimeoutMs)
         settle = line => {
           settle = undefined
+          ready = true
           clearTimeout(timer)
           try {
             const answer = JSON.parse(line ?? 'null') as { ok: boolean; value?: unknown } | null
@@ -258,20 +404,39 @@ export async function findOpenFile(name: string, title: string, folder = recentF
   return found.size === 1 ? [...found][0] : undefined
 }
 
+/** 앱이 알려 준 경로. 클라우드 주소이거나 이 PC에 없는 파일이면 쓰지 않는다. */
+export function localPath(value: unknown) {
+  if (typeof value !== 'string') return undefined
+  const plain = value.replace(/^file:\/\/\//i, '').replace(/(\.pdf)#.*$/i, '$1')
+  // 브라우저 주소창에는 공백 같은 글자가 %20으로 남아 있을 수 있다.
+  for (const read of [() => plain, () => decodeURIComponent(plain)]) {
+    try {
+      const path = read()
+      if (isLocal(path) && statSync(path).isFile()) return realpathSync.native(path)
+    } catch { /* 다음 방법으로 읽는다. */ }
+  }
+  return undefined
+}
+
 let last: { key: string; path?: string; until: number } | undefined
 
-/** 맨 앞 창의 앱, 제목, 열린 파일 위치를 읽는다. 제외할 앱과 시크릿 창은 제목을 읽지 않는다. */
-export async function readWindowsFront(excluded: string[]): Promise<Sample | null> {
-  const value = await ask({ command: 'front', excluded: excluded.filter(item => item.startsWith(prefix)) }) as
-    { name: string; app: string; title: string } | null
+/** 맨 앞 창의 앱, 제목, 열린 파일과 멈춘 곳을 읽는다. 제외할 앱과 시크릿 창은 제목을 읽지 않는다. window는 시험할 때만 창을 지정한다. */
+export async function readWindowsFront(excluded: string[], window?: number): Promise<Sample | null> {
+  const value = await ask({ command: 'front', window, excluded: excluded.filter(item => item.startsWith(prefix)) }) as
+    { name: string; app: string; title: string; path?: unknown; place?: Place | null } | null
   if (!value?.title) return null
+  const { of, name, ...where } = value.place ?? {}
+  const place = { ...where, ...(of && { of }), ...(name && { name: name.slice(0, 100) }) }
+  const found = { app: value.app, bundle: `${prefix}${value.name}`, title: value.title, ...(isPlace(place) && { place }) }
+  const exact = localPath(value.path)
+  if (exact) return { ...found, path: exact }
   const key = JSON.stringify([value.name, value.title])
   // 방금 만든 파일은 색인에 늦게 올라올 수 있어 못 찾았으면 1분 뒤에 다시 찾는다.
   if (last?.key !== key || last.until < Date.now()) {
     const path = await findOpenFile(value.name, value.title).catch(() => undefined)
     last = { key, path, until: path ? Infinity : Date.now() + 60_000 }
   }
-  return { app: value.app, bundle: `${prefix}${value.name}`, title: value.title, ...(last.path && { path: last.path }) }
+  return { ...found, ...(last.path && { path: last.path }) }
 }
 
 /** 실행 중이면 그 창을 앞으로 가져오고, 아니면 설치된 앱을 찾아 연다. */
@@ -279,6 +444,26 @@ export async function openWindowsApp(bundle: string) {
   const name = bundle.startsWith(prefix) ? bundle.slice(prefix.length) : ''
   if (!isAppName(name)) throw new Error('Unknown app')
   await ask({ command: 'open', name })
+}
+
+/** 쓰던 앱으로 문서를 연다. 브라우저의 PDF는 주소로 쪽까지 지정한다. 그 앱을 찾지 못하면 기본 앱으로 연다. */
+export async function openWindowsDocument(path: string, bundle: string, place?: Place) {
+  const name = bundle.slice(prefix.length)
+  const target = browserNames.test(name) ? pathToFileURL(path).href + (place?.unit === 'page' ? `#page=${place.at}` : '') : path
+  if (bundle.startsWith(prefix) && isAppName(name) && await ask({ command: 'openWith', name, target }).catch(() => null) === true) return
+  const message = await shell.openPath(path)
+  if (message) throw new Error(message)
+}
+
+/** PowerPoint와 Excel은 문서가 열릴 때까지 기다렸다가 마지막 위치로 옮긴다. 다른 앱은 옮기는 방법이 없다. */
+export async function goWindowsPlace(path: string, bundle: string, place: Place) {
+  const name = bundle.slice(prefix.length)
+  if (!['powerpnt', 'excel'].includes(name)) return
+  for (let tries = 0; tries < 24; tries++) {
+    const answer = await ask({ command: 'go', name, path, file: basename(path), at: place.at, sheet: place.name ?? '' })
+    if (answer !== 'wait') return
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
 }
 
 /** 최근 7일 안에 열었거나 수정한 파일. 파일은 열지 않는다. 연 횟수는 Windows가 남기지 않는다. */
