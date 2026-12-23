@@ -178,7 +178,7 @@ export default function App() {
           {createError && <p id="create-error" role="alert">{createError}</p>}
         </form>}
       </section>
-      <footer>이어온 데스크톱 · {window.ieoon?.platform === 'darwin' ? 'macOS' : window.ieoon?.platform}</footer>
+      <footer>이어온 데스크톱 · {window.ieoon?.platform === 'darwin' ? 'macOS' : window.ieoon?.platform} · 창을 닫아도 메뉴 막대에서 계속 기록해요. 완전히 끝내려면 메뉴 막대 아이콘에서 종료하세요.</footer>
     </main>
   )
 }

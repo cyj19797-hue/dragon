@@ -1,0 +1,52 @@
+import { app, BrowserWindow, powerMonitor, type Menu } from 'electron'
+
+function assert(ok: boolean, message: string): asserts ok {
+  if (!ok) throw new Error(message)
+}
+
+/** 실제로 화면을 잠그지 않고 OS 이벤트만 대신 보낸다. 창은 실제로 띄우되 사용자의 포커스는 빼앗지 않는다. */
+export async function checkBackground(win: BrowserWindow, menu: Menu) {
+  const originalFocus = app.focus
+  let focused = 0
+  app.focus = () => { focused++ }
+  win.show = () => win.showInactive()
+  const expect = async (visible: boolean, message: string) => {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    assert(win.isVisible() === visible, message)
+    assert(BrowserWindow.getAllWindows().length === 1, `${message}: not a single window`)
+  }
+  const openFromTray = () => menu.getMenuItemById('open')?.click()
+  try {
+    assert(!!menu.getMenuItemById('quit'), 'Quit menu is missing')
+    powerMonitor.emit('resume')
+    await expect(false, 'Resume showed the window')
+    powerMonitor.emit('unlock-screen')
+    powerMonitor.emit('unlock-screen')
+    await expect(true, 'Unlock did not show the window')
+    assert(focused === 2, 'Unlock did not focus the app')
+
+    powerMonitor.emit('lock-screen')
+    await expect(false, 'Lock did not hide the window')
+    openFromTray()
+    app.emit('activate')
+    app.emit('second-instance')
+    powerMonitor.emit('resume')
+    await expect(false, 'Window was shown while locked')
+    powerMonitor.emit('unlock-screen')
+    await expect(true, 'Unlock did not restore the window')
+
+    // 창을 닫아도 앱과 화면 상태가 남고 트레이에서 다시 연다.
+    win.close()
+    await expect(false, 'Close did not hide the window')
+    assert(!win.isDestroyed(), 'Close destroyed the window')
+    openFromTray()
+    await expect(true, 'Tray did not reopen the window')
+    win.close()
+    await expect(false, 'Second close did not hide the window')
+    powerMonitor.emit('unlock-screen')
+    await expect(true, 'Unlock did not reopen a closed window')
+    win.hide()
+  } finally {
+    app.focus = originalFocus
+  }
+}

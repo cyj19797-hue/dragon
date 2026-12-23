@@ -4,10 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
+import { startBackground } from './background'
 import { mockState } from './mockState'
 import { openSources } from './openSources'
 import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
+import { checkBackground } from './smokeBackground'
 import { checkOpenSources } from './smokeOpen'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
@@ -185,20 +187,24 @@ async function checkSelectWork(win: BrowserWindow) {
   if (uiError) throw new Error(uiError)
 }
 
+let background: ReturnType<typeof startBackground>
+
 async function openWindow() {
   const win = new BrowserWindow({
     title: '이어온', width: 1000, height: 700, minWidth: 480, minHeight: 420,
-    backgroundColor: '#f5f7f5', show: !smoke,
+    backgroundColor: '#f5f7f5', show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true, contextIsolation: true, nodeIntegration: false
     }
   })
+  background.keep(win)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', event => event.preventDefault())
   const url = process.env.ELECTRON_RENDERER_URL
   if (!app.isPackaged && !smoke && url) await win.loadURL(url)
   else await win.loadFile(join(__dirname, '../renderer/index.html'))
+  if (!smoke) background.show()
 
   if (smoke) {
     const ok = await win.webContents.executeJavaScript(`new Promise(resolve => {
@@ -222,14 +228,16 @@ async function openWindow() {
     await checkSuggestFiles(win, dataDir)
     await checkOpenSources(win, dataDir, registerFiles)
     await checkWatchFiles(win, dataDir, registerFiles)
+    await checkBackground(win, background.menu)
     await checkStorage(win, dataDir, async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
       win.webContents.reload()
       await loaded
     })
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, onChange, storage, React')
-    app.exit(0)
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, onChange, background, storage, React')
+    // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
+    background.menu.getMenuItemById('quit')?.click()
   }
 }
 
@@ -246,6 +254,7 @@ function assertMainFrame(event: IpcMainInvokeEvent) {
 
 async function main() {
   await app.whenReady()
+  background = startBackground({ openWindow: start, refresh: () => refresh(), detectLock: !smoke })
   ipcMain.handle('state:get', event => {
     assertMainFrame(event)
     return getStore().getState()
@@ -284,17 +293,8 @@ async function main() {
     return openSources(getStore().getFiles(id), sourceIds)
   })
   start()
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) start()
-  })
   // 감지를 놓쳤거나 폴더가 다시 생긴 경우를 위해 창으로 돌아올 때 한 번 더 확인한다.
   app.on('browser-window-focus', () => refresh())
-  app.on('second-instance', () => {
-    const [win] = BrowserWindow.getAllWindows()
-    if (!win) return start()
-    if (win.isMinimized()) win.restore()
-    win.focus()
-  })
 }
 
 app.on('window-all-closed', () => {
