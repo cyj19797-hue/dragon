@@ -9,7 +9,7 @@ import { excerpt, hashLines, readSourceFile } from './sourceFile'
 import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
 
 const maxSources = 20
-const maxAction = 200
+const maxAction = 500
 
 function emptyData(): WorkData {
   return {
@@ -199,7 +199,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   /** 사용자의 완료, 수정, 삭제, 되돌리기를 저장한다. 자료 기록과 별개라 일시정지 중에도 할 수 있다. */
   function updateTask(target: unknown, key: unknown, patch: unknown): WorkState {
     const { id, data } = requireWork(target)
-    const item = listTasks(data).find(task => task.key === key)
+    const item = listTasks({ ...data, workId: id }).find(task => task.key === key)
     if (!item) throw new Error('할 일을 찾을 수 없어요.')
     if (!isTaskPatch(patch)) throw new Error('바꿀 내용이 올바르지 않아요.')
     const action = patch.action?.trim() ?? item.action

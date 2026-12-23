@@ -7,13 +7,19 @@ export interface TaskItem extends Task {
 
 /**
  * 추천과 사용자가 바꾼 할 일을 합친다. 추천 순서를 지키고, 이전 요약에서 남은 할 일은 뒤에 둔다.
- * 근거가 달라진 추천은 예전에 완료·삭제했어도 새 할 일로 본다.
+ * 근거가 달라진 추천은 예전에 완료·삭제했어도 다시 열되, 직접 고친 문구는 유지한다.
+ * 다른 작업의 요약이 섞여 있으면 그 추천은 쓰지 않는다.
  */
-export function listTasks({ briefing, tasks }: Pick<WorkState, 'briefing' | 'tasks'>): TaskItem[] {
-  const suggestions = briefing?.suggestions ?? []
+export function listTasks({ workId, briefing, tasks }: Pick<WorkState, 'workId' | 'briefing' | 'tasks'>): TaskItem[] {
+  const suggestions = briefing?.workId === workId ? briefing?.suggestions ?? [] : []
   const suggested = suggestions.map(({ key, action, evidenceHash, reason, sourceIds }): TaskItem => {
-    const task = tasks.find(item => item.key === key && item.evidenceHash === evidenceHash)
-    return { ...(task ?? { key, action, evidenceHash, status: 'open', userEdited: false }), reason, sourceIds }
+    const task = tasks.find(item => item.key === key)
+    return {
+      key, evidenceHash, reason, sourceIds,
+      action: task?.userEdited ? task.action : action,
+      status: task?.evidenceHash === evidenceHash ? task.status : 'open',
+      userEdited: !!task?.userEdited
+    }
   })
   const rest = tasks.filter(({ key }) => !suggestions.some(item => item.key === key))
   return [...suggested, ...rest.map(task => ({ ...task, reason: '', sourceIds: [] }))]
