@@ -300,7 +300,7 @@ summary .kind { flex: none; margin-right: 0; }
 .sources summary { min-height: calc(var(--text-sub) * 1.55 + 12px); }
 .sources .error, #files-error { flex-basis: 100%; }
 /* 펼쳐도 ‘열기’ 버튼이 제목 줄 높이에 그대로 있게 위쪽에 맞춘다. */
-.sources li { align-items: flex-start; padding: var(--card); background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
+.sources li { align-items: flex-start; padding: 12px 10px; background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
 .sources li + li { margin-top: var(--gap-item); }
 .sources li > button, .setting > button { flex: none; }
 
