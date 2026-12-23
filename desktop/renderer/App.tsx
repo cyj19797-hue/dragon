@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
 import { listItems } from './briefing'
+import Activity from './flows/Activity'
 import Handover from './Handover'
 import Works, { toneOf } from './Works'
 
@@ -199,9 +200,10 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
       {/* 위젯을 끌어 옮기는 띠. 버튼보다 먼저 있어야 그 위의 버튼을 누를 수 있다. */}
       {widget && <div className="strip" aria-hidden="true" />}
       <div className="controls">
+        {!failed && <Activity hidden={inside || folded} />}
         {!failed && !!state?.works.length && <>
           <button className="quiet" popoverTarget="create-work" hidden={inside || folded}>+ 새 작업</button>
-          <div id="create-work" ref={createPopover} popover="auto"
+          <div id="create-work" className="sheet" ref={createPopover} popover="auto"
             onToggle={event => { if (event.newState === 'open') event.currentTarget.querySelector('input')?.focus() }}>
             {createForm}
           </div>

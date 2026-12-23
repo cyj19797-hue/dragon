@@ -1,27 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
-import Capture from './flows/Capture'
 import Consent from './flows/Consent'
+import DeleteWork from './flows/DeleteWork'
 import type { Files } from './flows/FileButton'
 import Recap from './flows/Recap'
 import Sources from './flows/Sources'
 import Tasks from './flows/Tasks'
 import { briefingOf, explain, formatTime, isStale, listItems } from './briefing'
 
-export type Flow = 'recap' | 'assets' | 'tasks' | 'capture'
+export type Flow = 'recap' | 'tasks'
 export interface FlowProps {
   state: WorkState
   /** 실패하면 errorId를 id로 가진 안내를 띄우고 false를 돌려준다. */
   run: (job: (api: IeoonApi, workId: string, now: WorkState) => Promise<WorkState>, errorId?: string) => Promise<boolean>
   open: (sourceIds: string[]) => void
   go: (flow: Flow) => void
+  /** 작업 요약 탭의 자료 섹션으로 옮긴다. */
+  show: () => void
   ask: () => void
   files: Files
   running: boolean
 }
 
-const FLOWS: Record<Flow, string> = { recap: '작업 요약', assets: '자료 열기', tasks: '체크리스트', capture: '기록 설정' }
+const FLOWS: Record<Flow, string> = { recap: '작업 요약', tasks: '체크리스트' }
 
 interface Props {
   api: IeoonApi
@@ -39,7 +41,7 @@ interface Props {
 // 작업마다 새로 만들어지므로(key) 열린 화면, 동의, 분석 상태가 다른 작업으로 넘어가지 않는다.
 export default function Handover({ api, missing, state, title, tone, apply, onHome, resume, onResumed }: Props) {
   const workId = state.workId!
-  const [flow, setFlow] = useState<Flow>(state.sources.length ? 'recap' : 'assets')
+  const [flow, setFlow] = useState<Flow>('recap')
   const [asking, setAsking] = useState(false)
   const [analysis, setAnalysis] = useState<{ running: true } | { code?: string } | null>(null)
   const [notice, setNotice] = useState<{ text: string; bad?: boolean; id?: string } | null>(null)
@@ -49,7 +51,9 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   const pickingNow = useRef(false)
   const openingNow = useRef(false)
   const alive = useRef(true)
+  const [shown, setShown] = useState(0)
   const panel = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
   const moved = useRef(false)
   const focused = useRef<Element | null>(null)
   const latest = useRef(state)
@@ -75,6 +79,17 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     if (document.activeElement === document.body) panel.current?.querySelector<HTMLElement>('.tabs [aria-current]')?.focus()
   })
 
+  // 자료 섹션이 화면에 나타난 뒤 그 자리로 옮긴다.
+  useEffect(() => {
+    const element = shown && document.getElementById('sources')
+    if (!element) return
+    element.focus({ preventScroll: true })
+    element.scrollIntoView({
+      block: 'start',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    })
+  }, [shown])
+
   const running = !!analysis && 'running' in analysis
 
   function go(next: Flow) {
@@ -82,6 +97,14 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     setAsking(false)
     setNotice(null)
     setFlow(next)
+    body.current?.scrollTo(0, 0)
+  }
+
+  function show() {
+    setAsking(false)
+    setNotice(null)
+    setFlow('recap')
+    setShown(count => count + 1)
   }
 
   function cancelAsk() {
@@ -90,7 +113,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   }
 
   function ask() {
-    if (!state.sources.length) return go('assets')
+    if (!state.sources.length) return show()
     go('recap')
     if (running) return
     setAnalysis(null)
@@ -191,7 +214,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     add: ids => void register(() => api.addSuggested(workId, ids)),
     picking, error: filesError, paused: state.paused
   }
-  const props: FlowProps = { state, run, open: ids => void open(ids), go, ask, files, running }
+  const props: FlowProps = { state, run, open: ids => void open(ids), go, show, ask, files, running }
 
   useEffect(() => {
     if (!resume) return
@@ -210,7 +233,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         ? <button className="primary" onClick={() => void renew()}>접근 권한 갱신</button>
         : <button className="primary" onClick={ask}>{fix === 'pick' ? '자료 다시 고르기' : '다시 시도'}</button>}</div>
     </div>
-  } else if (stale && flow !== 'capture') {
+  } else if (stale) {
     status = <div className="note" role="status">
       <p>요약을 만든 뒤 자료가 바뀌었어요.</p>
       <div className="row"><button className="primary" onClick={ask}>다시 분석</button></div>
@@ -222,27 +245,25 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
       <button className="back" onClick={onHome}>← 전체 작업</button>
       <h1>{title}</h1>
       <p className="state">
-        <span className={state.paused ? 'dot off' : 'dot'} aria-hidden="true" />
-        {state.paused ? '기록 멈춤' : '기록 중'}
-        {state.updatedAt && <> · <time dateTime={state.updatedAt} title="마지막 저장">{formatTime(state.updatedAt)}</time></>}
+        <button className="toggle" role="switch" aria-checked={!state.paused} aria-label="이 작업 기록"
+          onClick={() => void run((api, id, now) => api.setPaused(id, !now.paused))}>
+          <span className="track" aria-hidden="true" />{state.paused ? '기록 멈춤' : '기록 중'}
+        </button>
+        {state.updatedAt && <time dateTime={state.updatedAt} title="마지막 저장">{formatTime(state.updatedAt)}</time>}
       </p>
       <div className="side-next">
         {first && <><b>먼저 할 일</b><p>{first.action}</p></>}
-        {first?.sourceIds.length ? <button className="primary" onClick={() => void open(first.sourceIds)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>
-          : !briefing && !analysis && !asking && state.sources.length > 0 && <button className="primary" onClick={ask}>요약 만들기</button>}
+        {first?.sourceIds.length ? <button className="primary main" onClick={() => void open(first.sourceIds)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>
+          : !briefing && !analysis && !asking && state.sources.length > 0 && <button className="primary main" onClick={ask}>요약 만들기</button>}
       </div>
-      <p className="meta">
-        {state.mode === 'mock' && '예시 데이터 · '}
-        {briefing && state.briefingAt ? <><time dateTime={state.briefingAt}>{formatTime(state.briefingAt)}</time>에 만든 요약</> : '아직 요약이 없어요'}
-      </p>
-      {missing.length > 0 && <p className="meta">예시 연결 · 일부 기능은 실제 파일이나 AI를 쓰지 않아요</p>}
+      <DeleteWork run={run} title={title} />
     </aside>
 
     <div className="detail">
       <nav className="tabs" aria-label="작업 내용">
         {(Object.keys(FLOWS) as Flow[]).map(id => <button key={id} aria-current={flow === id || undefined} onClick={() => go(id)}>{FLOWS[id]}</button>)}
       </nav>
-      <div className="body">
+      <div className="body" ref={body}>
         {asking && <>
           <h2 tabIndex={-1}>AI에 보낼 내용을 확인하세요</h2>
           <Consent api={api} state={state} refresh={refresh} onCancel={cancelAsk} onApprove={id => void analyze(id)} />
@@ -250,10 +271,11 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         {/* 탭을 옮겨도 쓰던 내용이 남도록 숨기기만 한다. */}
         <div hidden={asking}>
           {status}
-          <div hidden={flow !== 'recap'}><Recap {...props} /></div>
-          <div hidden={flow !== 'assets'}><Sources {...props} api={api} failedIds={failedIds} /></div>
+          <div hidden={flow !== 'recap'}>
+            {state.sources.length > 0 && <Recap {...props} />}
+            <Sources {...props} api={api} failedIds={failedIds} />
+          </div>
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>
-          <div hidden={flow !== 'capture'}><Capture {...props} api={api} title={title} /></div>
         </div>
       </div>
       {notice && <p id={notice.id} className={notice.bad ? 'notice error' : 'notice'} role={notice.bad ? 'alert' : 'status'}>{notice.text}</p>}

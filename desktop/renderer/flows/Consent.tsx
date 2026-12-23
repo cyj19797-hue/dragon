@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { WorkState } from '../../shared/state'
 import type { IeoonApi, Payload } from '../bridge'
-import { Kind } from './Evidence'
+import { SourceName } from './Evidence'
 
 interface Props {
   api: IeoonApi
@@ -54,7 +54,7 @@ export default function Consent({ api, state, refresh, onCancel, onApprove }: Pr
       {state.sources.map(source => sending.get(source.id) ?? source).map(({ id, kind, title, evidence }) => <label key={id} className="check">
         <input type="checkbox" checked={!excluded.includes(id)}
           onChange={({ target }) => setExcluded(ids => target.checked ? ids.filter(item => item !== id) : [...ids, id])} />
-        <span><Kind kind={kind} /><b>{title}</b>
+        <span><SourceName kind={kind}><b>{title}</b></SourceName>
           <span className="why">{evidence || '내용이 비어 있어요.'}</span></span>
       </label>)}
     </fieldset>

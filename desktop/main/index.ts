@@ -116,7 +116,7 @@ async function askConsent() {
     type: 'question', buttons: ['동의하고 시작', '나중에'], defaultId: 0, cancelId: 1,
     message: '하던 일을 자동으로 기록할까요?',
     detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요.\n\n' +
-      '화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요. PC를 켜면 자동으로 시작하며, 작업의 ‘기록 설정’에서 언제든 멈출 수 있어요.'
+      '화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요. PC를 켜면 자동으로 시작하며, 첫 화면 오른쪽 위의 ‘기록 중’에서 언제든 멈출 수 있어요.'
   })
   if (response !== 0) return
   startRecording()
@@ -166,8 +166,10 @@ async function checkCreateWork(win: BrowserWindow) {
     form.requestSubmit()
     await until(() => document.querySelector('h1').textContent === '보고서 초안')
     const { works, workId } = await window.ieoon.getState()
-    return works.length === 3 && new Set(works.map(work => work.id)).size === 3 &&
-      works[2].id === workId && works[2].title === '보고서 초안' &&
+    const count = ${mockState.works.length + 2}
+    const last = works[count - 1]
+    return works.length === count && new Set(works.map(work => work.id)).size === count &&
+      last.id === workId && last.title === '보고서 초안' &&
       !document.querySelector('[role="alert"]') && form.elements.title.value === '' &&
       !document.querySelector('section').textContent.includes('예시 데이터')
   })()`)

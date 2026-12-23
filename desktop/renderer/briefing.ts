@@ -17,15 +17,6 @@ export function listItems(state: WorkState) {
   return { open: pick('open'), done: pick('done'), dismissed: pick('dismissed') }
 }
 
-export function toOrigin(text: string) {
-  try {
-    const url = new URL(text.includes('://') ? text.trim() : `https://${text.trim()}`)
-    return url.protocol === 'https:' && url.hostname.includes('.') && !url.username ? url.origin : null
-  } catch {
-    return null
-  }
-}
-
 export function formatTime(iso: string, now = new Date()) {
   const date = new Date(iso)
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate())

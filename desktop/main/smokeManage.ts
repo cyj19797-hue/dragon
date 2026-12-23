@@ -70,17 +70,17 @@ export async function checkPause(win: BrowserWindow, base: string) {
   // 화면의 버튼으로 멈추고 재개한다.
   const run = (code: string) => win.webContents.executeJavaScript(code)
   const previous: WorkState = await run('window.ieoon.getState()')
-  const press = (name: string, expected: boolean) => run(`(async () => {
+  const press = (expected: boolean) => run(`(async () => {
     const until = async test => { while (!await test()) await new Promise(resolve => setTimeout(resolve, 20)) }
-    const button = () => [...document.querySelectorAll('.setting button')].find(item => item.textContent === '${name}' && !item.disabled)
+    const button = () => document.querySelector('.toggle[aria-checked="${expected}"]')
     await until(button)
     button().click()
     await until(async () => (await window.ieoon.getState()).paused === ${expected} &&
       document.querySelector('.state').textContent.includes('${expected ? '기록 멈춤' : '기록 중'}'))
   })()`)
   assert(!previous.paused, 'Pause check needs a recording work')
-  await press('일시정지', true)
-  await press('기록 재개', false)
+  await press(true)
+  await press(false)
 }
 
 export async function checkDelete(win: BrowserWindow, base: string) {
@@ -96,7 +96,8 @@ export async function checkDelete(win: BrowserWindow, base: string) {
     if (failIndex && file.endsWith('index.json')) throw new Error('Disk is full')
     writeJson(file, value)
   })
-  const [first] = store.getState().works
+  const examples = store.getState().works
+  const [first] = examples
   const id = store.createWork('지울 작업').workId!
   const note = join(dir, '메모.md')
   writeFileSync(note, '원본')
@@ -119,19 +120,20 @@ export async function checkDelete(win: BrowserWindow, base: string) {
 
   // 지운 작업은 다시 열어도 없고, 원본과 다른 작업은 그대로다.
   const state = store.deleteWork(id)
-  assert(state.workId === first.id && state.works.length === 1 && !existsSync(fileOf(id)), 'Work was not deleted')
-  assert(readFileSync(note, 'utf8') === '원본' && openStore(storeDir).getState().works.length === 1, 'Delete was not kept')
+  assert(state.workId === first.id && state.works.length === examples.length && !existsSync(fileOf(id)), 'Work was not deleted')
+  assert(readFileSync(note, 'utf8') === '원본' && openStore(storeDir).getState().works.length === examples.length, 'Delete was not kept')
   // 정리를 기다리는 동안 지운 작업은 다시 만들지 않는다.
   const late = store.createWork('곧 지울 작업').workId!
   const { analyzed } = await summarize(dir, store, { workId: late, title: '여행', activityIds: ['a1'] }, () => store.deleteWork(late))
-  assert(!analyzed.length && store.getState().works.length === 1, 'Deleted work came back')
+  assert(!analyzed.length && store.getState().works.length === examples.length, 'Deleted work came back')
   // 마지막 작업까지 지우면 빈 상태로 다시 열리고 예시가 되살아나지 않는다.
-  assert(store.deleteWork(first.id).workId === null && !openStore(storeDir).getState().works.length, 'Empty list was not kept')
+  for (const work of examples) store.deleteWork(work.id)
+  assert(store.getState().workId === null && !openStore(storeDir).getState().works.length, 'Empty list was not kept')
 
   // 화면에서 확인을 거쳐 지우면 첫 화면으로 돌아간다.
   const problem: string | null = await win.webContents.executeJavaScript(`(async () => {
     const until = async test => { while (!await test()) await new Promise(resolve => setTimeout(resolve, 20)) }
-    const button = name => [...document.querySelectorAll('.setting button')].find(item => item.textContent === name)
+    const button = name => [...document.querySelectorAll('.delete button')].find(item => item.textContent === name)
     const { works, workId } = await window.ieoon.getState()
     if (document.querySelector('.back')?.checkVisibility()) document.querySelector('.back').click()
     await until(() => document.querySelector('.works'))

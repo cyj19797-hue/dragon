@@ -5,7 +5,7 @@ Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm 
 - main/index.ts는 창을 만들고 개발 서버 또는 빌드된 HTML을 연다.
 - main/widget.ts는 창을 제목 표시줄 없는 위젯으로 만든다. 화면 오른쪽 위에 다른 창보다 앞에 뜨고, 가장자리를 끌어 크기를 바꾸면(최소 360×320) 화면이 창을 따라간다. 접으면 작은 막대가 되고 펼치면 접기 전 크기로 돌아온다. 바꾼 크기는 앱을 종료하면 처음 크기로 돌아간다.
 - preload/index.ts는 window.ieoon.platform, getState(), getAllStates(), createWork(title), selectWork(workId), setPaused(workId, paused), deleteWork(workId), selectFiles(workId), suggestFiles(workId), addSuggested(workId, ids), openSources(workId, sourceIds), updateTask(workId, key, patch), preview(workId, sourceIds), analyze(previewId), setFolded(folded), onChange(listener)를 제공한다.
-- getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts의 예시 작업을 저장하고 시작한다.
+- getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts와 main/mockWorks.ts의 예시 작업 5개를 저장하고 시작한다.
 - getAllStates()는 state:all 채널로 열 수 있는 모든 작업의 상태를 Promise<WorkState[]>로 반환한다. 선택은 바꾸지 않으며, 파일이 손상된 작업은 뺀다. 첫 화면이 작업마다 섹션 하나를 그릴 때 쓴다.
 - createWork(title)은 work:create 채널로 요청한다. Main은 앞뒤 공백을 제거하고 문자열이 아니거나 빈 이름이면 거절한다. 성공하면 빈 작업을 만들어 선택하고 최신 Promise<WorkState>를 반환한다. 저장에 실패하면 거절하고 기존 파일과 상태를 유지한다.
 - selectWork(workId)는 work:select 채널로 요청한다. Main은 목록에 있는 ID만 허용하고 그 작업의 최신 Promise<WorkState>를 반환한다. 없는 ID이거나 저장에 실패하면 거절하고 현재 작업을 유지한다. 화면은 생성과 전환을 한 번에 하나만 실행하고, 전환 중에는 이전 요약을 숨긴다.
@@ -38,11 +38,11 @@ Main만 `app.getPath('userData')/ieoon-data`에 저장한다. macOS에서는 `~/
 
 `npm run lint`는 정적 규칙, `npm test`는 타입 검사와 빌드 후 실제 Electron 창에서 React 렌더링과 preload 연결, getState() 응답, createWork()의 생성·거절과 입력 화면, selectWork()의 왕복 전환·거절과 작업 섹션, getAllStates(), selectFiles()의 등록·갱신·거절과 자료 목록(선택창은 결과를 대신 넣음), suggestFiles()와 addSuggested()의 순위·동의·거절(사용 기록은 대신 넣음), openSources()의 열기 결과와 이어하기 버튼(기본 앱은 실행하지 않음), 실제 파일 저장 후 onChange()와 화면 갱신, 잠금·해제·창 닫기·트레이(잠금은 OS 이벤트를 대신 보냄), 창 크기 조절과 접기, 미니 팝업의 표시와 닫기, setPaused()의 중지·재개와 자동 정리 제외, deleteWork()의 삭제와 실패 처리, updateTask()의 완료·수정·삭제·되돌리기와 재실행 후 유지, preview()와 analyze()의 가림·전송·실패·늦은 응답(이 PC의 가짜 서버 사용), 저장 후 복원, 저장 실패와 손상 파일 처리, require 미노출을 검사한다. 테스트 데이터는 매번 새 임시 폴더에 두므로 실제 저장 데이터를 건드리지 않는다. 개발 서버를 종료한 뒤 실행한다. 빌드 결과는 `npm start`로 연다.
 
-시작 화면에는 작업마다 섹션이 하나씩 가로로 놓인다. 섹션에서 요약과 먼저 할 일을 확인하고, 눌러서 연 작업에서 ‘파일 선택’이나 자주 쓴 파일 추천으로 자료를 등록할 수 있다. 웹 기록, 토큰 입력 창은 포함하지 않는다.
+시작 화면에는 작업마다 섹션이 하나씩 가로로 놓인다. 섹션에서 요약과 먼저 할 일을 확인하고, 눌러서 연 작업은 작업 요약, 체크리스트 두 탭으로 나뉜다. 작업 요약 탭에서 요약과 먼저 할 일, 자료별 발췌를 함께 보고, ‘파일 선택’이나 자주 쓴 파일 추천으로 자료를 등록할 수 있다. 웹 기록, 토큰 입력 창은 포함하지 않는다.
 
 ## 활동 자동 기록 (macOS, Windows)
 
-처음 켤 때 뜨는 안내나 작업의 ‘기록 설정’ 탭에서 한 번 동의하면 그 뒤로는 누를 것이 없다. 동의한 뒤 앞에 있는 창의 앱 이름, 제목, 열린 파일 위치를 5초마다 읽어 `ieoon-data/activity.json`에 최근 7일치만 둔다. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 `main/handover.ts`가 지난 기록을 `/api/activity-groups`로 보내 작업별로 묶고, 작업마다 `/api/briefing`으로 요약과 다음 할 일을 만든다. 자동 정리는 미처리 활동이 합계 1분 이상일 때 실행한다. 한 번에 사용 시간이 긴 창 최대 60개를 분류하며 작업 수를 세 개로 제한하지 않는다. 서버 요청 한도에 걸리면 안내받은 시간 뒤 한 번 다시 시도한다. 열어 둔 .md·.txt·.csv 파일은 자료로 자동 등록한다. 자동 정리는 확인 화면 없이 보내며, 가리는 규칙은 직접 분석할 때와 같다.
+처음 켤 때 뜨는 안내나 첫 화면 ‘새 작업’ 옆의 ‘자동 기록 켜기’에서 한 번 동의하면 그 뒤로는 누를 것이 없다. 동의한 뒤 앞에 있는 창의 앱 이름, 제목, 열린 파일 위치를 5초마다 읽어 `ieoon-data/activity.json`에 최근 7일치만 둔다. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 `main/handover.ts`가 지난 기록을 `/api/activity-groups`로 보내 작업별로 묶고, 작업마다 `/api/briefing`으로 요약과 다음 할 일을 만든다. 자동 정리는 미처리 활동이 합계 1분 이상일 때 실행한다. 한 번에 사용 시간이 긴 창 최대 60개를 분류하며 작업 수를 세 개로 제한하지 않는다. 서버 요청 한도에 걸리면 안내받은 시간 뒤 한 번 다시 시도한다. 열어 둔 .md·.txt·.csv 파일은 자료로 자동 등록한다. 자동 정리는 확인 화면 없이 보내며, 가리는 규칙은 직접 분석할 때와 같다.
 
 - 열어 둔 PPT, PDF, 엑셀, 워드, 한글 등의 문서는 내용을 읽지 않고 문서마다 자료로 등록한다. 실제 경로와 마지막 위치는 작업 JSON의 `docs`에 두고, 화면과 서버에는 파일 이름과 위치 글만 보낸다.
 - 마지막 위치는 `main/places.ts`가 읽고 옮긴다. PowerPoint와 Keynote는 슬라이드, 미리보기는 쪽, Numbers는 시트다. 미리보기는 창 제목에서 쪽을 읽고, 나머지 앱은 처음 읽을 때 macOS가 제어 권한을 묻는다. 거절하면 파일만 연다. Numbers, Keynote, Pages는 오피스 파일을 새 문서로 바꿔 열어 원본 위치를 알려 주지 않으므로 검색 색인에서 이름이 같은 파일을 찾고, 하나일 때만 기록한다. Excel, Word, 한글, 브라우저에서 연 PDF와 Windows는 위치를 다루지 않는다.

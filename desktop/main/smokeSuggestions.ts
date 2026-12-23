@@ -80,7 +80,7 @@ export async function checkSuggestFiles(win: BrowserWindow, dir: string) {
       form.querySelector('input').click()
       form.requestSubmit()
     })()`)
-    await until(`document.querySelectorAll('details').length === 1`)
+    await until(`document.querySelectorAll('.sources li').length === 1`)
     const added: WorkState = await run('window.ieoon.getState()')
     assert(added.sources.length === 1 && added.sources[0].title === '비교표' &&
       added.sources[0].evidence === '비교표.csv', 'Checked file was not added')

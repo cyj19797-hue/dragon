@@ -16,10 +16,8 @@ export interface IeoonApi {
   suggestFiles(workId: string): Promise<FileSuggestion[]>
   addSuggested(workId: string, ids: string[]): Promise<WorkState>
   setPaused(workId: string, paused: boolean): Promise<WorkState>
-  setOrigins(workId: string, origins: string[]): Promise<WorkState>
   renewAccess(): Promise<unknown>
   skipQuestion(workId: string, questionId: string): Promise<WorkState>
-  getPairCode(): Promise<{ code: string; expiresAt: string }>
   preview(workId: string, sourceIds: string[]): Promise<{ previewId: string; payload: Payload }>
   analyze(previewId: string): Promise<Briefing | Failure>
   updateTask(workId: string, key: string, patch: TaskPatch): Promise<WorkState>

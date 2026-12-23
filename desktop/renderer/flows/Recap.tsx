@@ -1,9 +1,9 @@
 import type { FlowProps } from '../Handover'
 import { briefingOf, listItems } from '../briefing'
 import { recentOf } from '../../shared/recent'
-import Evidence from './Evidence'
+import { Refs } from './Evidence'
 
-export default function Recap({ state, run, go, ask, running }: FlowProps) {
+export default function Recap({ state, run, open, go, show, ask, running }: FlowProps) {
   const briefing = briefingOf(state)
   const recent = recentOf(state)
   const trail = recent && <section className="block recent">
@@ -14,10 +14,8 @@ export default function Recap({ state, run, go, ask, running }: FlowProps) {
   </section>
   if (!briefing) return <>
     {trail}
-    <p>아직 이 작업의 요약이 없어요. {state.sources.length ? '자료를 확인하고 보내면 어디까지 했는지 정리해 드려요.' : '먼저 이어 갈 자료를 골라 주세요.'}</p>
-    <div className="row">{state.sources.length
-      ? <button className="primary" onClick={ask} disabled={running}>요약 만들기</button>
-      : <button className="primary" onClick={() => go('assets')}>자료 고르기</button>}</div>
+    <p>아직 이 작업의 요약이 없어요. 자료를 확인하고 보내면 어디까지 했는지 정리해 드려요.</p>
+    <div className="row"><button className="primary" onClick={ask} disabled={running}>요약 만들기</button></div>
   </>
 
   const { question } = briefing
@@ -28,7 +26,7 @@ export default function Recap({ state, run, go, ask, running }: FlowProps) {
     <ol className="summary">
       {briefing.summary.map(({ text, sourceIds }, index) => <li key={index}>
         <p>{text}</p>
-        <Evidence ids={sourceIds} sources={state.sources} />
+        <Refs ids={sourceIds} sources={state.sources} open={open} />
       </li>)}
     </ol>
     {trail}
@@ -40,7 +38,7 @@ export default function Recap({ state, run, go, ask, running }: FlowProps) {
         {question.options.map(({ sourceId, label }) => <button key={sourceId}
           onClick={() => void run((api, id) => api.answer(id, question.id, sourceId))}>{label}</button>)}
         <button className="quiet" onClick={async () => {
-          if (await run((api, id) => api.skipQuestion(id, question.id))) go('assets')
+          if (await run((api, id) => api.skipQuestion(id, question.id))) show()
         }}>건너뛰기</button>
       </div>
     </div>}
@@ -53,7 +51,7 @@ export default function Recap({ state, run, go, ask, running }: FlowProps) {
       <h3>먼저 할 일</h3>
       <p className="first">{first.action}</p>
       {first.reason && <p className="why">{first.reason}</p>}
-      <Evidence ids={first.sourceIds} sources={state.sources} />
+      <Refs ids={first.sourceIds} sources={state.sources} open={open} />
       <button className="text" onClick={() => go('tasks')}>{rest.length ? `남은 할 일 ${rest.length}개 더 보기` : '체크리스트 보기'}</button>
     </div>}
   </>

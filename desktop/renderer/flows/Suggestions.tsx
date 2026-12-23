@@ -52,7 +52,7 @@ export default function Suggestions({ api, workId, auto, disabled, onAdd }: Prop
         <legend>최근에 자주 쓴 파일이에요. 이 작업의 자료만 골라 주세요.</legend>
         {files.map(file => <label key={file.id}>
           <input type="checkbox" name="file" value={file.id}/>
-          <span>{file.name} <small>{file.folder} 폴더 · {reason(file)}</small></span>
+          <span>{file.name}<small>{file.folder} 폴더 · {reason(file)}</small></span>
         </label>)}
         <button className="primary" type="submit">고른 파일 등록</button>
       </fieldset>
@@ -60,7 +60,7 @@ export default function Suggestions({ api, workId, auto, disabled, onAdd }: Prop
   }
   return <>
     {files && <p>추천할 파일이 없어요. ‘파일 선택’으로 직접 골라 주세요.</p>}
-    {status === 'failed' && <p>자주 쓴 파일을 찾지 못했어요. ‘파일 선택’으로 직접 골라 주세요.</p>}
+    {status === 'failed' && <p className="error">자주 쓴 파일을 찾지 못했어요. ‘파일 선택’으로 직접 골라 주세요.</p>}
     <button type="button" disabled={disabled} onClick={() => {
       setStatus('loading')
       void load().then(apply => apply())

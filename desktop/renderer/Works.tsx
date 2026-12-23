@@ -44,7 +44,7 @@ export default function Works({ state, all, openingId, disabled, onOpen }: Props
             <p className="about-text">{describe(data, all !== null)}</p>
             {first && <p className="about-next"><b>먼저 할 일</b>{first.action}</p>}
           </div>
-          {first && first.sourceIds.length > 0 && <button className="resume" aria-disabled={disabled}
+          {first && first.sourceIds.length > 0 && <button className="resume main" aria-disabled={disabled}
             aria-label={`${title} 이어하기`} onClick={() => onOpen(id, true)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>}
           {data?.mode === 'mock' && <small>예시 데이터</small>}
         </div>
