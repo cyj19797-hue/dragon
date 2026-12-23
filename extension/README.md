@@ -1,5 +1,7 @@
 # 이어온 Chrome 확장
 
+> 현재 상태: 확장과 시험용 서버는 구현됐고 Node.js 테스트로 확인합니다. **이어온 앱과 연결하는 기능은 구현 전**이라, 확장으로 저장한 내용은 앱에 나타나지 않습니다. 아래 ‘Electron 통합’은 앱을 연결할 때 지킬 계약입니다. 예선에서 바꿀 범위는 [웹·PDF 예선 계획](../웹-PDF-MVP.md)에 있습니다.
+
 - 확장 폴더 `extension/`
 - 고정 확장 ID `lhdilobahelnlnmfhnmekenhacefdjbk`
 - Electron에 등록할 Origin `chrome-extension://lhdilobahelnlnmfhnmekenhacefdjbk`
@@ -36,7 +38,7 @@ node mock-server.mjs
 
 다음 요청이 필요한 명령은 예시 페이지를 새로고침해 확인합니다. 서버를 중지한 뒤 페이지를 새로고침하면 연결 끊김이 표시됩니다. [가짜 서버로 저장한 뒤의 팝업](test/popup.png)
 
-## Electron 통합
+## Electron 통합 (구현 전)
 
 - 위 확장 ID와 Origin을 등록합니다. Chromium 149에서 실제 요청을 확인한 결과 `POST /pair`, `/start`, `/activity`, `/pause`에는 해당 Origin이 전달됩니다. `GET /session`에는 Origin 헤더가 생략되므로 연결 시 발급한 Bearer 토큰으로 확인하고 Origin이 들어오면 등록값과 일치하는지 확인합니다.
 - `/session`의 `origins`는 경로 및 와일드카드가 없는 `URL.origin` 형식의 HTTPS 문자열 배열입니다. 별도 연결 요청 없이 작업을 바꾼 경우 팝업은 새 작업을 표시합니다. 기록 중지 상태의 `sessionId`는 `null`입니다.
