@@ -10,11 +10,13 @@ import { startBackground } from './background'
 import { createHandover } from './handover'
 import { mockState } from './mockState'
 import { openSources } from './openSources'
+import { createPdfReader } from './pdfText'
 import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
 import { checkAnalysis } from './smokeAnalysis'
 import { checkActivity } from './smokeActivity'
 import { checkBackground } from './smokeBackground'
+import { checkContent } from './smokeContent'
 import { popupOf, showPopup } from './popup'
 import { checkOpenSources } from './smokeOpen'
 import { checkDelete, checkPause } from './smokeManage'
@@ -26,6 +28,7 @@ import { checkSuggestFiles } from './smokeSuggestions'
 import { checkWidget } from './smokeWidget'
 import { fileExtensions } from './sourceFile'
 import { createFileWatcher } from './watchFiles'
+import { createWebReceiver } from './webReceiver'
 import { setFolded, widgetOptions } from './widget'
 import { openStore, type WorkStore } from './workStore'
 
@@ -79,21 +82,23 @@ const activity = createActivity({
   // 권한이 없거나 잠겼으면 창을 읽지 않는다.
   idle: () => !allowed() || powerMonitor.getSystemIdleState(60) === 'locked' ? Infinity : powerMonitor.getSystemIdleTime()
 })
+const pdf = createPdfReader()
+const web = createWebReceiver({ activity, notify: () => broadcast() })
 const handover = createHandover({
-  activity, getStore, group: analysis.group, analyze: analysis.analyzeWork,
-  notify: () => {
-    if (!store) return
-    syncWatcher(store.watchedPaths())
-    for (const win of BrowserWindow.getAllWindows()) {
-      win.webContents.send('state:changed', store.getState())
-      win.webContents.send('activity:changed', activityStatus())
-    }
-  }
+  activity, pdf, getStore, group: analysis.group, analyze: analysis.analyzeWork,
+  notify: broadcast
 })
+function broadcast() {
+  if (store) syncWatcher(store.watchedPaths())
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (store) win.webContents.send('state:changed', store.getState())
+    win.webContents.send('activity:changed', activityStatus())
+  }
+}
 function activityStatus(): ActivityStatus {
-  const { consented, paused, count, handledUntil } = activity.status()
+  const { consented, paused, count, content, handledUntil } = activity.status()
   return {
-    supported: canReadWindows, consented, paused, count, ...handover.status(),
+    supported: canReadWindows, consented, paused, count, content, web: web.status(), ...handover.status(),
     allowed: allowed(),
     handledUntil: handledUntil ? new Date(handledUntil).toISOString() : null
   }
@@ -108,14 +113,37 @@ function startRecording() {
   if (process.platform === 'darwin' && !smoke) systemPreferences.isTrustedAccessibilityClient(true)
 }
 
-/** 동의하기 전에는 켤 때마다 한 번 묻는다. */
+/** 본문 분석을 켜거나 끈다. 끄면 이미 읽은 글도 모두 지운다. */
+function setContent(content: boolean) {
+  activity.setContent(content)
+  if (!content) {
+    pdf.clear()
+    getStore().dropExcerpts(() => true, true)
+  }
+  web.sync()
+  broadcast()
+}
+
+/** 동의하기 전에는 켤 때마다 한 번 묻는다. 본문 분석은 이미 쓰던 사람에게도 따로 묻는다. */
 async function askConsent() {
   const [win] = BrowserWindow.getAllWindows()
-  if (!canReadWindows || smoke || !win || activity.status().consented) return
+  if (!canReadWindows || smoke || !win) return
+  if (!activity.status().consented) await askRecording(win)
+  if (!activity.status().consented || activity.contentAsked()) return
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question', buttons: ['본문 일부도 분석', '이름만 기록'], defaultId: 1, cancelId: 1,
+    message: '보던 PDF와 웹페이지의 일부도 읽을까요?',
+    detail: '무슨 주제를 어디까지 봤는지 알려 드리려면 본문이 필요해요. PDF는 첫 쪽과 마지막으로 본 쪽(글이 적으면 옆 쪽까지), 웹은 크롬 확장에서 직접 허용한 사이트의 화면에 보이는 글만 읽어요.\n\n' +
+      '자료마다 최대 500자를 이 PC에 7일 동안 두고, 정리할 때 AI 서버로 보내요. 연락처와 인증정보는 가리고, 원본 파일, 경로, 웹 주소는 보내지 않아요. ‘기록 중’에서 언제든 끌 수 있고, 끄면 읽어 둔 글을 지워요.'
+  })
+  setContent(response === 0)
+}
+
+async function askRecording(win: BrowserWindow) {
   const { response } = await dialog.showMessageBox(win, {
     type: 'question', buttons: ['동의하고 시작', '나중에'], defaultId: 0, cancelId: 1,
     message: '하던 일을 자동으로 기록할까요?',
-    detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요.\n\n' +
+    detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 앱 이름, 창 제목, 작업 이름, 할 일, 문서 이름과 마지막 위치, .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요. 파일 경로와 웹 주소는 보내지 않아요.\n\n' +
       '화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요. PC를 켜면 자동으로 시작하며, 첫 화면 오른쪽 위의 ‘기록 중’에서 언제든 멈출 수 있어요.'
   })
   if (response !== 0) return
@@ -332,7 +360,8 @@ async function openWindow() {
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, updateTask, analyze, storage, activity, React')
+    await checkContent(dirname(dataDir))
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, updateTask, analyze, storage, activity, content, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -379,7 +408,8 @@ async function main() {
   })
   ipcMain.handle('work:delete', (event, id: unknown) => {
     assertMainFrame(event)
-    activity.forget(getStore().getWindows(id), getStore().getDocs(id).map(({ path }) => path))
+    activity.forget(getStore().getWindows(id), getStore().getDocs(id).map(({ path }) => path), getStore().getWeb(id).map(({ page }) => page))
+    pdf.clear()
     const state = getStore().deleteWork(id)
     syncWatcher(getStore().watchedPaths())
     return state
@@ -424,7 +454,7 @@ async function main() {
   })
   ipcMain.handle('sources:open', async (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)
-    const result = await openSources(getStore().getFiles(id), getStore().getApps(id), getStore().getDocs(id), sourceIds)
+    const result = await openSources(getStore().getFiles(id), getStore().getApps(id), getStore().getDocs(id), sourceIds, getStore().getWeb(id))
     // 열지 못한 자료가 있으면 안내를 볼 수 있게 앱 창을 그대로 둔다.
     if (result.failed.length) return result
     try {
@@ -443,10 +473,26 @@ async function main() {
     if (action === 'consent') startRecording()
     else if (action === 'pause') activity.setPaused(true)
     else if (action === 'resume') activity.setPaused(false)
-    else if (action === 'clear') activity.clear()
+    else if (action === 'clear') {
+      activity.clear()
+      pdf.clear()
+    } else if (action === 'read') {
+      if (!activity.status().consented) throw new Error('Recording is not allowed')
+      setContent(true)
+    } else if (action === 'unread') setContent(false)
+    else if (action === 'pair') web.issueCode()
     else if (action === 'summarize') await handover.run(true)
     else if (action !== 'allow') throw new Error('Unknown action')
     if (process.platform === 'darwin' && !smoke && action === 'allow') systemPreferences.isTrustedAccessibilityClient(true)
+    return activityStatus()
+  })
+  ipcMain.handle('site:remove', (event, origin: unknown) => {
+    assertMainFrame(event)
+    if (typeof origin !== 'string' || !activity.origins().includes(origin)) throw new Error('Unknown site')
+    web.endRun()
+    activity.removeOrigin(origin)
+    getStore().dropExcerpts(item => item.origin === origin, true)
+    broadcast()
     return activityStatus()
   })
   openWindow().then(askConsent).catch(fail)
@@ -454,8 +500,10 @@ async function main() {
     // 지난번에 켜 두었을 때의 기록을 정리한다. 새 기록은 다음 정리에 들어간다.
     void handover.run()
     activity.start()
+    web.sync()
     powerMonitor.on('lock-screen', activity.flush)
     app.on('before-quit', activity.stop)
+    app.on('before-quit', web.close)
   }
   // 감지를 놓쳤거나 폴더가 다시 생긴 경우를 위해 창으로 돌아올 때 한 번 더 확인한다.
   app.on('browser-window-focus', () => refresh())

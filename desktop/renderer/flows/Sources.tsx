@@ -36,8 +36,7 @@ function Card({ source, lead, failed, onOpen }: { source: Source; lead: boolean;
     <div className="source-title">
       <SourceName kind={kind}><b>{title}</b></SourceName>
       {lead && <small className="kind lead">먼저 할 일</small>}
-      {/* 웹 자료는 Main이 아직 주소를 저장하지 않아 열 수 없다. */}
-      {kind !== 'web' && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">↗</button>}
+      {(kind !== 'web' || source.canOpen) && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">↗</button>}
     </div>
     <Excerpt text={evidence || '내용이 비어 있어요.'} title={title} />
     {failed && <p className="error">열지 못했어요. 자료가 옮겨졌거나 지워졌을 수 있어요.</p>}

@@ -228,6 +228,9 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 
 .sheet h3 { margin: 0; font-size: var(--text-body); }
 .sheet p { color: var(--soft); font-size: var(--text-sub); }
+.sheet .row + h3 { margin-top: var(--gap-block); }
+.sheet .sites { margin: 6px 0; padding: 0; list-style: none; font-size: var(--text-sub); }
+.sheet { max-height: 80vh; overflow-y: auto; }
 .sheet .error { color: var(--warn); font-size: var(--text-small); }
 .create label { display: block; margin-bottom: 5px; font-size: var(--text-sub); font-weight: 600; color: var(--soft); }
 .create .row { flex-wrap: nowrap; margin: 0; }
@@ -291,6 +294,7 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .recent:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .recent + p { margin-top: var(--gap-block); }
 .recent .trail { display: flex; align-items: center; gap: var(--gap-item); margin-top: var(--gap-item); }
+.recent .detail { margin-top: 3px; font-weight: 700; overflow-wrap: anywhere; }
 .recent .trail span { min-width: 0; font-size: var(--text-sub); overflow-wrap: anywhere; }
 .recent .trail span + span::before { content: '→ '; color: var(--soft); }
 .recent .trail span:last-child { font-weight: 700; }
