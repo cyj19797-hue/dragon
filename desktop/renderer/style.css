@@ -252,7 +252,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .side { display: flex; flex-direction: column; min-width: 0; padding: 8px var(--pad-x) var(--pad-bottom); overflow: auto; scrollbar-width: thin; }
 /* 버튼의 안쪽 여백과 테두리(10px)만큼 당겨 글자를 제목의 왼쪽 선에 맞춘다. 탭 메뉴도 같다. */
 .back { align-self: flex-start; margin: 0 0 18px -10px; color: var(--on); }
-.side h1 { margin-bottom: 6px; font-size: var(--text-title); }
+.side h1 { margin-bottom: var(--gap-item); font-size: var(--text-title); }
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gap-item); color: var(--on-soft); font-size: var(--text-small); }
 .toggle { display: inline-flex; align-items: center; gap: var(--gap-item); padding: var(--gap-title) 0; background: none; border: 0; color: inherit; font-size: inherit; font-weight: 600; }
 .track { flex: none; width: 28px; height: 16px; padding: 2px; background: #7c8a84; border-radius: 8px; transition: background 150ms ease; }
@@ -261,24 +261,30 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [aria-checked="true"] .track::after { transform: translateX(12px); }
 .delete { margin-top: auto; padding-top: var(--gap-section); font-size: var(--text-sub); }
 .delete button { color: var(--ink); }
+/* 자주 누르는 버튼이 아니므로 바탕 없이 회색으로 낮춘다. 확인 단계의 지우기, 취소 버튼은 그대로다. */
+.delete > button { align-self: flex-start; margin-left: -10px; background: transparent; border-color: transparent; color: var(--on-soft); }
+.delete > button:hover { border-color: transparent; color: var(--on); }
 .delete .danger { color: var(--warn); }
 .delete .row { margin-top: var(--gap-item); }
 /* 먼저 할 일은 작업 이름 바로 아래에 두고, 작업 삭제만 맨 아래로 내린다. */
 .side-next:not(:empty) { margin-top: var(--gap-section); }
-.side-next b { font-size: var(--text-sub); }
+.side-next b { margin-bottom: var(--gap-item); font-size: var(--text-sub); }
 .side-next p { font-weight: 700; line-height: 1.4; }
 .side-next button { margin-top: var(--gap-block); }
 .side[data-tone="0"] .primary { background: #fff; border-color: #fff; color: var(--go); }
 .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #2b8a63; }
 .dot.off { background: #e0914f; }
 .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.tabs { display: flex; flex: none; gap: 2px; padding: 8px calc(var(--pad-x) - 10px) 0; }
+/* 탭은 버튼 모양 대신 밑줄로 고른 것을 보이고, 아래 선으로 본문과 이어 준다. */
+.tabs { display: flex; flex: none; gap: var(--gap-section); padding: 8px var(--pad-x) 0; border-bottom: 1px solid var(--line); }
 .widget .tabs { padding-right: 92px; }
-.tabs button:hover { background: #fff9; }
-.tabs [aria-current] { background: #fff; border-color: var(--line); font-weight: 600; }
+.tabs button { margin-bottom: -1px; padding: 6px 0 7px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--soft); }
+.tabs button:hover { background: none; color: var(--ink); }
+.tabs [aria-current] { border-bottom-color: var(--go); color: var(--ink); font-weight: 700; }
 .detail .body { flex: 1; min-height: 0; padding: var(--pad-top) max(var(--pad-x), 100% - 800px) var(--pad-bottom) var(--pad-x); overflow: auto; scrollbar-width: thin; scrollbar-color: #9daea2 transparent; }
-h1, h2 { margin-bottom: 10px; font-size: var(--text-title); font-weight: 500; line-height: 1.2; letter-spacing: -.07em; }
-h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-sub); font-weight: 600; }
+/* 제목과 본문 사이: 큰 제목 12px, 섹션 제목과 라벨 8px. */
+h1, h2 { margin-bottom: var(--gap-block); font-size: var(--text-title); font-weight: 500; line-height: 1.2; letter-spacing: -.07em; }
+h3 { margin-bottom: var(--gap-item); color: var(--soft); font-size: var(--text-sub); font-weight: 600; }
 .start { min-height: 300px; padding: 52px 30px 30px; }
 .start h1 { margin-bottom: 14px; font-size: var(--text-title); line-height: 1.12; }
 .start .create { margin-top: 24px; }
@@ -348,7 +354,8 @@ summary:hover::before { border-color: var(--ink); }
 
 /* 자료 카드. 발췌를 처음부터 보여 주고, 열기는 제목 줄 끝의 작은 버튼이다. */
 /* 요약 카드(흰 바탕)보다 한 단계 낮게 보이도록 바탕을 옅게 하고 제목을 14px로 둔다. */
-.sources li { background: #ffffff80; border: 1px solid var(--line); border-radius: 9px; }
+/* 위아래 여백을 같게 보이도록 아래는 발췌의 줄 간격(약 2px)만큼 덜 준다. */
+.sources li { padding: var(--card); padding-bottom: calc(var(--gap-block) - 2px); background: #ffffff80; border: 1px solid var(--line); border-radius: 9px; }
 .sources li + li { margin-top: var(--gap-item); }
 .source-title { display: flex; align-items: center; gap: var(--gap-item); }
 .source-title b { font-size: var(--text-sub); }
@@ -357,6 +364,10 @@ summary:hover::before { border-color: var(--ink); }
 .excerpt { margin-top: var(--gap-title); color: var(--soft); font-size: var(--text-sub); }
 .excerpt.short { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sources .row > :not(button) { flex-basis: 100%; }
+/* 자료 아래 버튼의 순위: 파일 추가(굵은 테두리) > 요약 새로 만들기(기본, 오른쪽 끝) > 자주 쓴 파일 추천(글자만). */
+.sources .row .add { border-color: var(--soft); font-weight: 600; }
+.sources .row .add::before { content: "+ "; }
+.sources .row .renew { margin-left: auto; }
 
 .task { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--gap-block); }
 .task + .task { margin-top: var(--gap-block); }
@@ -376,7 +387,7 @@ summary:hover::before { border-color: var(--ink); }
 .suggestions .primary { margin-top: var(--gap-item); }
 
 fieldset { margin-top: var(--gap-section); border: 0; }
-legend { margin-bottom: var(--gap-title); padding: 0; color: var(--soft); font-size: var(--text-sub); font-weight: 600; }
+legend { margin-bottom: var(--gap-item); padding: 0; color: var(--soft); font-size: var(--text-sub); font-weight: 600; }
 .check { display: flex; gap: var(--gap-block); background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
 .check + .check { margin-top: var(--gap-item); }
 .check .why { display: block; }

@@ -65,7 +65,7 @@ export default function Sources({ api, state, open, ask, files, failedIds, runni
       {['darwin', 'win32'].includes(window.ieoon?.platform ?? '') && !state.paused &&
         <Suggestions key={`${workId}:${length}`} api={api} workId={workId} auto={!length} disabled={files.picking} onAdd={files.add} />}
       {/* 자료가 바뀌었으면 위쪽 안내의 ‘다시 분석’이 같은 일을 한다. */}
-      {length > 0 && briefingOf(state) && !isStale(state) && <button onClick={ask} disabled={running}>요약 새로 만들기</button>}
+      {length > 0 && briefingOf(state) && !isStale(state) && <button className="renew" onClick={ask} disabled={running}>요약 새로 만들기</button>}
     </div>
   </div>
 }
