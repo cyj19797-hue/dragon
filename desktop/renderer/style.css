@@ -13,12 +13,14 @@
 /* 기본은 다크모드다. 라이트모드는 바로 아래에서 다른 색만 바꾼다. */
 :root {
   --ink: #ECEDED;
-  --soft: #A8ABAD;
+  /* 진한 바탕에서 작은 글씨도 읽히도록 카드 위 8.6:1, 바탕 위 9.9:1로 둔다. */
+  --soft: #C9CCD1;
   --line: #3F424D;
   --edge-line: #7A7E88;
-  --go: #D6F5FC;
+  /* 강조색. #D6F5FC는 흰 글자와 대비가 1.02:1이라 구분되지 않아 채도를 올렸다. 바탕 대비 9.5:1, 흰 글자 대비 1.44:1. */
+  --go: #7DD3F0;
   /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 사진 위에서는 [data-tone="0"]이 밝게 바꾼다. */
-  --hover: #D6F5FC;
+  --hover: #7DD3F0;
   --pick: #2A3B46;
   --warn: #F2BC8E;
   --warnbg: #43311F;
@@ -36,16 +38,16 @@
   --surface-hover: #ffffff12;
   /* 강조색 위의 글자와 가리킨 강조 버튼 */
   --on-accent: #1F2129;
-  --accent-hover: #B7E3EE;
-  --focus: #D6F5FC;
+  --accent-hover: #A9E6F7;
+  --focus: #7DD3F0;
   /* 사진처럼 진한 바탕 위에서만 쓰는 색 */
   --on-dark: #fff;
   --on-dark-soft: #ECEDED;
-  --on-dark-accent: #D6F5FC;
-  --on-dark-focus: #D6F5FC;
+  --on-dark-accent: #7DD3F0;
+  --on-dark-focus: #7DD3F0;
   --on-dark-toggle-off: #8A8D92;
-  --on-dark-button: #D6F5FC;
-  --on-dark-button-ink: #2D2F39;
+  --on-dark-button: #7DD3F0;
+  --on-dark-button-ink: #1F2129;
   /* 사진 위에 겹치는 색. --overlay-base는 사진이 뜨기 전의 바탕이다. */
   --overlay-page: #1F212954;
   --overlay-start: #1C1E26e6;
@@ -55,8 +57,12 @@
   /* 작업 섹션. 첫 번째는 사진, 두 번째는 --pick이다. */
   --tone-2: #24262E;
   --tone-3: #3A3D49;
-  --more-start: #30323D;
-  --more-end: #17181D;
+  /* 놓인 바탕을 한 단계 진하게 덮는 색. 어떤 섹션 색 위에서도 그 색의 진한 버전으로 보인다. */
+  --shade: #0000003d;
+  --shade-hover: #00000059;
+  /* 전체 작업 보기는 작업 섹션과 구분되도록 남색 기 없는 회색이다. */
+  --more-start: #3B3B3D;
+  --more-end: #1C1C1E;
   /* 상태와 종류 */
   --status-on: #2b8a63;
   --status-off: #e0914f;
@@ -125,6 +131,8 @@
   --on-dark-button-ink: #2D2F39;
   --tone-2: #F4F4F3;
   --tone-3: #D5D6D6;
+  --shade: #1F212912;
+  --shade-hover: #1F212921;
   --more-start: #F7F7F6;
   --more-end: #C8C9CA;
   --toggle-off: #73767B;
