@@ -6,6 +6,7 @@ import { listItems } from './briefing'
 import AllWorks from './AllWorks'
 import Activity from './flows/Activity'
 import Handover from './Handover'
+import Pin, { usePins } from './Pin'
 import { MAX_SECTIONS } from './workList'
 import Works, { toneOf } from './Works'
 
@@ -24,6 +25,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const [all, setAll] = useState<WorkState[] | null>(null)
   const [opened, setOpened] = useState(false)
   const [listing, setListing] = useState(false)
+  const { pins, toggle: togglePin } = usePins(state?.works ?? [])
   const [resume, setResume] = useState(false)
   const wasOpened = useRef(false)
   const [folded, setFolded] = useState(false)
@@ -194,12 +196,13 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     content = <>
       {work && <div className="opened" hidden={!inside}>
         <Handover key={work.id} api={api} missing={missing} state={state} title={work.title} tone={toneOf(state, work.id)}
-          apply={apply} onHome={() => setOpened(false)} resume={resume && inside} onResumed={() => setResume(false)} />
+          apply={apply} onHome={() => setOpened(false)}
+          pin={state.works.length > 1 && <Pin id={work.id} title={work.title} pins={pins} onToggle={() => togglePin(work.id)} />} resume={resume && inside} onResumed={() => setResume(false)} />
       </div>}
       {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError}
         onOpen={id => void handleOpen(id)} onBack={() => showList(false)} />}
       {!inside && !listing && <>
-        <Works state={state} all={all} openingId={selectingId} disabled={pending}
+        <Works state={state} all={all} openingId={selectingId} disabled={pending} pins={pins} onPin={togglePin}
           onOpen={(id, resume) => void handleOpen(id, resume)} onShowAll={() => showList(true)} />
         {selectError && <p className="toast error" role="alert">{selectError}</p>}
       </>}

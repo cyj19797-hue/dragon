@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
 import Consent from './flows/Consent'
@@ -33,13 +33,14 @@ interface Props {
   tone: number
   apply: (next: WorkState, forWork: string) => void
   onHome: () => void
+  pin: ReactNode
   /** 섹션에서 이어하기를 눌러 들어왔으면 첫 할 일의 자료를 바로 연다. */
   resume: boolean
   onResumed: () => void
 }
 
 // 작업마다 새로 만들어지므로(key) 열린 화면, 동의, 분석 상태가 다른 작업으로 넘어가지 않는다.
-export default function Handover({ api, missing, state, title, tone, apply, onHome, resume, onResumed }: Props) {
+export default function Handover({ api, missing, state, title, tone, apply, onHome, pin, resume, onResumed }: Props) {
   const workId = state.workId!
   const [flow, setFlow] = useState<Flow>('recap')
   const [asking, setAsking] = useState(false)
@@ -241,7 +242,10 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
 
   return <div className="handover" ref={panel} onKeyDown={handleEscape} onFocus={event => { focused.current = event.target }}>
     <aside className="side" data-tone={tone}>
-      <button className="back" onClick={onHome}>← 전체 작업</button>
+      <div className="side-top">
+        <button className="back" onClick={onHome}>← 전체 작업</button>
+        {pin}
+      </div>
       <h1>{title}</h1>
       <p className="state">
         <button className="toggle" role="switch" aria-checked={!state.paused} aria-label="이 작업 기록"

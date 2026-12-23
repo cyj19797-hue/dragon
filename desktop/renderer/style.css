@@ -112,7 +112,7 @@ main {
 .widget .panel { width: 100%; height: 100%; scrollbar-width: thin; background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
 .widget :is(.content, .opened, .works, .all, .handover) { height: 100%; }
 .widget .strip { position: absolute; z-index: 1; inset: 0 0 auto; height: 38px; pointer-events: none; app-region: drag; }
-.widget :is(.controls button, .back, .tabs button, .sheet) { app-region: no-drag; }
+.widget :is(.controls button, .back, .pin, .tabs button, .sheet) { app-region: no-drag; }
 
 /* 접은 위젯 */
 .widget .folded { display: flex; align-items: center; padding: 8px 8px 8px 16px; app-region: drag; }
@@ -281,6 +281,10 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .handover { display: grid; grid-template-columns: clamp(232px, 26vw, 340px) minmax(0, 1fr); height: 470px; }
 .side { display: flex; flex-direction: column; min-width: 0; padding: 8px var(--pad-x) var(--pad-bottom); overflow: auto; scrollbar-width: thin; }
 /* 버튼의 안쪽 여백과 테두리(10px)만큼 당겨 글자를 제목의 왼쪽 선에 맞춘다. 탭 메뉴도 같다. */
+.side-top { display: flex; flex: none; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.side-top .back { margin-bottom: 0; }
+/* 핀은 늘 보이고, 아이콘을 본문의 오른쪽 선에 맞춘다. */
+.side-top .pin { --shown: visible; --fade: 1; position: relative; inset: auto; margin: 0 -6px 0 0; }
 .back { align-self: flex-start; margin: 0 0 18px -10px; color: var(--on); }
 .side h1 { margin-bottom: var(--gap-item); font-size: var(--text-title); }
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gap-item); color: var(--on-soft); font-size: var(--text-small); }
@@ -431,6 +435,8 @@ dt { color: var(--soft); }
   .work:first-child .pin { top: 45px; }
   .work:has(.pin) .work-open { padding-right: 32px; }
   .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; }
+  /* 오른쪽 위에 떠 있는 버튼을 피해 돌아가기 바로 옆에 둔다. */
+  .side-top { justify-content: flex-start; }
   .widget .handover { height: auto; min-height: 100%; }
   .widget .tabs { padding-right: 12px; }
   /* 세로로 쌓으면 어두운 사진 위에 놓일 수 있다. */

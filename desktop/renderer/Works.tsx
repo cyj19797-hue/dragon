@@ -1,14 +1,17 @@
-import { useState, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
 import { briefingOf, formatTime, isStale, listItems } from './briefing'
-import { itemsOf, MAX_PINS, MAX_SECTIONS, pinFirst, recentWorks } from './workList'
+import Pin from './Pin'
+import { itemsOf, MAX_SECTIONS, pinFirst, recentWorks } from './workList'
 
 interface Props {
   state: WorkState
   all: WorkState[] | null
   openingId: string | null
   disabled: boolean
+  pins: string[]
+  onPin: (workId: string) => void
   onOpen: (workId: string, resume?: boolean) => void
   onShowAll: () => void
 }
@@ -28,36 +31,17 @@ export function describe(data: WorkState | undefined, loaded: boolean) {
   return briefing.summary[0]?.text ?? ''
 }
 
-const PIN_KEY = 'ieoon.pins'
-
-// 저장 공간을 쓸 수 없어도 고정하지 않은 채로 보인다.
-function savedPins(): string[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(PIN_KEY) ?? '[]')
-    return Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
-
 // 작업 하나가 섹션 하나다. 가리키는 섹션만 넓어지고, 아무것도 가리키지 않으면 모두 같은 크기다.
 // 작업이 많으면 고정한 작업과 최근 작업만 두고 마지막 섹션에서 전체 목록을 연다.
-export default function Works({ state, all, openingId, disabled, onOpen, onShowAll }: Props) {
-  const [saved, setSaved] = useState(savedPins)
+export default function Works({ state, all, openingId, disabled, pins, onPin, onOpen, onShowAll }: Props) {
   const every = itemsOf(state, all)
-  // 지운 작업은 고정에서도 뺀다.
-  const pins = saved.filter(pin => every.some(({ id }) => id === pin))
   const many = every.length > MAX_SECTIONS
   const items = many ? recentWorks(every, state.workId, pins) : pinFirst(every, pins)
 
   function handlePin(id: string, button: HTMLButtonElement) {
-    const next = pins.includes(id) ? pins.filter(pin => pin !== id) : [...pins, id]
     // 섹션이 자리를 옮기면 포커스를 잃으므로 다시 준다. 고정을 풀어 섹션이 사라지면 그대로 둔다.
-    flushSync(() => setSaved(next))
+    flushSync(() => onPin(id))
     button.focus()
-    try {
-      localStorage.setItem(PIN_KEY, JSON.stringify(next))
-    } catch { /* 저장하지 못하면 이 화면에서만 고정한다. */ }
   }
 
   return <ul className="works" aria-label="작업" style={{ '--count': many ? MAX_SECTIONS : items.length } as CSSProperties}
@@ -65,19 +49,13 @@ export default function Works({ state, all, openingId, disabled, onOpen, onShowA
     onWheel={event => { if (!event.deltaX) event.currentTarget.scrollLeft += event.deltaY }}>
     {items.map(({ id, title, data, time }) => {
       const first = data && listItems(data).open[0]
-      const pinned = pins.includes(id)
-      const full = !pinned && pins.length >= MAX_PINS
       return <li key={id} className="work" data-tone={toneOf(state, id)}>
         <button className="work-open" data-work={id} aria-current={id === state.workId || undefined} aria-disabled={disabled}
           aria-describedby={`about-${id}`} onClick={() => onOpen(id)}>
           <span className="work-name">{title}</span>
           <small>{openingId === id ? '여는 중이에요' : time ? formatTime(time) : ''}</small>
         </button>
-        {every.length > 1 && <button className="pin" aria-pressed={pinned} aria-label={`${title} 앞에 고정`} disabled={full}
-          title={full ? `${MAX_PINS}개까지 고정할 수 있어요.` : pinned ? '고정 풀기' : '앞에 고정'}
-          onClick={event => handlePin(id, event.currentTarget)}>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5.5 1.5h5M6.5 1.5v5L4 9.5h8L9.5 6.5v-5M8 9.5v5" /></svg>
-        </button>}
+        {every.length > 1 && <Pin id={id} title={title} pins={pins} onToggle={button => handlePin(id, button)} />}
         <div className="about">
           <div id={`about-${id}`}>
             <p className="about-text">{describe(data, all !== null)}</p>

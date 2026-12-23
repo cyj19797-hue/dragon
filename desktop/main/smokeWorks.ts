@@ -83,6 +83,18 @@ export async function checkWorks(win: BrowserWindow, dir: string, reopen: () => 
     await pin(4)
     await expect(id(5, 4, 3, 2, 1, 0), 'Few works were not unpinned')
 
+    // 연 작업의 핀도 첫 화면과 같은 상태를 쓴다.
+    const pressed = `document.querySelector('.side .pin').ariaPressed`
+    await click('[data-work="many-0"]')
+    await until(`document.querySelector('.side .pin')?.checkVisibility() && ${pressed} === 'false'`, 'Opened work has no pin')
+    await click('.side .pin')
+    await until(`${pressed} === 'true'`, 'Opened work was not pinned')
+    await click('.opened .back')
+    await expect(id(0, 5, 4, 3, 2, 1), 'Pin of the opened work did not move its section')
+    await pin(0)
+    await expect(id(5, 4, 3, 2, 1, 0), 'Opened work was not unpinned')
+    await until(`${pressed} === 'false'`, 'Pins of the two screens differ')
+
     // 7개부터는 최근 5개와 전체 작업 보기만 있고, 연 작업은 항상 보인다.
     await open([works[6], ...six], 'many-6')
     await expect(id(0, 1, 2, 3, 6), 'Recent works are not sections')
