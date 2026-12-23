@@ -4,6 +4,8 @@ Electron이 보낸 작업 한 건을 검증하고 인수인계를 돌려주는 A
 
 `POST /api/activity-groups`는 창을 쓴 기록(앱, 제목, 시간, 선택 필드 `topicExcerpt` 최대 150자) 최대 60개를 목적별 작업으로 묶어 돌려줍니다. 작업 수에는 상한이 없습니다. 인증, 요청 한도, 오류 형식은 `/api/briefing`과 같습니다. 작업마다 보관함에서 쓸 카테고리(`category`)를 하나씩 붙이며, 정하지 못하면 `null`입니다. 형식은 `server/app/schemas.py`의 `GroupRequest`, `GroupResult`를 봅니다.
 
+`POST /api/categories`는 작업(`id`, `title`, 선택 `summary`) 최대 50개에 카테고리를 하나씩 붙여 `{ works: [{ id, category }] }`로 돌려줍니다. 정하지 못한 작업은 빠지며, mock 모드는 빈 목록을 줍니다. 인증, 한도, 오류 형식은 같습니다.
+
 `POST /api/briefing`의 자료 종류는 `file`, `web`, `app`, `doc`입니다. 최근 자료 순서 `recent`(최대 3단계)를 함께 보내면 응답에 마지막 흐름 한 문장 `recentText`가 들어올 수 있습니다. 둘 다 선택 항목입니다. 예전 서버는 `doc`과 `recent`를 422로 거절하므로 앱과 서버를 같은 버전으로 실행합니다.
 
 모든 명령은 저장소 최상위 폴더에서 실행합니다.

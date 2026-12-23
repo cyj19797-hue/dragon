@@ -179,5 +179,5 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
     return send(payload)
   }
 
-  return { preview, analyze, analyzeWork, group: (body: unknown) => post('/api/activity-groups', body) }
+  return { preview, analyze, analyzeWork, group: (body: unknown) => post('/api/activity-groups', body), categorize: (body: unknown) => post('/api/categories', body) }
 }

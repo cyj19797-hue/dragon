@@ -118,3 +118,28 @@ def test_topic_excerpt_is_optional_and_reaches_the_model(monkeypatch):
         lectures[0]["topicExcerpt"] = bad
         assert api.post("/api/activity-groups", json={"activities": lectures, "works": []}).status_code == 422
     assert len(seen) == 2
+
+
+def test_categorizes_works_and_drops_unknown_items(monkeypatch):
+    seen = {}
+
+    async def fake(system, text, schema):
+        seen["text"] = text
+        return {"works": [
+            {"id": "W1", "category": "학업"}, {"id": "W1", "category": "쇼핑"},
+            {"id": "W9", "category": "여행"}, {"id": "W2", "category": "이상함"},
+        ]}
+
+    monkeypatch.setattr(grouping, "call_model", fake)
+    api = TestClient(
+        create_app(access=AccessControl({TOKEN: datetime.now(UTC) + timedelta(hours=1)}),
+                   categorizer=grouping.categorize_works, mode="mock"),
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    works = [{"id": "a", "title": "운영체제\n공부", "summary": "스케줄링을 봤어요."}, {"id": "b", "title": "모름"}]
+    response = api.post("/api/categories", json={"works": works})
+    assert response.status_code == 200
+    assert response.json() == {"works": [{"id": "a", "category": "학업"}]}
+    assert seen["text"] == "W1 | 운영체제 공부 | 요약: 스케줄링을 봤어요.\nW2 | 모름"
+    assert api.post("/api/categories", json={"works": [works[0], works[0]]}).status_code == 422
+    assert api.post("/api/categories", json={"works": works}, headers={"Authorization": "Bearer x"}).status_code == 401

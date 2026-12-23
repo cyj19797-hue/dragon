@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { WorkState } from '../shared/state'
 import { createActivity, type Sample } from './activity'
+import { createCategorizer } from './categorize'
 import { createHandover, type Group } from './handover'
 import { openStore, writeJson } from './workStore'
 
@@ -206,6 +207,28 @@ export async function checkArchive(win: BrowserWindow, base: string) {
   await summarize(dir, store, { workId: trip, title: '제주', activityIds: ['a1'], category: '쇼핑' })
   const odd = (await summarize(dir, store, { workId: null, title: '모름', activityIds: ['a1'], category: '이상함' })).analyzed[0]
   assert(categoryOf(trip) === '여행' && categoryOf(odd) === null, 'Unexpected category')
+  // 카테고리가 없는 작업은 보관한 뒤에도 채우고, 사용자가 고른 미분류와 기다리는 동안 정한 값은 그대로 둔다.
+  const [plain, chosen, late] = ['중간고사 정리', '비워 둘 작업', '늦은 작업'].map(title => store.createWork(title).workId!)
+  store.archiveWork(plain)
+  store.setCategory(chosen, null)
+  const asked: string[] = []
+  let allow = false
+  const categorize = createCategorizer({
+    getStore: () => store, allowed: () => allow, notify: () => {},
+    ask: async body => {
+      const { works } = body as { works: { id: string }[] }
+      asked.push(...works.map(work => work.id))
+      if (works.some(work => work.id === late)) store.setCategory(late, '업무')
+      return { body: { works: works.map(work => ({ id: work.id, category: work.id === odd ? '이상함' : '학업' })) } }
+    }
+  })
+  await categorize()
+  assert(!asked.length, 'Category was requested without consent')
+  allow = true
+  await categorize()
+  assert(asked.includes(plain) && !asked.includes(chosen) && !asked.includes(trip), 'Unexpected works were sent')
+  assert(categoryOf(plain) === '학업' && categoryOf(chosen) === null && categoryOf(late) === '업무' && categoryOf(odd) === null, 'Category was not filled')
+  for (const work of [plain, chosen, late]) store.deleteWork(work)
   assert(store.restoreWork(id).works.some(work => work.id === id) && store.watchedPaths().length === 1, 'Work was not restored')
   store.deleteWork(id)
   assert(!store.getArchive().some(item => item.workId === id), 'Deleted work stayed in the archive')

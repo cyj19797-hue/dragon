@@ -18,7 +18,7 @@ export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
 export interface WorkIndex extends Pick<WorkState, 'workId'> {
   version: 1
   /** archivedAt이 있으면 보관한 작업이다. 첫 화면에서 빼고 보관함에만 보인다. */
-  works: { id: string; title: string; category?: Category; archivedAt?: string }[]
+  works: { id: string; title: string; category?: Category | null; archivedAt?: string }[]
 }
 
 type Check = (value: unknown) => boolean
@@ -38,7 +38,7 @@ const isId: Check = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.te
 const version = { revision: isCount, tasksRevision: isCount }
 
 const checkIndex = shape({
-  version: oneOf(1), works: list(shape({ id: isId, title: isText, category: optional(isCategory), archivedAt: optional(isText) })), workId: nullable(isText)
+  version: oneOf(1), works: list(shape({ id: isId, title: isText, category: optional(nullable(isCategory)), archivedAt: optional(isText) })), workId: nullable(isText)
 })
 
 const checkBriefing = shape({

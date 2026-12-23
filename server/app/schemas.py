@@ -156,6 +156,31 @@ class GroupResult(ContractModel):
     works: list[ActivityGroup]
 
 
+class CategoryWork(ContractModel):
+    id: Identifier
+    title: Text
+    summary: Text | None = None
+
+
+class CategoryRequest(ContractModel):
+    works: list[CategoryWork] = Field(min_length=1, max_length=50)
+
+    @model_validator(mode="after")
+    def validate_ids(self):
+        if len({work.id for work in self.works}) != len(self.works):
+            raise ValueError("Duplicate ID")
+        return self
+
+
+class WorkCategory(ContractModel):
+    id: Identifier
+    category: Category
+
+
+class CategoryResult(ContractModel):
+    works: list[WorkCategory]
+
+
 class InvalidModelOutput(Exception):
     pass
 

@@ -228,7 +228,13 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   function setCategory(target: unknown, category: unknown): WorkState {
     const { id } = requireWork(target)
     if (category !== null && !isCategory(category)) throw new Error('카테고리가 올바르지 않아요.')
-    return updateIndex(id, { category: category ?? undefined })
+    return updateIndex(id, { category })
+  }
+
+  /** 카테고리를 정한 적이 없는 작업. 사용자가 고른 미분류는 null이라 빠진다. */
+  function getUncategorized() {
+    return works.filter(({ id, category }) => category === undefined && dataById.has(id)).map(({ id, title }) =>
+      ({ id, title, summary: dataById.get(id)!.briefing?.summary.map(({ text }) => text).join(' ') ?? '' }))
   }
 
   /** 보관한 작업과 모든 작업에서 완료한 할 일. */
@@ -314,7 +320,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     const id = workId!
     const { data } = requireRecording(id)
     // 사용자가 정했거나 이미 정해진 카테고리는 바꾸지 않는다.
-    if (category && !works.find(work => work.id === id)?.category) updateIndex(id, { category })
+    if (category && works.find(work => work.id === id)?.category === undefined) updateIndex(id, { category })
     let sources = [...data.sources]
     const apps = [...(data.apps ?? [])]
     const docs = [...(data.docs ?? [])]
@@ -526,7 +532,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

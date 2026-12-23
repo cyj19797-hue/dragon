@@ -7,6 +7,7 @@ import type { ActivityStatus, WorkState } from '../shared/state'
 import { createActivity } from './activity'
 import { createAnalysis } from './analysis'
 import { startBackground } from './background'
+import { createCategorizer } from './categorize'
 import { createHandover } from './handover'
 import { mockState } from './mockState'
 import { openSources } from './openSources'
@@ -89,6 +90,10 @@ const handover = createHandover({
   activity, pdf, getStore, group: analysis.group, analyze: analysis.analyzeWork,
   notify: broadcast
 })
+const categorize = createCategorizer({
+  getStore, ask: analysis.categorize, notify: broadcast,
+  allowed: () => !smoke && activity.status().consented && !activity.status().paused
+})
 function broadcast() {
   if (store) syncWatcher(store.watchedPaths())
   for (const win of BrowserWindow.getAllWindows()) {
@@ -144,7 +149,7 @@ async function askRecording(win: BrowserWindow) {
   const { response } = await dialog.showMessageBox(win, {
     type: 'question', buttons: ['동의하고 시작', '나중에'], defaultId: 0, cancelId: 1,
     message: '하던 일을 자동으로 기록할까요?',
-    detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일과 웹 주소를 이 PC에 7일 동안 기록해요. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 앱 이름, 창 제목, 작업 이름, 할 일, 문서 이름과 마지막 위치, .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요. 파일 경로와 웹 주소는 보내지 않아요.\n\n' +
+    detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일과 웹 주소를 이 PC에 7일 동안 기록해요. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀거나 작업을 보관하면 앱 이름, 창 제목, 작업 이름, 할 일, 문서 이름과 마지막 위치, .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요. 파일 경로와 웹 주소는 보내지 않아요.\n\n' +
       '화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요. PC를 켜면 자동으로 시작하며, 첫 화면 오른쪽 위의 ‘기록 중’에서 언제든 멈출 수 있어요.'
   })
   if (response !== 0) return
@@ -384,7 +389,7 @@ async function main() {
   await app.whenReady()
   background = startBackground({
     openWindow: start, refresh: () => refresh(), detectLock: !smoke,
-    onReturn: () => { if (canReadWindows || smoke) void handover.run() }
+    onReturn: () => { if (canReadWindows || smoke) void handover.run().then(categorize) }
   })
   ipcMain.handle('state:get', event => {
     assertMainFrame(event)
@@ -420,6 +425,7 @@ async function main() {
     assertMainFrame(event)
     const state = getStore().archiveWork(id)
     syncWatcher(getStore().watchedPaths())
+    void categorize()
     return state
   })
   ipcMain.handle('work:restore', (event, id: unknown) => {
@@ -514,7 +520,10 @@ async function main() {
       setContent(true)
     } else if (action === 'unread') setContent(false)
     else if (action === 'pair') web.issueCode()
-    else if (action === 'summarize') await handover.run(true)
+    else if (action === 'summarize') {
+      await handover.run(true)
+      void categorize()
+    }
     else if (action !== 'allow') throw new Error('Unknown action')
     if (process.platform === 'darwin' && !smoke && action === 'allow') systemPreferences.isTrustedAccessibilityClient(true)
     return activityStatus()
@@ -537,7 +546,7 @@ async function main() {
   openWindow().then(askConsent).catch(fail)
   if (canReadWindows && !smoke) {
     // 지난번에 켜 두었을 때의 기록을 정리한다. 새 기록은 다음 정리에 들어간다.
-    void handover.run()
+    void handover.run().then(categorize)
     activity.start()
     web.sync()
     powerMonitor.on('lock-screen', activity.flush)
