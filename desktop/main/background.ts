@@ -1,4 +1,5 @@
 import { app, BrowserWindow, Menu, powerMonitor, Tray } from 'electron'
+import { closePopup } from './popup'
 import { trayIcon } from './trayIcon'
 
 interface Options {
@@ -32,6 +33,8 @@ export function startBackground({ openWindow, refresh, detectLock }: Options) {
   function show() {
     if (locked) return
     hiding = false
+    // 팝업을 앱 창으로 착각하지 않게 먼저 닫는다.
+    closePopup()
     const [win] = BrowserWindow.getAllWindows()
     if (!win) return openWindow()
     refresh()
@@ -50,6 +53,7 @@ export function startBackground({ openWindow, refresh, detectLock }: Options) {
 
   powerMonitor.on('lock-screen', () => {
     locked = true
+    closePopup()
     for (const win of BrowserWindow.getAllWindows()) win.hide()
   })
   powerMonitor.on('unlock-screen', () => {

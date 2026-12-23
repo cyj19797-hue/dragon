@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { redact } from './redact'
+import { readWindowsFront } from './windows'
 import { writeJson } from './workStore'
 
 const run = promisify(execFile)
@@ -38,15 +39,23 @@ const excludedApps = [
   'com.microsoft.Outlook', 'com.microsoft.teams', 'ru.keepcoder.Telegram', 'org.telegram.', 'net.whatsapp.', 'jp.naver.line',
   'com.facebook.', 'us.zoom.', 'com.1password.', 'com.agilebits.', 'com.bitwarden.', 'com.lastpass.', 'com.apple.Passwords',
   'com.apple.keychainaccess', 'com.apple.systempreferences', 'com.apple.loginwindow', 'com.apple.finder', 'com.apple.dock',
-  'com.apple.ActivityMonitor', 'com.apple.SecurityAgent', 'com.github.Electron', 'com.electron.', 'com.ieoon.'
+  'com.apple.ActivityMonitor', 'com.apple.SecurityAgent', 'com.github.Electron', 'com.electron.', 'com.ieoon.',
+  // Windows는 실행 파일 이름으로 거른다.
+  'win.kakaotalk', 'win.discord', 'win.slack', 'win.outlook', 'win.olk', 'win.hxoutlook', 'win.thunderbird', 'win.teams', 'win.ms-teams',
+  'win.msteams', 'win.telegram', 'win.whatsapp', 'win.line', 'win.messenger', 'win.zoom', 'win.signal', 'win.phoneexperiencehost',
+  'win.1password', 'win.bitwarden', 'win.lastpass', 'win.keepass', 'win.dashlane', 'win.credentialuibroker', 'win.consent',
+  'win.explorer', 'win.searchhost', 'win.searchapp', 'win.startmenuexperiencehost', 'win.shellexperiencehost', 'win.shellhost', 'win.textinputhost',
+  'win.lockapp', 'win.logonui', 'win.taskmgr', 'win.systemsettings', 'win.applicationframehost', 'win.electron', 'win.이어온'
 ]
 // 브라우저 제목으로만 알 수 있는 민감한 화면과 비공개 창.
 const privateTitle = /시크릿|사생활 보호|개인정보 보호 브라우징|incognito|inprivate|private brows|로그인|log ?in\b|sign ?in\b|결제|비밀번호|password|은행|뱅킹|bank|메일|mail\b|받은편지함|inbox|messenger|whatsapp/i
 // 제목 끝의 브라우저 이름 뒤에는 프로필 이름이 붙을 수 있어 끝까지 뗀다. 예: '숙소 비교 - Chrome - 홍길동 (내 Chrome)'
-const browsers = /chrome|chromium|safari|firefox|edgemac|brave|whale|thebrowser/i
+const browsers = /chrome|chromium|safari|firefox|edgemac|msedge|brave|whale|thebrowser/i
 // Chrome이 제목에 붙이는 탭 상태. 숫자가 계속 바뀌어 같은 창이 여러 개로 나뉜다.
 const browserNotice = /(?:\s+[-–—]\s+(?:메모리 사용량 많음|High memory usage)(?:\s+[-–—]\s+[\d.,]+\s*[KMG]B)?|\s+[-–—]\s+(?:오디오 재생 중|Audio playing))+$/
 const browserSuffix = /\s+[-–—]\s+(?:(?:Google )?Chrome|Chromium|(?:Microsoft )?Edge|Brave|Whale|네이버 웨일|(?:Mozilla )?Firefox|Safari|Arc)(?:\s*[-–—(].*)?$/
+// Windows의 Edge는 이름 앞에 탭 수와 프로필을 붙인다. 예: '숙소 비교 외 페이지 2개 - 개인 - Microsoft Edge'
+const edgeTail = /(?: 외 페이지 \d+개| and \d+ more pages?)?(?:\s+[-–—]\s+(?:개인|회사|학교|프로필 \d+|Personal|Work|School|Profile \d+))?$/
 
 const script = `
 ObjC.import('AppKit')
@@ -62,6 +71,7 @@ function run(argv) {
 
 /** 화면 맨 앞 창의 앱, 제목, 열린 파일 위치만 읽는다. 화면을 찍거나 창 안의 내용을 읽지 않는다. */
 export async function readFrontWindow(): Promise<Sample | null> {
+  if (process.platform === 'win32') return readWindowsFront(excludedApps)
   const { stdout } = await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script, ...excludedApps], { timeout: 4000 })
   const value = JSON.parse(stdout) as { app: string; bundle: string; title: string | null; doc: string | null } | null
   if (!value?.title) return null
@@ -77,9 +87,11 @@ export async function readFrontWindow(): Promise<Sample | null> {
 /** 저장해도 되는 기록만 남긴다. 알림 개수나 편집 표시처럼 자주 바뀌는 부분은 떼어 같은 창으로 센다. */
 export function cleanSample(sample: Sample): Sample | null {
   if (excludedApps.some(name => sample.bundle.startsWith(name)) || privateTitle.test(sample.title.normalize('NFC'))) return null
-  const raw = sample.title.normalize('NFC')
-  const title = redact((browsers.test(sample.bundle) ? raw.replace(browserSuffix, '').replace(browserNotice, '') : raw)
-    .replace(/^(?:\(\d+\+?\)|[●•*])\s*/, '').replace(/\s*[-–—]\s*(?:편집됨|Edited)$/, '').replace(/\s+/g, ' ').trim())
+  // Edge는 이름 사이에 보이지 않는 글자를 넣는다.
+  const raw = sample.title.normalize('NFC').replace(/\u200b/g, '')
+  const page = raw.replace(browserSuffix, '').replace(browserNotice, '')
+  const title = redact((browsers.test(sample.bundle) ? (sample.bundle === 'win.msedge' ? page.replace(edgeTail, '') : page) : raw)
+    .replace(/\s*\[(?:[a-z]:)?\\[^\]]*\]/i, '').replace(/^(?:\(\d+\+?\)|[●•*])\s*/, '').replace(/\s*[-–—]\s*(?:편집됨|Edited)$/, '').replace(/\s+/g, ' ').trim())
   if (!title || title === '[가림]') return null
   return { ...sample, app: redact(sample.app).slice(0, 100), title: Array.from(title).slice(0, 200).join('') }
 }
@@ -191,6 +203,12 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     clear() {
       reset()
       save({ entries: [] })
+    },
+    /** 지운 작업의 창 기록만 지운다. 남겨 두면 다음 정리에서 작업이 다시 생길 수 있다. */
+    forget(windows: { bundle: string; title: string }[]) {
+      const keys = new Set(windows.map(({ bundle, title }) => JSON.stringify([bundle, title])))
+      reset()
+      save({ entries: saved.entries.filter(({ bundle, title }) => !keys.has(JSON.stringify([bundle, title]))) })
     },
     status: () => ({ consented: !!saved.consentAt, paused: saved.paused, count: saved.entries.length, handledUntil: saved.handledUntil }),
     /** 아직 정리하지 않은 기록. */

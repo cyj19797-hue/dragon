@@ -4,9 +4,7 @@ import type { FlowProps } from '../Handover'
 import Activity from './Activity'
 import { toOrigin } from '../briefing'
 
-export default function Capture({ state, run, go, api, title, missing }: FlowProps & { api: IeoonApi; title: string; missing: string[] }) {
-  // 앱에서 예시로 대신하면 기록은 계속되는데 멈추거나 지운 것처럼 보인다. Main에 생길 때까지 막는다.
-  const blocked = (name: keyof IeoonApi) => !!window.ieoon && missing.includes(name)
+export default function Capture({ state, run, go, api, title }: FlowProps & { api: IeoonApi; title: string }) {
   const [siteError, setSiteError] = useState('')
   const [pair, setPair] = useState<{ code: string; expiresAt: string } | 'failed' | null>(null)
   const [expired, setExpired] = useState(false)
@@ -40,8 +38,8 @@ export default function Capture({ state, run, go, api, title, missing }: FlowPro
   return <>
     <Activity />
     <div className="setting">
-      <div><h3>이 작업의 기록</h3><p>{state.paused ? '멈춰 있어요. 다시 켤 때까지 아무것도 기록하지 않아요.' : '이 작업에 넣은 파일과 허용한 사이트를 기록해요.'}{blocked('setPaused') && ' 일시정지는 아직 준비 중이에요.'}</p></div>
-      <button disabled={blocked('setPaused')} onClick={() => void run((api, id) => api.setPaused(id, !state.paused))}>{state.paused ? '기록 재개' : '일시정지'}</button>
+      <div><h3>이 작업의 기록</h3><p>{state.paused ? '멈춰 있어요. 다시 켤 때까지 아무것도 기록하지 않아요.' : '이 작업에 넣은 파일과 허용한 사이트를 기록해요.'}</p></div>
+      <button onClick={() => void run((api, id) => api.setPaused(id, !state.paused))}>{state.paused ? '기록 재개' : '일시정지'}</button>
     </div>
     <div className="setting">
       <div><h3>파일</h3><p>{state.sources.filter(({ kind }) => kind === 'file').map(source => source.title).join(', ') || '고른 파일이 없어요.'}</p></div>
@@ -82,8 +80,8 @@ export default function Capture({ state, run, go, api, title, missing }: FlowPro
           <button autoFocus onClick={() => setConfirming(false)}>취소</button>
         </div>
       </div> : <>
-        <div><h3>작업 삭제</h3><p>{blocked('deleteWork') ? '작업 삭제는 아직 준비 중이에요.' : '이 작업의 기록과 요약을 지워요.'}</p></div>
-        <button disabled={blocked('deleteWork')} autoFocus={confirming === false} onClick={() => setConfirming(true)}>작업 삭제</button>
+        <div><h3>작업 삭제</h3><p>이 작업의 기록과 요약을 지워요.</p></div>
+        <button autoFocus={confirming === false} onClick={() => setConfirming(true)}>작업 삭제</button>
       </>}
     </div>
   </>

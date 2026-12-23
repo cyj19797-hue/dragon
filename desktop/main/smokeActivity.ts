@@ -1,16 +1,60 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { shell } from 'electron'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { AnalysisError } from '../shared/state'
 import { cleanSample, createActivity, type Sample } from './activity'
 import { createHandover, mergeWindows, type Group } from './handover'
 import { appLauncher, openSources } from './openSources'
+import { fileNames, findOpenFile, findWindowsRecent, openWindowsApp, pathsIn, readWindowsFront } from './windows'
 import { openStore } from './workStore'
 
 function assert(ok: boolean, message: string): asserts ok {
   if (!ok) throw new Error(message)
 }
 const window = (title: string, bundle = 'com.google.Chrome', app = 'Chrome'): Sample => ({ app, bundle, title })
+
+/** 제목 정리, 열린 파일 찾기, 최근 문서, 감지 프로세스를 확인한다. 실제 최근 문서 대신 임시 폴더를 쓴다. */
+async function checkWindows(base: string) {
+  for (const [bundle, title, expected] of [
+    ['win.msedge', '숙소 비교 외 페이지 2개 - 개인 - Microsoft\u200b Edge', '숙소 비교'],
+    ['win.chrome', '숙소 비교 - Chrome', '숙소 비교'], ['win.hwp', '보고서.hwp [C:\\내 문서\\] - 한글', '보고서.hwp - 한글'], ['win.kakaotalk', '카카오톡', undefined], ['win.electron', '이어온', undefined]
+  ] as const) assert(cleanSample(window(title, bundle))?.title === expected, `Unexpected Windows title: ${title}`)
+  assert(fileNames('notepad', '*메모 - 정리.txt - 메모장').includes('메모 - 정리.txt'), 'File name was not found')
+  assert(fileNames('notepad', '메모 - 메모장').includes('메모.md') && !fileNames('chrome', 'README.md - Chrome').length, 'Unexpected file name')
+  assert(pathsIn(['"C:\\a b\\notepad.exe" "D:\\내 글\\메모.txt"', 'x.exe C:\\메모.txt.bak'], ['메모.txt']).join() === 'D:\\내 글\\메모.txt', 'Unexpected started file')
+  assert(fileNames('hwp', '보고서.hwp [C:\\내 문서\\] - 한글').join() === 'C:\\내 문서\\보고서.hwp', 'Folder in the title was not used')
+  assert(!fileNames('someapp', '메모 - 앱').length, 'Title without extension was used')
+
+  const dir = realpathSync.native(mkdtempSync(join(base, 'windows-')))
+  const recent = join(dir, 'recent')
+  mkdirSync(recent)
+  const put = (folder: string, link: string) => {
+    mkdirSync(join(dir, folder))
+    const path = join(dir, folder, '메모.txt')
+    writeFileSync(path, folder)
+    assert(shell.writeShortcutLink(join(recent, link), { target: path }), 'Shortcut was not made')
+    return path
+  }
+  const none = async () => []
+  const first = put('하나', '메모.lnk')
+  assert(await findOpenFile('notepad', '메모 - 메모장', recent, none) === first, 'Open file was not found')
+  assert(await findOpenFile('notepad', '메모.txt - 메모장', recent, async () => { throw new Error('No index') }) === first, 'Missing index blocked the search')
+  assert(await findOpenFile('chrome', '메모.txt - Chrome', recent, none) === undefined, 'Web page was treated as a file')
+  assert((await findWindowsRecent(['txt'], recent)).some(({ path, lastUsedAt }) => path === first && !!lastUsedAt), 'Recent file was not found')
+  const second = put('둘', '메모 (2).lnk')
+  assert(await findOpenFile('notepad', '메모 - 메모장', recent, none) === undefined, 'Ambiguous file was used')
+  assert(await findOpenFile('notepad++', `${second} - Notepad++`, recent, none) === second, 'Full path was not used')
+
+  const shared = `\\\\localhost\\${second.replace(':', '$')}`
+  assert(await findOpenFile('notepad++', `${shared} - Notepad++`, recent, async () => [shared]) === undefined, 'Network path was opened')
+
+  // 감지 프로세스가 실제로 답하고, 이상한 앱 이름은 열지 않는다. 읽은 창은 어디에도 남기지 않는다.
+  await readWindowsFront(['win.'])
+  for (const name of ['chrome', 'win.', 'win.*', 'win.../a', 'win.a;b', 'win.ieoon-missing-app']) {
+    assert(await openWindowsApp(name).then(() => false, () => true), `Unexpected app was opened: ${name}`)
+  }
+}
 
 /** 실제 창과 서버 대신 정해 둔 창과 응답을 넣어 기록부터 요약 요청까지 확인한다. */
 export async function checkActivity(base: string) {
@@ -23,6 +67,8 @@ export async function checkActivity(base: string) {
   assert(cleanSample(window('숙소 비교 - Chrome - 홍길동 (내 Chrome)'))?.title === '숙소 비교', 'Profile name was kept')
   assert(cleanSample(window('숙소 비교 - 메모리 사용량 많음 - 1.1GB - Chrome - 홍길동'))?.title === '숙소 비교', 'Tab notice was kept')
   assert(!cleanSample(window(`보고서 ${homedir()}/비밀/a.md`))?.title.includes('비밀'), 'Path was kept in title')
+
+  if (process.platform === 'win32') await checkWindows(base)
 
   const dir = mkdtempSync(join(base, 'activity-'))
   const file = join(dir, 'activity.json')

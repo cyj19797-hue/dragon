@@ -100,7 +100,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     ? index.workId
     : works.find(({ id }) => dataById.has(id))?.id ?? null
 
-  function saveIndex(nextWorks: WorkIndex['works'], nextId: string) {
+  function saveIndex(nextWorks: WorkIndex['works'], nextId: string | null) {
     write(indexFile, { version: 1, works: nextWorks, workId: nextId } satisfies WorkIndex)
     works = nextWorks
     workId = nextId
@@ -170,6 +170,23 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     }
     write(dataFile(id), next)
     dataById.set(id, next)
+    return getState()
+  }
+
+  /** 작업의 자료 목록, 요약, 할 일을 지운다. 원본 파일은 건드리지 않는다. */
+  function deleteWork(target: unknown): WorkState {
+    const { id } = requireWork(target)
+    const [oldWorks, oldId] = [works, workId]
+    const rest = works.filter(work => work.id !== id)
+    saveIndex(rest, workId === id ? rest.find(work => dataById.has(work.id))?.id ?? null : workId)
+    try {
+      rmSync(dataFile(id), { force: true })
+    } catch (error) {
+      // 내용이 남았는데 지운 것처럼 보이지 않게 목록을 되돌린다.
+      saveIndex(oldWorks, oldId)
+      throw error
+    }
+    dataById.delete(id)
     return getState()
   }
 
@@ -271,6 +288,13 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return requireWork(target).data.apps ?? []
   }
 
+  /** 자동 기록에서 이 작업에 넣은 창. 작업을 지울 때 활동 기록도 함께 지우는 데 쓴다. */
+  function getWindows(target: unknown) {
+    const { apps = [], sources } = requireWork(target).data
+    return apps.flatMap(({ id, bundle }) =>
+      (sources.find(source => source.id === id)?.evidence.split('\n') ?? []).map(title => ({ bundle, title })))
+  }
+
   /** 사용자의 완료, 수정, 삭제, 되돌리기를 저장한다. 자료 기록과 별개라 일시정지 중에도 할 수 있다. */
   function updateTask(target: unknown, key: unknown, patch: unknown): WorkState {
     const { id, data } = requireWork(target)
@@ -335,7 +359,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, getAllStates, createWork, selectWork, setPaused, requireRecording, getFiles, getApps, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, requireRecording, getFiles, getApps, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

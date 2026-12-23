@@ -10,6 +10,8 @@ const api = {
   selectWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:select', workId),
   /** 이 작업의 기록만 멈추거나 재개한다. */
   setPaused: (workId: string, paused: boolean): Promise<WorkState> => ipcRenderer.invoke('work:pause', workId, paused),
+  /** 작업과 그 활동 기록을 지운다. 원본 파일은 그대로 둔다. */
+  deleteWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:delete', workId),
   selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),
   suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
   addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),

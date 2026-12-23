@@ -22,8 +22,8 @@ export default function Sources({ api, state, open, ask, files, failedIds, runni
       <h2>이어 갈 자료를 골라 주세요</h2>
       <p>고른 파일의 변화를 기록해 두었다가 다음에 이어서 할 일을 알려 드려요.</p>
     </>}
-    {/* 추천은 macOS의 파일 사용 기록으로만 만든다. */}
-    {window.ieoon?.platform === 'darwin' && !state.paused &&
+    {/* 추천은 운영체제의 파일 사용 기록으로 만든다. */}
+    {['darwin', 'win32'].includes(window.ieoon?.platform ?? '') && !state.paused &&
       <Suggestions key={`${workId}:${length}`} api={api} workId={workId} auto={!length} disabled={files.picking} onAdd={files.add} />}
     <div className="row">
       <FileButton {...files} primary={!length} />

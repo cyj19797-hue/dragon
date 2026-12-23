@@ -1,0 +1,307 @@
+import { shell } from 'electron'
+import { spawn } from 'node:child_process'
+import { readdirSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, extname, isAbsolute, join, parse } from 'node:path'
+import { createInterface } from 'node:readline'
+import type { Sample } from './activity'
+
+/** Windows에는 번들 ID가 없어 실행 파일 이름으로 앱을 구분한다. 예: win.chrome */
+const prefix = 'win.'
+const timeoutMs = 8000
+
+// 한 줄을 받을 때마다 한 줄로 답한다. 앱이 꺼지면 입력이 끊겨 스스로 끝난다.
+// 요청은 UTF-8 JSON을 base64로 바꿔 보내므로 값이 명령으로 실행되지 않는다.
+const script = `
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Data
+Add-Type -Namespace Ieoon -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool on);
+[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+'@
+$chromium = 'chrome', 'chromium', 'msedge', 'whale', 'brave', 'vivaldi', 'opera'
+$root = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), 'BrowserRootView'
+
+function Read-Front($excluded) {
+  $h = [Ieoon.Win]::GetForegroundWindow()
+  $id = [uint32]0
+  [void][Ieoon.Win]::GetWindowThreadProcessId($h, [ref]$id)
+  if (-not $id) { return $null }
+  $process = [Diagnostics.Process]::GetProcessById([int]$id)
+  $name = $process.ProcessName.ToLowerInvariant()
+  foreach ($item in $excluded) { if ("${prefix}$name".StartsWith($item)) { return $null } }
+  if ($chromium -contains $name) {
+    # 시크릿 창은 제목에 표시가 없어 접근성 이름으로 구분한다. 확인하지 못하면 읽지 않는다.
+    $view = [Windows.Automation.AutomationElement]::FromHandle($h).FindFirst([Windows.Automation.TreeScope]::Children, $root)
+    if (-not $view -or -not $view.Current.Name -or $view.Current.Name -match '시크릿|Incognito|InPrivate|Private') { return $null }
+  }
+  $text = New-Object Text.StringBuilder 1024
+  [void][Ieoon.Win]::GetWindowText($h, $text, 1024)
+  $app = ''
+  try { $app = $process.MainModule.FileVersionInfo.FileDescription } catch { }
+  if (-not $app) { $app = $process.ProcessName }
+  @{ name = $name; app = ($app.Trim() -replace '\\.exe$', ''); title = $text.ToString() }
+}
+
+function Search-Index($home_, $condition) {
+  $connection = New-Object Data.OleDb.OleDbConnection "Provider=Search.CollatorDSO;Extended Properties='Application=Windows'"
+  try {
+    $connection.Open()
+    $command = $connection.CreateCommand()
+    $scope = $home_.Replace('\\', '/').Replace("'", "''")
+    $command.CommandText = "SELECT TOP 500 System.ItemUrl FROM SYSTEMINDEX WHERE SCOPE='file:$scope' AND ($condition)"
+    $reader = $command.ExecuteReader()
+    while ($reader.Read()) { ([string]$reader[0]) -replace '^file:', '' -replace '/', '\\' }
+  } finally { $connection.Dispose() }
+}
+
+function Join-Names($column, $values) {
+  ($values | ForEach-Object { "$column = '" + ([string]$_).Replace("'", "''") + "'" }) -join ' OR '
+}
+
+function Open-App($name) {
+  $running = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  if ($running) {
+    $h = $running.MainWindowHandle
+    if ([Ieoon.Win]::IsIconic($h)) { [void][Ieoon.Win]::ShowWindow($h, 9) }
+    # 뒤에서 도는 프로세스는 창을 앞으로 가져올 수 없어, 지금 앞에 있는 창의 입력에 잠시 붙는다.
+    $id = [uint32]0
+    $front = [Ieoon.Win]::GetWindowThreadProcessId([Ieoon.Win]::GetForegroundWindow(), [ref]$id)
+    $self = [Ieoon.Win]::GetCurrentThreadId()
+    [void][Ieoon.Win]::AttachThreadInput($self, $front, $true)
+    try { [void][Ieoon.Win]::SetForegroundWindow($h) } finally { [void][Ieoon.Win]::AttachThreadInput($self, $front, $false) }
+    return
+  }
+  foreach ($hive in 'HKCU:', 'HKLM:') {
+    if (Test-Path -LiteralPath "$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\$name.exe") { Start-Process "$name.exe"; return }
+  }
+  $links = New-Object -ComObject WScript.Shell
+  foreach ($folder in 'Programs', 'CommonPrograms') {
+    foreach ($link in Get-ChildItem -LiteralPath ([Environment]::GetFolderPath($folder)) -Filter *.lnk -Recurse -ErrorAction SilentlyContinue) {
+      if ([IO.Path]::GetFileName($links.CreateShortcut($link.FullName).TargetPath) -eq "$name.exe") { Start-Process -FilePath $link.FullName; return }
+    }
+  }
+  $found = Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $found) { throw 'Unknown app' }
+  Start-Process -FilePath $found.Source
+}
+
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $answer = @{ ok = $true; value = $null }
+  try {
+    $ask = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) | ConvertFrom-Json
+    if ($ask.command -eq 'front') { $answer.value = Read-Front $ask.excluded }
+    elseif ($ask.command -eq 'named') { $answer.value = @(Search-Index $ask.home (Join-Names 'System.FileName' $ask.names)) }
+    elseif ($ask.command -eq 'recent') {
+      $since = [DateTime]::UtcNow.AddDays(-7).ToString('yyyy-MM-dd HH:mm:ss')
+      $answer.value = @(Search-Index $ask.home ('(' + (Join-Names 'System.FileExtension' $ask.extensions) + ") AND System.DateModified >= '$since'"))
+    }
+    elseif ($ask.command -eq 'started') {
+      $answer.value = @(Get-CimInstance Win32_Process -Filter "Name = '$($ask.name).exe'" -Property CommandLine | ForEach-Object { [string]$_.CommandLine })
+    }
+    elseif ($ask.command -eq 'open') { Open-App $ask.name }
+    else { throw 'Unknown command' }
+  } catch { $answer = @{ ok = $false } }
+  [Console]::Out.WriteLine((ConvertTo-Json -Compress -Depth 4 $answer))
+}`
+
+interface Helper {
+  ask: (request: object) => Promise<unknown>
+}
+let helper: Helper | undefined
+
+/** 요청을 하나씩 보낸다. 답이 없으면 프로세스를 버리고 다음 요청 때 새로 띄운다. */
+function startHelper(): Helper {
+  const path = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const child = spawn(path, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+    { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+  let settle: ((line: string | null) => void) | undefined
+  let queue: Promise<unknown> = Promise.resolve()
+  let ended = false
+  const self: Helper = {
+    ask(request) {
+      const result = queue.then(() => new Promise<unknown>((resolve, reject) => {
+        if (ended) return reject(new Error('Helper is not running'))
+        const timer = setTimeout(end, timeoutMs)
+        settle = line => {
+          settle = undefined
+          clearTimeout(timer)
+          try {
+            const answer = JSON.parse(line ?? 'null') as { ok: boolean; value?: unknown } | null
+            if (answer?.ok) resolve(answer.value)
+            else reject(new Error('Helper failed'))
+          } catch (error) {
+            reject(error)
+          }
+        }
+        child.stdin.write(`${Buffer.from(JSON.stringify(request)).toString('base64')}\n`)
+      }))
+      queue = result.catch(() => {})
+      return result
+    }
+  }
+  function end() {
+    if (ended) return
+    ended = true
+    if (helper === self) helper = undefined
+    child.kill()
+    settle?.(null)
+  }
+  child.on('error', end)
+  child.on('exit', end)
+  child.stdin.on('error', end)
+  createInterface({ input: child.stdout }).on('line', line => settle?.(line))
+  return self
+}
+
+const ask = (request: object) => (helper ??= startHelper()).ask(request)
+const askPaths = async (request: object) => {
+  const value = await ask({ ...request, home: homedir() })
+  return Array.isArray(value) ? value.filter((path): path is string => typeof path === 'string') : []
+}
+
+const isLocal = (path: string) => /^[a-z]:[\\/]/i.test(path)
+
+export const recentFolder = () => join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Recent')
+
+/** Windows가 최근 문서로 남긴 바로가기. 바로가기의 수정 시각이 마지막으로 연 시각이다. */
+export function readRecentLinks(folder: string, wanted: (name: string, openedAt: Date) => boolean) {
+  const found: { path: string; openedAt: Date }[] = []
+  let names: string[] = []
+  try {
+    names = readdirSync(folder).filter(name => name.toLowerCase().endsWith('.lnk'))
+  } catch { /* 최근 문서를 끈 PC에는 폴더가 없을 수 있다. */ }
+  for (const name of names) {
+    try {
+      const file = join(folder, name)
+      const openedAt = statSync(file).mtime
+      if (!wanted(name.slice(0, -4), openedAt)) continue
+      const path = shell.readShortcutLink(file).target
+      if (path) found.push({ path, openedAt })
+    } catch { /* 깨졌거나 파일이 아닌 바로가기는 건너뛴다. */ }
+  }
+  return found
+}
+
+// 탐색기에서 확장자를 숨기면 창 제목에도 확장자가 없다. 앱이 여는 종류로만 찾는다.
+const extensionsByApp: Record<string, string[]> = {
+  notepad: ['txt', 'md', 'csv'], excel: ['xlsx', 'xls', 'xlsm', 'csv'], winword: ['docx', 'doc'], powerpnt: ['pptx', 'ppt'],
+  hwp: ['hwp', 'hwpx'], hcell: ['cell', 'xlsx', 'xls', 'csv'], hshow: ['show', 'pptx', 'ppt'], acrobat: ['pdf'], acrord32: ['pdf'], sumatrapdf: ['pdf']
+}
+const browserNames = /^(?:chrome|chromium|msedge|whale|brave|vivaldi|opera|firefox|zen|arc)$/
+
+/** 창 제목에서 열린 파일 이름의 후보를 만든다. 웹 페이지 제목은 파일 이름처럼 보여도 쓰지 않는다. */
+export function fileNames(name: string, title: string): string[] {
+  if (browserNames.test(name)) return []
+  const text = title.normalize('NFC').replace(/^[●•*\s]+/, '').trim()
+  // 한컴오피스는 파일 이름 뒤에 폴더를 붙인다. 예: '보고서.hwp [C:\\문서\\] - 한글'
+  const hancom = /^(.+?)\s*\[([a-z]:\\[^\]]*)\]/i.exec(text)
+  if (hancom) return [join(hancom[2], hancom[1])]
+  const parts = text.split(/\s+[-–—]\s+/)
+  // 파일 이름에도 ' - '가 들어갈 수 있어 긴 것부터 모두 후보로 둔다.
+  const heads = parts.map((_, at) => text.split(/(\s+[-–—]\s+)/).slice(0, (parts.length - at) * 2 - 1).join('')
+    .replace(/\s*\[[^\]]*\]$/, '').replace(/[●•*\s]+$/, ''))
+  const known = extensionsByApp[name] ?? []
+  return [...new Set(heads.flatMap(head => {
+    if (!head || head.length > 200) return []
+    if (/\.[a-z\d]{1,5}$/i.test(head) && (isAbsolute(head) || !/[\\/:*?"<>|]/.test(head))) return [head]
+    return /[\\/:*?"<>|]/.test(head) ? [] : known.map(extension => `${head}.${extension}`)
+  }))]
+}
+
+/** 앱을 띄울 때 함께 받은 파일 중 이름이 맞는 것만 고른다. 나머지 실행 인자는 쓰지 않는다. */
+export function pathsIn(commands: string[], names: string[]) {
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return commands.flatMap(command => names.flatMap(name =>
+    command.normalize('NFC').match(new RegExp(`[a-z]:\\\\(?:[^"<>|?*:]*\\\\)?${escape(name)}(?=["\\s]|$)`, 'gi')) ?? []))
+}
+
+/** 색인과 실행 인자에서 후보를 찾는다. 색인이 꺼져 있어도 나머지로 찾는다. */
+async function searchNamed(app: string, names: string[]) {
+  const indexed = await askPaths({ command: 'named', names }).catch(() => [])
+  const started = isAppName(app) ? await askPaths({ command: 'started', name: app }).catch(() => []) : []
+  return [...indexed, ...pathsIn(started, names)]
+}
+
+// 와일드카드나 경로가 섞인 이름은 다른 프로그램을 가리킬 수 있다.
+const isAppName = (name: string) => /^[\p{L}\p{N}_. +()-]+$/u.test(name) && !name.includes('..')
+
+/** 창 제목과 이름이 같은 파일이 하나뿐일 때만 그 위치를 돌려준다. 여러 개면 어느 파일인지 알 수 없다. */
+export async function findOpenFile(name: string, title: string, folder = recentFolder(), named = searchNamed) {
+  const names = fileNames(name, title)
+  if (!names.length) return undefined
+  const key = (value: string) => value.normalize('NFC').toLowerCase()
+  const wanted = new Set(names.map(key))
+  const stems = names.map(item => key(parse(item).name))
+  const paths = [
+    ...names.filter(item => isAbsolute(item)),
+    ...readRecentLinks(folder, link => stems.some(stem => key(link).startsWith(stem))).map(({ path }) => path),
+    ...await named(name, names.filter(item => !isAbsolute(item))).catch(() => [])
+  ]
+  const found = new Set<string>()
+  for (const path of paths) {
+    // 네트워크 주소는 확인하는 것만으로 그 서버에 접속하므로 이 PC의 드라이브만 본다.
+    if (!isLocal(path)) continue
+    try {
+      if (!wanted.has(key(path)) && !wanted.has(key(basename(path)))) continue
+      const real = realpathSync.native(path)
+      if (statSync(real).isFile()) found.add(real)
+    } catch { /* 옮기거나 지운 파일이다. */ }
+  }
+  return found.size === 1 ? [...found][0] : undefined
+}
+
+let last: { key: string; path?: string; until: number } | undefined
+
+/** 맨 앞 창의 앱, 제목, 열린 파일 위치를 읽는다. 제외할 앱과 시크릿 창은 제목을 읽지 않는다. */
+export async function readWindowsFront(excluded: string[]): Promise<Sample | null> {
+  const value = await ask({ command: 'front', excluded: excluded.filter(item => item.startsWith(prefix)) }) as
+    { name: string; app: string; title: string } | null
+  if (!value?.title) return null
+  const key = JSON.stringify([value.name, value.title])
+  // 방금 만든 파일은 색인에 늦게 올라올 수 있어 못 찾았으면 1분 뒤에 다시 찾는다.
+  if (last?.key !== key || last.until < Date.now()) {
+    const path = await findOpenFile(value.name, value.title).catch(() => undefined)
+    last = { key, path, until: path ? Infinity : Date.now() + 60_000 }
+  }
+  return { app: value.app, bundle: `${prefix}${value.name}`, title: value.title, ...(last.path && { path: last.path }) }
+}
+
+/** 실행 중이면 그 창을 앞으로 가져오고, 아니면 설치된 앱을 찾아 연다. */
+export async function openWindowsApp(bundle: string) {
+  const name = bundle.startsWith(prefix) ? bundle.slice(prefix.length) : ''
+  if (!isAppName(name)) throw new Error('Unknown app')
+  await ask({ command: 'open', name })
+}
+
+/** 최근 7일 안에 열었거나 수정한 파일. 파일은 열지 않는다. 연 횟수는 Windows가 남기지 않는다. */
+export async function findWindowsRecent(extensions: string[], folder = recentFolder()) {
+  const since = Date.now() - 7 * 24 * 60 * 60 * 1000
+  const isWanted = (path: string) => extensions.includes(extname(path).slice(1).toLowerCase())
+  const links = readRecentLinks(folder, (_, openedAt) => openedAt.getTime() >= since).filter(({ path }) => isWanted(path))
+  let modified: string[] = []
+  try {
+    modified = await askPaths({ command: 'recent', extensions: extensions.map(item => `.${item}`) })
+  } catch (error) {
+    // 색인이 꺼져 있으면 최근 문서만으로 추천한다.
+    if (!links.length) throw error
+  }
+  const files = new Map<string, { path: string; useCount: number; lastUsedAt: Date | null; modifiedAt: Date }>()
+  for (const { path, openedAt } of [...links, ...modified.map(path => ({ path, openedAt: null }))]) {
+    if (!isLocal(path)) continue
+    try {
+      const real = realpathSync.native(path)
+      const before = files.get(real)?.lastUsedAt ?? null
+      const lastUsedAt = openedAt && (!before || openedAt > before) ? openedAt : before
+      files.set(real, { path: real, useCount: 0, lastUsedAt, modifiedAt: statSync(real).mtime })
+    } catch { /* 옮기거나 지운 파일이다. */ }
+  }
+  return [...files.values()]
+}

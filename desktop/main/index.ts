@@ -16,7 +16,8 @@ import { checkAnalysis } from './smokeAnalysis'
 import { checkActivity } from './smokeActivity'
 import { checkBackground } from './smokeBackground'
 import { checkOpenSources } from './smokeOpen'
-import { checkPause } from './smokeManage'
+import { checkDelete, checkPause } from './smokeManage'
+import { checkPopup } from './smokePopup'
 import { checkTasks } from './smokeTasks'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
@@ -69,8 +70,9 @@ const analysis = createAnalysis(getStore, () => ({
   url: process.env.IEOON_SERVER_URL ?? 'http://127.0.0.1:8000', token: process.env.IEOON_ACCESS_TOKEN ?? ''
 }))
 
-const canReadWindows = process.platform === 'darwin'
-const allowed = () => canReadWindows && systemPreferences.isTrustedAccessibilityClient(false)
+const canReadWindows = process.platform === 'darwin' || process.platform === 'win32'
+// Windows는 창 제목을 읽는 데 따로 권한이 필요 없다.
+const allowed = () => process.platform === 'win32' || (canReadWindows && systemPreferences.isTrustedAccessibilityClient(false))
 const activity = createActivity({
   file: join(dataDir, 'activity.json'),
   // 권한이 없거나 잠겼으면 창을 읽지 않는다.
@@ -102,7 +104,7 @@ function startRecording() {
   // 개발용 Electron은 이 폴더를 모른 채 켜지므로 설치한 앱에서만 등록한다.
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true })
   // 권한이 없으면 macOS가 설정 화면으로 안내한다.
-  if (canReadWindows && !smoke) systemPreferences.isTrustedAccessibilityClient(true)
+  if (process.platform === 'darwin' && !smoke) systemPreferences.isTrustedAccessibilityClient(true)
 }
 
 /** 동의하기 전에는 켤 때마다 한 번 묻는다. */
@@ -314,6 +316,7 @@ async function openWindow() {
     await checkWatchFiles(win, dataDir, registerFiles)
     await checkBackground(win, background.menu)
     await checkWidget(win)
+    await checkPopup(win, background.menu)
     const reopen = async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
@@ -321,11 +324,12 @@ async function openWindow() {
       await loaded
     }
     await checkPause(win, dirname(dataDir))
+    await checkDelete(win, dirname(dataDir))
     await checkTasks(win, dataDir, reopen)
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, setPaused, updateTask, analyze, storage, activity, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, updateTask, analyze, storage, activity, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -364,6 +368,13 @@ async function main() {
   ipcMain.handle('work:pause', (event, id: unknown, paused: unknown) => {
     assertMainFrame(event)
     const state = getStore().setPaused(id, paused)
+    syncWatcher(getStore().watchedPaths())
+    return state
+  })
+  ipcMain.handle('work:delete', (event, id: unknown) => {
+    assertMainFrame(event)
+    activity.forget(getStore().getWindows(id))
+    const state = getStore().deleteWork(id)
     syncWatcher(getStore().watchedPaths())
     return state
   })
@@ -421,7 +432,7 @@ async function main() {
     else if (action === 'clear') activity.clear()
     else if (action === 'summarize') await handover.run(true)
     else if (action !== 'allow') throw new Error('Unknown action')
-    if (canReadWindows && !smoke && action === 'allow') systemPreferences.isTrustedAccessibilityClient(true)
+    if (process.platform === 'darwin' && !smoke && action === 'allow') systemPreferences.isTrustedAccessibilityClient(true)
     return activityStatus()
   })
   openWindow().then(askConsent).catch(fail)
@@ -440,7 +451,7 @@ async function main() {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
-if (smoke) setTimeout(() => app.exit(1), 30000)
+if (smoke) setTimeout(() => app.exit(1), 60000)
 // 잠금은 userData 폴더 단위다. 두 프로세스가 같은 파일을 서로 덮어쓰지 않게 한다.
 if (app.requestSingleInstanceLock()) main().catch(fail)
 else {
