@@ -149,9 +149,7 @@ input[type="checkbox"] { appearance: none; display: grid; flex: none; width: 19p
 input[type="checkbox"]:checked { background: var(--go); border-color: var(--go); }
 input[type="checkbox"]:checked::after { content: ""; place-self: center; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
-/* 오류 문구는 12px, 단추가 함께 있는 안내 상자(.note)는 14px이다. */
-.error { color: var(--warn); font-size: var(--text-small); }
-.error button { font-size: inherit; }
+.error { color: var(--warn); font-size: var(--text-sub); }
 
 /* 작업 색. 섹션과 연 작업의 왼쪽 면이 같은 색을 쓴다. */
 [data-tone] { --on: var(--ink); --on-soft: var(--soft); color: var(--on); }
@@ -228,7 +226,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 
 .sheet h3 { margin: 0; font-size: var(--text-body); }
 .sheet p { color: var(--soft); font-size: var(--text-sub); }
-.sheet .error { color: var(--warn); font-size: var(--text-small); }
+.sheet .error { color: var(--warn); }
 .create label { display: block; margin-bottom: 5px; font-size: var(--text-sub); font-weight: 600; color: var(--soft); }
 .create .row { flex-wrap: nowrap; margin: 0; }
 .create input { flex: 1; }
@@ -264,7 +262,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .delete .danger { color: var(--warn); }
 .delete .row { margin-top: var(--gap-item); }
 .side-next { margin: auto 0 var(--gap-block); padding-top: var(--gap-section); }
-.side-next p { font-weight: 600; line-height: 1.4; }
+.side-next b { font-size: var(--text-sub); }
+.side-next p { font-weight: 700; line-height: 1.4; }
 .side-next button { margin-top: var(--gap-block); }
 .side[data-tone="0"] .primary { background: #fff; border-color: #fff; color: var(--go); }
 .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #2b8a63; }
@@ -371,6 +370,7 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: v
 dt { color: var(--soft); }
 
 .notice { flex: none; padding: 10px var(--pad-x); border-top: 1px solid var(--line); font-size: var(--text-small); }
+.notice.error { font-size: var(--text-sub); }
 
 @media (max-width: 640px) {
   main { padding: 14px; gap: 10px; }
