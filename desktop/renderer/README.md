@@ -1,0 +1,29 @@
+# 이어온 화면
+
+`App.tsx`는 작업 선택과 생성, `Handover.tsx`는 선택한 작업의 네 흐름(작업 요약, 자료 열기, 체크리스트, 기록 설정)을 그립니다. 화면은 `window.ieoon`만 사용하고 파일 경로, 웹 주소, 인증정보를 다루지 않습니다.
+
+## Electron 연결
+
+`bridge.ts`의 `IeoonApi`가 [프론트엔드 명세](../../docs/파트별-인계/프론트엔드.md) 3장의 약속입니다. preload에 같은 이름의 함수가 생기면 화면이 바로 그 함수를 쓰고, 없는 함수만 `example.ts`의 예시가 대신합니다. 예시를 하나라도 쓰는 동안에는 화면 아래에 ‘예시 연결’이 표시되고, 16개가 모두 생기면 사라집니다.
+
+- 상태를 돌려주는 함수는 항상 `WorkState` 전체를 반환합니다. 화면은 같은 작업에서 `revision`이나 `tasksRevision`이 더 작은 응답을 버립니다.
+- `analyze()`가 성공하면 화면이 `getState()`를 다시 불러 요약과 작성 시각을 반영합니다. 실패는 `{ error: { code, message } }`를 반환하거나 예외를 던지면 됩니다.
+- 작업 선택은 실제 `<select id="work-select">`입니다. 목록 모양은 `style.css`의 `::picker(select)`로 바꿉니다.
+
+## 화면 확인
+
+`npm run dev`를 실행한 뒤 Vite가 알려 주는 주소를 Chrome에서 열면 Electron 없이 예시로 볼 수 있습니다. 주소 뒤에 아래 값을 붙여 상황을 바꿉니다.
+
+| 주소 | 화면 |
+| --- | --- |
+| `?scene=empty` | 작업 없음 |
+| `?scene=question` | 확인 질문 |
+| `?scene=loadfail` | 불러오기 실패 |
+| `?scene=openfail` | 자료 하나 열기 실패 |
+| `?scene=TIMEOUT` 등 오류 코드 | 분석 실패. `UNAUTHORIZED`는 권한 갱신까지 확인 |
+
+할 일 합치기, 사이트 주소 정리 같은 계산은 `briefing.ts`에 있고, desktop 폴더에서 다음 명령으로 검사합니다.
+
+```powershell
+node --experimental-strip-types --test renderer/briefing.test.mjs
+```
