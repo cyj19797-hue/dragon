@@ -286,9 +286,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   flex-grow: var(--grow, 2.4);
   min-width: var(--wide, 300px);
 }
-/* 최근순으로 고르면 같은 색이 이웃할 수 있어 경계를 긋는다. */
-.work[data-tone="0"] + .work[data-tone="0"], .work[data-tone="1"] + .work[data-tone="1"],
-.work[data-tone="2"] + .work[data-tone="2"], .work[data-tone="3"] + .work[data-tone="3"] { box-shadow: inset var(--seam, 1px 0) var(--edge-line); }
+/* 작업 사이, 연 작업의 제목 면과 내용 사이의 선. 칸 크기가 바뀌지 않게 안쪽에 긋고, 세로로 쌓이면 가로선이 된다. */
+.work + .work, .detail { box-shadow: inset var(--seam, 1px 0) var(--edge-line); }
 .work-open { display: block; padding: 0; background: none; border: 0; text-align: left; }
 .work-open::after { content: ""; position: absolute; inset: 0; }
 .work-open:focus-visible { outline: 0; }
@@ -533,7 +532,8 @@ dt { color: var(--soft); }
 
 @media (max-width: 640px) {
   main { padding: 14px; gap: 10px; }
-  .works { --grow: 1; --wide: 0; --seam: 0 1px; flex-direction: column; height: auto; overflow: hidden auto; }
+  .works, .handover { --seam: 0 1px; }
+  .works { --grow: 1; --wide: 0; flex-direction: column; height: auto; overflow: hidden auto; }
   .work { flex: 1 0 auto; flex-direction: column; gap: 9px; padding: 15px 16px; }
   /* 오른쪽 위에 떠 있는 버튼 아래에서 시작한다. */
   .work:first-child { padding-top: 48px; }
