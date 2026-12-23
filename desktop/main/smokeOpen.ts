@@ -1,9 +1,10 @@
 import { shell, type BrowserWindow } from 'electron'
-import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { OpenResult, WorkState } from '../shared/state'
 import { mockState } from './mockState'
+import { linkFile } from './smokeLink'
 
 function assert(ok: boolean, message: string): asserts ok {
   if (!ok) throw new Error(message)
@@ -35,7 +36,7 @@ export async function checkOpenSources(win: BrowserWindow, dir: string, add: (id
     const [good, noApp, gone, swapped] = before.sources.map(({ id }) => id)
     rmSync(paths[2])
     rmSync(paths[3])
-    symlinkSync(put('실행.command'), paths[3])
+    linkFile(put('실행.command'), paths[3])
     const open = (id: unknown, ids: unknown): Promise<OpenResult> =>
       run(`window.ieoon.openSources(${JSON.stringify(id)}, ${JSON.stringify(ids)})`)
 

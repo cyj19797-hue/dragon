@@ -3,10 +3,16 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { OpenResult } from '../shared/state'
 import { resolveSourcePath } from './sourceFile'
+import { openWindowsApp } from './windows'
 
 const run = promisify(execFile)
 // 테스트가 실제 앱을 띄우지 않도록 바꿔 끼울 수 있게 둔다.
-export const appLauncher = { open: (bundle: string) => run('/usr/bin/open', ['-b', bundle], { timeout: 5000 }) }
+export const appLauncher = {
+  open: async (bundle: string) => {
+    if (process.platform === 'win32') await openWindowsApp(bundle)
+    else await run('/usr/bin/open', ['-b', bundle], { timeout: 5000 })
+  }
+}
 
 /** 등록된 파일만 기본 앱으로 연다. 화면에는 경로나 원래 오류 대신 자료 ID만 돌려준다. */
 export async function openSources(

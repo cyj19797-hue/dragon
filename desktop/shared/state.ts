@@ -46,10 +46,10 @@ export interface WorkState extends Omit<Version, 'workId'> {
 
 /** 활동 자동 기록의 상태. */
 export interface ActivityStatus {
-  /** 창 제목을 읽을 수 있는 운영체제인지. 지금은 macOS만 된다. */
+  /** 창 제목을 읽을 수 있는 운영체제인지. macOS와 Windows에서 된다. */
   supported: boolean
   consented: boolean
-  /** macOS 손쉬운 사용 권한이 있는지. */
+  /** macOS 손쉬운 사용 권한이 있는지. Windows는 권한이 필요 없어 항상 true다. */
   allowed: boolean
   paused: boolean
   count: number
