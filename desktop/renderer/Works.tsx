@@ -67,9 +67,9 @@ export default function Works({ state, all, openingId, disabled, pins, onPin, on
         </div>
       </li>
     })}
-    {many && <li className="work">
+    {many && <li className="work more">
       <button className="work-open show-all" aria-describedby="about-all" onClick={onShowAll}>
-        <span className="work-name">전체 작업 보기 ({every.length}개)</span>
+        <span className="work-name">전체 작업 보기</span>
       </button>
       <div className="about"><p id="about-all">이름으로 찾거나 순서를 바꿔 볼 수 있어요.</p></div>
     </li>}

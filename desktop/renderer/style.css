@@ -226,6 +226,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   opacity: var(--fade, 0);
   transition: opacity 200ms ease, visibility 200ms;
 }
+/* 전체 작업 보기. 작업 섹션과 구분되게 아래로 갈수록 살짝 짙어진다. */
+.more { background: linear-gradient(#f9faf5, #cbd8c9); }
 /* 항상 맨 끝에 있어, 기본 창에서도 창 밖으로 밀리지 않을 만큼만 넓어진다. */
 .work:has(.show-all) { --wide: 112px; }
 .work:has(.show-all) .about { width: auto; }
@@ -237,10 +239,10 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .about small { margin-top: 7px; }
 .toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 290px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
 
-/* 전체 작업 목록. 제목과 검색, 정렬은 그대로 두고 줄만 스크롤한다. 줄은 자료 카드와 같은 모양이다. */
-.all { display: flex; flex-direction: column; height: 470px; padding: 8px var(--pad-x) 0; }
+/* 전체 작업 목록. 제목과 검색, 정렬, 머리글은 그대로 두고 줄만 스크롤하는 표다. */
+.all { --columns: minmax(0, 3fr) minmax(0, 4fr) 156px 100px; display: flex; flex-direction: column; height: 470px; padding: 8px var(--pad-x) 0; }
 .all .back { margin-bottom: var(--gap-item); }
-.all h2 { margin: 0; }
+.all h2 { margin: 0; font-weight: 700; }
 .all .row { flex: none; flex-wrap: nowrap; }
 .all .row, .all label { align-items: center; }
 .all input { flex: 1; }
@@ -248,14 +250,20 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .all :is(input, select) { height: 32px; font-size: var(--text-sub); }
 .all select { color: var(--ink); cursor: pointer; }
 .all :is(.error, .none) { margin-top: var(--gap-block); }
-.all ul { flex: 1; min-height: 0; margin: var(--gap-block) calc(-1 * var(--pad-x)) 0; padding: 0 var(--pad-x) var(--pad-bottom); overflow: auto; scrollbar-width: thin; }
-.all li + li { margin-top: var(--gap-item); }
-.all li button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap-title) var(--gap-block); align-items: baseline; width: 100%; padding: var(--card); background: #ffffff80; border-radius: 9px; text-align: left; }
-.all li button:hover { background: #fff; }
-.all li [aria-current] { background: #fff; border-color: var(--soft); }
+/* 스크롤 막대가 자리를 차지해도 머리글과 줄의 칸이 맞도록 같은 자리를 비워 둔다. */
+.columns, .all ul { margin: 0 calc(-1 * var(--pad-x)); padding: 0 var(--pad-x); overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; }
+.columns { display: grid; flex: none; grid-template-columns: var(--columns); margin-top: var(--gap-item); overflow: hidden; color: var(--soft); }
+.all ul { flex: 1; min-height: 0; padding-bottom: var(--pad-bottom); }
+.all li button { display: grid; grid-template-columns: var(--columns); width: 100%; padding: 0; background: none; border: 0; border-radius: 0; text-align: left; }
+.columns > span, .all li button > span { min-width: 0; padding: var(--gap-item); overflow: hidden; border-bottom: 1px solid var(--line); font-size: var(--text-sub); text-overflow: ellipsis; white-space: nowrap; }
+.all li button > span + span { border-left: 1px solid var(--line); }
+.all li b { font-weight: 600; }
+.all .kind { margin-right: var(--gap-item); vertical-align: -3px; }
+.columns i { margin-right: var(--gap-item); font-style: normal; font-weight: 600; }
+.all li button:hover { background: #fff9; }
+.all li [aria-current] { background: #ffffffc9; }
+.all li button:focus-visible { outline-offset: -2px; }
 .all li [aria-disabled="true"] { cursor: progress; }
-.all li > button > span { color: var(--soft); }
-.all li small { color: var(--soft); text-align: right; white-space: nowrap; }
 
 .sheet h3 { margin: 0; font-size: var(--text-body); }
 .sheet p { color: var(--soft); font-size: var(--text-sub); }
@@ -431,6 +439,16 @@ dt { color: var(--soft); }
   .work:first-child { padding-top: 48px; }
   .work { min-width: 0; --shown: visible; --fade: 1; }
   .about { width: auto; }
+  /* 좁으면 작업과 마지막 변경만 칸으로 두고, 요약과 기록은 그 아래 줄에 붙인다. */
+  .all { --columns: minmax(0, 1fr) 140px; }
+  .columns > :nth-child(even) { display: none; }
+  .all li button > span:nth-child(-n + 2) { grid-column: 1; }
+  .all li button > span:nth-child(n + 3) { grid-column: 2; }
+  .all li button > span:nth-child(odd) { grid-row: 1; padding-bottom: 0; border-bottom: 0; }
+  .all li button > span:nth-child(even) { grid-row: 2; padding-top: var(--gap-title); color: var(--soft); }
+  .all li button > span:nth-child(3) { border-left: 1px solid var(--line); }
+  .all li button > span:nth-child(2) { border-left: 0; }
+  .all li button > span:not(:first-child) { font-size: var(--text-small); }
   .pin { position: absolute; top: 12px; right: 12px; margin: 0; }
   .work:first-child .pin { top: 45px; }
   .work:has(.pin) .work-open { padding-right: 32px; }

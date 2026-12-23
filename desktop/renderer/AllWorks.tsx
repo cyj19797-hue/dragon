@@ -25,6 +25,13 @@ function moveFocus(event: KeyboardEvent<HTMLUListElement>) {
   rows[rows.findIndex(row => row === document.activeElement) + step]?.focus()
 }
 
+// 표 머리글과 줄에 쓰는 16×16 아이콘의 선
+const Icon = ({ path }: { path: string }) => <svg className="kind" viewBox="0 0 16 16" aria-hidden="true"><path d={path} /></svg>
+const PAGE = 'M9.5 1.5H4A1.5 1.5 0 0 0 2.5 3v10A1.5 1.5 0 0 0 4 14.5h8a1.5 1.5 0 0 0 1.5-1.5V5.5zv4h4M5.5 8.5h5M5.5 11h5'
+const LINES = 'M2.5 4h11M2.5 8h11M2.5 12h7'
+const CALENDAR = 'M3.5 3h9A1.5 1.5 0 0 1 14 4.5v8a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5v-8A1.5 1.5 0 0 1 3.5 3zM2 6.5h12M5 1.5V4M11 1.5V4'
+const RECORD = 'M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0zM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'
+
 interface Props {
   state: WorkState
   all: WorkState[] | null
@@ -50,7 +57,7 @@ export default function AllWorks({ state, all, openingId, disabled, error, onOpe
 
   return <div className="all">
     <button className="back" onClick={onBack}>← 돌아가기</button>
-    <h2>전체 작업 {state.works.length}개</h2>
+    <h2>전체 작업</h2>
     <div className="row">
       <input type="search" aria-label="작업 이름 검색" placeholder="작업 이름 검색" autoComplete="off" value={query}
         onChange={event => setQuery(event.target.value)} />
@@ -60,13 +67,18 @@ export default function AllWorks({ state, all, openingId, disabled, error, onOpe
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     {!items.length && <p className="none" role="status">찾는 이름의 작업이 없어요.</p>}
+    {/* 줄 전체가 버튼 하나라 내용을 한 번에 읽어 주므로, 머리글은 눈으로만 보인다. */}
+    {items.length > 0 && <div className="columns" aria-hidden="true">
+      <span><i>Aa</i>작업</span><span><Icon path={LINES} />요약</span>
+      <span><Icon path={CALENDAR} />마지막 변경</span><span><Icon path={RECORD} />기록</span>
+    </div>}
     <ul aria-label="전체 작업" onKeyDown={moveFocus}>
       {items.map(({ id, title, data, time }) => <li key={id}>
         <button data-work={id} aria-current={id === state.workId || undefined} aria-disabled={disabled} onClick={() => onOpen(id)}>
-          <b>{title}</b>
-          <small>{openingId === id ? '여는 중이에요' : time ? formatTime(time) : ''}</small>
-          <span>{describe(data, all !== null)}</span>
-          {data && <small><span className={data.paused ? 'dot off' : 'dot'} aria-hidden="true" />{data.paused ? '기록 멈춤' : '기록 중'}</small>}
+          <span title={title}><Icon path={PAGE} /><b>{title}</b></span>
+          <span title={describe(data, all !== null)}>{describe(data, all !== null)}</span>
+          <span>{openingId === id ? '여는 중이에요' : time ? formatTime(time) : ''}</span>
+          <span>{data && <><i className={data.paused ? 'dot off' : 'dot'} aria-hidden="true" />{data.paused ? '기록 멈춤' : '기록 중'}</>}</span>
         </button>
       </li>)}
     </ul>

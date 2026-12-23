@@ -99,7 +99,7 @@ export async function checkWorks(win: BrowserWindow, dir: string, reopen: () => 
     await open([works[6], ...six], 'many-6')
     await expect(id(0, 1, 2, 3, 6), 'Recent works are not sections')
     assert(await run(`document.querySelectorAll('.work').length === 6 &&
-      document.querySelector('.work:last-child .show-all').textContent === '전체 작업 보기 (7개)'`), 'List button is missing')
+      document.querySelector('.work:last-child .show-all').textContent === '전체 작업 보기'`), 'List button is missing')
 
     // 하나를 지워 6개가 되면 목록에서 섹션으로 돌아간다.
     await click('.show-all')
@@ -160,7 +160,7 @@ export async function checkWorks(win: BrowserWindow, dir: string, reopen: () => 
       const last = list.lastElementChild.firstElementChild
       last.focus()
       const [box, row] = [list, last].map(item => item.getBoundingClientRect())
-      return document.documentElement.scrollWidth <= innerWidth && list.scrollWidth <= list.clientWidth &&
+      return document.documentElement.scrollWidth <= innerWidth && list.scrollWidth <= list.clientWidth && document.querySelector('.columns').checkVisibility() &&
         list.scrollHeight > list.clientHeight && list.clientHeight >= 80 && box.bottom <= innerHeight + 1 && row.bottom <= box.bottom + 1
     })()`), 'List does not fit the smallest window')
 
