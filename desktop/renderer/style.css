@@ -153,7 +153,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .error { color: var(--warn); font-size: var(--text-small); }
 .error button { font-size: inherit; }
 
-/* 작업 색. 섹션과 연 작업의 왼쪽 면이 같은 색을 쓴다. */
+/* 기본 작업 색 */
 [data-tone] { --on: var(--ink); --on-soft: var(--soft); color: var(--on); }
 [data-tone="0"] {
   --on: #fff;
@@ -166,11 +166,22 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [data-tone="3"] { background: #dfe4dc; }
 [data-tone="0"] :focus-visible { outline-color: #d2ffdf; }
 
+/* 첫 화면은 해안 사진에 맞춰 세이지, 모래색, 옅은 청록을 쓴다. */
+.work[data-tone="0"] {
+  --on: #fffdf6;
+  --on-soft: #e1f0e9;
+  background: linear-gradient(165deg, #102f2ae0, var(--shade, #184f4838) 52%, #0b2b27eb 95%), var(--coast) 30% center / max(100%, 800px, 180vh) auto, #183f39;
+}
+.work[data-tone="0"]:is(:hover, :has(:focus-visible), :only-child) { --shade: #123d38a6; }
+.work[data-tone="1"] { --on: #233e30; --on-soft: #46604c; background: linear-gradient(#e2edda, #c8dbc1); }
+.work[data-tone="2"] { --on: #473824; --on-soft: #6c5940; background: linear-gradient(#fff8e9, #f2e3c7); }
+.work[data-tone="3"] { --on: #1c3f42; --on-soft: #3f5e60; background: linear-gradient(#deedec, #bed9d6); }
+
 /* 작업 섹션: 작업 수만큼 창을 빈틈없이 똑같이 나눠 채운다. 가리킨 섹션만 넓어지며 내용이 보인다. */
 .works {
   display: flex;
   height: 340px;
-  container-type: inline-size;
+  container-type: size;
   overflow: auto hidden;
   scrollbar-width: none;
 }
@@ -194,7 +205,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   flex-grow: var(--grow, 2.4);
   min-width: var(--wide, 300px);
 }
-.work-open { display: block; padding: 0; background: none; border: 0; text-align: left; }
+.work-open { display: block; container-type: inline-size; padding: 0; background: none; border: 0; text-align: left; }
 .work-open::after { content: ""; position: absolute; inset: 0; }
 .work-open:focus-visible { outline: 0; }
 .work-open:focus-visible::after { outline: 2px solid #16735a; outline-offset: -5px; border-radius: 8px; }
@@ -205,12 +216,13 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  font-size: var(--text-title);
-  font-weight: 500;
-  line-height: 1.18;
-  letter-spacing: -.07em;
+  font-size: clamp(var(--text-heading), 20cqw, var(--text-title));
+  font-weight: 680;
+  line-height: 1.25;
+  letter-spacing: -.045em;
+  text-wrap: balance;
 }
-.work small { display: block; min-height: 1.5em; margin-top: 3px; color: var(--on-soft); font-size: var(--text-small); }
+.work small { display: block; min-height: 1.5em; margin-top: 5px; color: var(--on-soft); font-size: var(--text-small); font-weight: 500; font-variant-numeric: tabular-nums; }
 /* 너비가 변하는 동안 줄이 다시 나뉘지 않도록 글의 너비를 넓어진 섹션에 맞춰 고정한다. */
 .about {
   width: clamp(268px, (100cqw - 32px * var(--count)) * 2.4 / (1.4 + var(--count)), 560px);
@@ -218,8 +230,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   opacity: var(--fade, 0);
   transition: opacity 200ms ease, visibility 200ms;
 }
-.about p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-body); line-height: 1.45; }
-.about .about-next { margin-top: 11px; -webkit-line-clamp: 3; font-weight: 600; }
+.about p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-body); line-height: 1.5; letter-spacing: -.015em; }
+.about .about-next { margin-top: 11px; -webkit-line-clamp: 3; font-weight: 680; }
 .about b, .side-next b { display: block; color: var(--on-soft); font-size: var(--text-small); font-weight: 600; }
 .resume { position: relative; z-index: 1; margin-top: 11px; background: #fff; border-color: #fff; color: var(--go); font-weight: 600; }
 [data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: #fff; }
@@ -406,19 +418,25 @@ dt { color: var(--soft); }
   .widget .archive-head .back { grid-column: 1 / -1; justify-self: start; }
   .archive-caption { font-size: var(--text-small); }
   main { padding: 14px; gap: 10px; }
-  .works { --grow: 1; --wide: 0; flex-direction: column; height: auto; overflow: hidden auto; }
+  .works { --grow: 1; --wide: 0; flex-direction: column; height: auto; container-type: inline-size; overflow: hidden auto; }
   .work { flex: 1 0 auto; flex-direction: column; gap: 9px; padding: 15px 16px; }
   /* 오른쪽 위에 떠 있는 버튼 아래에서 시작한다. */
   .work:first-child { padding-top: 48px; }
   .work { min-width: 0; --shown: visible; --fade: 1; }
+  .work[data-tone="0"] { --shade: #123d38a6; }
   .about { width: auto; }
   .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; }
   .widget .handover { height: auto; min-height: 100%; }
   .side[data-tone="0"] { background-size: cover; }
   .widget .tabs { padding-right: 12px; }
 }
+/* 높이가 낮은 창에서는 긴 제목과 요약을 두 줄씩 보여 준다. */
+@container (max-height: 420px) {
+  .work-name { font-size: clamp(var(--text-heading), 20cqw, 22px); -webkit-line-clamp: 2; }
+  .about p { font-size: var(--text-sub); -webkit-line-clamp: 2; }
+}
 @media (min-width: 641px) and (min-height: 560px) {
-  .widget .about p { -webkit-line-clamp: 6; font-size: var(--text-body); }
+  .widget .about p { -webkit-line-clamp: 5; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
