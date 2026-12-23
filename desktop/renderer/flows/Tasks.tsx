@@ -3,6 +3,7 @@ import type { FlowProps } from '../Handover'
 import type { TaskPatch } from '../../shared/state'
 import type { TaskItem } from '../../shared/tasks'
 import { listItems } from '../briefing'
+import { linkedOf } from '../resume'
 import Evidence from './Evidence'
 
 export default function Tasks({ state, run, open, go }: FlowProps) {
@@ -25,7 +26,9 @@ export default function Tasks({ state, run, open, go }: FlowProps) {
     if (action === item.action || await update(item.key, { action })) closeEdit(item.key)
   }
 
-  const row = (item: TaskItem, index: number) => <li key={item.key} className={index ? 'task' : 'task lead'}>
+  const row = (item: TaskItem, index: number) => {
+    const { sourceIds } = linkedOf(state.sources, item.sourceIds)
+    return <li key={item.key} className={index ? 'task' : 'task lead'}>
     <input type="checkbox" checked={false} onChange={() => void setStatus(item.key, 'done')} aria-label={`${item.action} 완료`} />
     <div>
       {editing === item.key
@@ -39,12 +42,13 @@ export default function Tasks({ state, run, open, go }: FlowProps) {
       {item.reason && <p className="why">{item.reason}</p>}
       <Evidence ids={item.sourceIds} sources={state.sources} />
       <div className="ops">
-        {item.sourceIds.length > 0 && <button onClick={() => open(item.sourceIds)} title="이 할 일의 근거 자료를 열어요">이어하기</button>}
+        {sourceIds.length > 0 && <button onClick={() => open(sourceIds)} title="이 할 일의 근거 자료를 열어요">이어하기</button>}
         <button data-edit={item.key} onClick={() => setEditing(item.key)} aria-label={`${item.action} 수정`}>수정</button>
         <button onClick={() => void setStatus(item.key, 'dismissed')} aria-label={`${item.action} 삭제`}>삭제</button>
       </div>
     </div>
-  </li>
+    </li>
+  }
 
   return <div ref={list} className="tasks">
     {items.length > 0 ? <>

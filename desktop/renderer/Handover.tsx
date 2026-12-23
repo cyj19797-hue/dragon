@@ -7,7 +7,9 @@ import type { Files } from './flows/FileButton'
 import Recap from './flows/Recap'
 import Sources from './flows/Sources'
 import Tasks from './flows/Tasks'
-import { briefingOf, explain, formatTime, isStale, listItems } from './briefing'
+import { briefingOf, explain, formatTime, isStale } from './briefing'
+import { headingOf, nameOf, openedText, resumeTargetOf } from './resume'
+import ResumeButton from './ResumeButton'
 
 export type Flow = 'recap' | 'tasks'
 export interface FlowProps {
@@ -34,7 +36,7 @@ interface Props {
   apply: (next: WorkState, forWork: string) => void
   onHome: () => void
   pin: ReactNode
-  /** 섹션에서 이어하기를 눌러 들어왔으면 첫 할 일의 자료를 바로 연다. */
+  /** 섹션에서 이어하기를 눌러 들어왔으면 이어할 자료를 바로 열고, 없으면 파일 추가로 옮긴다. */
   resume: boolean
   onResumed: () => void
 }
@@ -45,7 +47,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   const [flow, setFlow] = useState<Flow>('recap')
   const [asking, setAsking] = useState(false)
   const [analysis, setAnalysis] = useState<{ running: true } | { code?: string } | null>(null)
-  const [notice, setNotice] = useState<{ text: string; bad?: boolean; id?: string } | null>(null)
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean; id?: string; /** ‘다시 고르기’를 함께 보인다. */ again?: boolean } | null>(null)
   const [failedIds, setFailedIds] = useState<string[]>([])
   const [filesError, setFilesError] = useState('')
   const [picking, setPicking] = useState(false)
@@ -53,6 +55,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   const openingNow = useRef(false)
   const alive = useRef(true)
   const [shown, setShown] = useState(0)
+  const adding = useRef(false)
   const panel = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const moved = useRef(false)
@@ -82,11 +85,15 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
 
   // 자료 섹션이 화면에 나타난 뒤 그 자리로 옮긴다.
   useEffect(() => {
-    const element = shown && document.getElementById('sources')
-    if (!element) return
+    const section = shown && document.getElementById('sources')
+    if (!section) return
+    // 자료를 고르러 왔으면 목록 아래의 파일 추가로 간다. 기록을 멈춰 누를 수 없으면 자료 목록만 보인다.
+    const add = adding.current && section.querySelector<HTMLElement>('.add-file:not(:disabled)')
+    const element = add || section
+    adding.current = false
     element.focus({ preventScroll: true })
     element.scrollIntoView({
-      block: 'start',
+      block: add ? 'center' : 'start',
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
     })
   }, [shown])
@@ -106,6 +113,11 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     setNotice(null)
     setFlow('recap')
     setShown(count => count + 1)
+  }
+
+  function pickSources() {
+    adding.current = true
+    show()
   }
 
   function cancelAsk() {
@@ -164,11 +176,11 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     try {
       const { opened, failed } = await api.openSources(workId, sourceIds)
       if (!alive.current) return
-      const names = state.sources.filter(({ id }) => failed.includes(id)).map(source => `‘${source.title}’`).join(', ')
+      const names = state.sources.filter(({ id }) => failed.includes(id)).map(nameOf)
       setFailedIds(failed)
       setNotice(missing.includes('openSources') && !failed.length ? { text: `예시 연결이라 자료 ${opened.length}개를 실제로 열지는 않았어요.` } : failed.length
-        ? { bad: true, id: 'open-error', text: `${names || '일부 자료'}을(를) 열지 못했어요.${opened.length ? ` 나머지 ${opened.length}개는 열었어요.` : ''}` }
-        : { text: `자료 ${opened.length}개를 열었어요.` })
+        ? { bad: true, id: 'open-error', again: true, text: openedText(opened.length, failed.length, names) }
+        : { text: openedText(opened.length, 0, []) })
     } catch {
       if (alive.current) setNotice({ bad: true, id: 'open-error', text: '자료를 열지 못했어요. 다시 시도해 주세요.' })
     } finally {
@@ -208,7 +220,8 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   }
 
   const briefing = briefingOf(state)
-  const [first] = listItems(state).open
+  const target = resumeTargetOf(state)
+  const heading = headingOf(state, target)
   const stale = isStale(state)
   const files: Files = {
     pick: () => void register(() => api.selectFiles(workId)),
@@ -216,10 +229,15 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   }
   const props: FlowProps = { state, run, open: ids => void open(ids), go, show, ask, files, running }
 
+  function resumeNow() {
+    if (target.kind === 'none') pickSources()
+    else void open(target.sourceIds)
+  }
+
   useEffect(() => {
     if (!resume) return
     onResumed()
-    if (first?.sourceIds.length) void open(first.sourceIds)
+    resumeNow()
   }, [resume])
 
   let status = null
@@ -255,9 +273,10 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         {state.updatedAt && <time dateTime={state.updatedAt} title="마지막 저장">{formatTime(state.updatedAt)}</time>}
       </p>
       <div className="side-next">
-        {first && <><b>먼저 할 일</b><p>{first.action}</p></>}
-        {first?.sourceIds.length ? <button className="primary main" onClick={() => void open(first.sourceIds)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>
-          : !briefing && !analysis && !asking && state.sources.length > 0 && <button className="primary main" onClick={ask}>요약 만들기</button>}
+        {heading && <><b>{heading.label}</b><p>{heading.text}</p></>}
+        <ResumeButton target={target} className="primary" onClick={resumeNow} />
+        {target.kind === 'none' && !briefing && !analysis && !asking && state.sources.length > 0 &&
+          <button className="primary main" onClick={ask}>요약 만들기</button>}
       </div>
       <DeleteWork run={run} title={title} />
     </aside>
@@ -281,7 +300,10 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>
         </div>
       </div>
-      {notice && <p id={notice.id} className={notice.bad ? 'notice error' : 'notice'} role={notice.bad ? 'alert' : 'status'}>{notice.text}</p>}
+      {notice && <div className={notice.bad ? 'notice error' : 'notice'}>
+        <p id={notice.id} role={notice.bad ? 'alert' : 'status'}>{notice.text}</p>
+        {notice.again && <button onClick={pickSources}>다시 고르기</button>}
+      </div>}
     </div>
   </div>
 }

@@ -85,7 +85,8 @@ export async function checkOpenSources(win: BrowserWindow, dir: string, add: (id
       return [failed, opened, alertText()]
     })()`)
     assert(!!alerts[0]?.includes('삭제') && alerts[1] === null, 'Open result was not shown')
-    assert(!!alerts[2]?.includes('비교표') && alerts[2].includes('B 숙소 예약 조건'), 'Resume did not use suggested sources')
+    // 주소를 모르는 웹 자료(B 숙소 예약 조건)는 열려고 하지 않는다.
+    assert(!!alerts[2]?.includes('비교표') && !alerts[2].includes('B 숙소 예약 조건'), 'Resume did not use suggested sources')
     assert(isDeepStrictEqual(calls, [paths[0]]), 'Open button opened an unexpected file')
     // 모두 열었을 때만 앱 창 대신 그 작업의 팝업을 띄운다. 그 뒤에 실패한 열기는 새로 띄우지 않는다.
     for (let tries = 0; tries < 100 && !popups()[0]?.isVisible(); tries++) await new Promise(resolve => setTimeout(resolve, 20))

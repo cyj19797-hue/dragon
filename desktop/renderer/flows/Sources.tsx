@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Source } from '../bridge'
 import type { FlowProps } from '../Handover'
 import { briefingOf, isStale, listItems } from '../briefing'
+import { canOpen } from '../resume'
 import { formatSpent, groupByTopic } from '../topics'
 import { SourceName } from './Evidence'
 import FileButton from './FileButton'
@@ -31,14 +32,14 @@ function Excerpt({ text, title }: { text: string; title: string }) {
 }
 
 function Card({ source, lead, failed, onOpen }: { source: Source; lead: boolean; failed: boolean; onOpen: () => void }) {
-  const { kind, title, evidence } = source
+  const { title, evidence } = source
   return <li>
     <div className="source-title">
       <SourceName source={source}><b>{title}</b></SourceName>
       {lead && <small className="lead-mark">
         <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="m6 .8 1.6 3.3 3.6.5-2.6 2.5.6 3.6L6 9l-3.2 1.7.6-3.6L.8 4.6l3.6-.5z" /></svg>먼저 할 일
       </small>}
-      {(kind !== 'web' || source.canOpen) && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">
+      {canOpen(source) && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3H4.5A1.5 1.5 0 0 0 3 4.5v7A1.5 1.5 0 0 0 4.5 13h7a1.5 1.5 0 0 0 1.5-1.5V9M9.5 3H13v3.5M13 3 7.5 8.5" /></svg>
       </button>}
     </div>

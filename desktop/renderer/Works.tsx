@@ -1,8 +1,10 @@
 import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
-import { briefingOf, formatTime, isStale, listItems } from './briefing'
+import { briefingOf, formatTime, isStale } from './briefing'
 import Pin from './Pin'
+import { headingOf, resumeTargetOf } from './resume'
+import ResumeButton from './ResumeButton'
 import { itemsOf, MAX_SECTIONS, pinFirst, recentWorks } from './workList'
 
 interface Props {
@@ -48,7 +50,8 @@ export default function Works({ state, all, openingId, disabled, pins, onPin, on
     // 작업이 많아 넘치면 마우스 휠로도 옆으로 넘긴다.
     onWheel={event => { if (!event.deltaX) event.currentTarget.scrollLeft += event.deltaY }}>
     {items.map(({ id, title, data, time }) => {
-      const first = data && listItems(data).open[0]
+      const target = data && resumeTargetOf(data)
+      const heading = target && headingOf(data, target)
       return <li key={id} className="work" data-tone={toneOf(state, id)}>
         <button className="work-open" data-work={id} aria-current={id === state.workId || undefined} aria-disabled={disabled}
           aria-describedby={`about-${id}`} onClick={() => onOpen(id)}>
@@ -60,10 +63,9 @@ export default function Works({ state, all, openingId, disabled, pins, onPin, on
           <div id={`about-${id}`}>
             <p className="about-text">{describe(data, all !== null)}</p>
             {data?.topics && data.topics.length > 1 && <p className="about-topics">{data.topics.slice(0, 4).map(({ name }) => name).join(' · ')}</p>}
-            {first && <p className="about-next"><b>먼저 할 일</b>{first.action}</p>}
+            {heading && <p className="about-next"><b>{heading.label}</b>{heading.text}</p>}
           </div>
-          {first && first.sourceIds.length > 0 && <button className="resume main" aria-disabled={disabled}
-            aria-label={`${title} 이어하기`} onClick={() => onOpen(id, true)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>}
+          {target && <ResumeButton target={target} className="resume" work={title} disabled={disabled} onClick={() => onOpen(id, true)} />}
           {data?.mode === 'mock' && <small>예시 데이터</small>}
         </div>
       </li>

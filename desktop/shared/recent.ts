@@ -63,3 +63,9 @@ export function lastTopic(evidence: string) {
   const last = found.find(item => item && item[1] === place)
   return last ? `${last[1]} · ${last[2]}` : null
 }
+
+/** 문서에서 마지막으로 보던 곳. 예: 12쪽. 전체 쪽수는 빼고, 모르면 없다. 본문 발췌에 같은 말이 있어도 쓰지 않는다. */
+export function lastPlace(evidence: string) {
+  const place = withoutExcerpt(evidence).split('\n').slice(1).map(line => /^마지막 위치: (.+)$/.exec(line)?.[1]).find(text => text)
+  return place?.replace(/ \(전체 \d+[장쪽]\)$/, '') ?? null
+}

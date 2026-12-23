@@ -219,7 +219,12 @@ button:disabled { opacity: .5; cursor: default; }
 .danger { border-color: var(--warn); color: var(--warn); font-weight: 600; }
 .quiet, .back, .tabs button { padding: var(--button-menu); background: transparent; border-color: transparent; }
 .quiet { color: var(--soft); }
-.main { padding: var(--button-main); }
+.main { display: flex; width: fit-content; max-width: 100%; padding: var(--button-main); white-space: pre; }
+/* 긴 자료 이름만 줄이고 앞의 ‘이어하기’와 화살표는 남긴다. */
+.main .target { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 이어할 자료가 없을 때의 보조 버튼. 어떤 섹션 색 위에서도 그 색을 진하게 덮는다. */
+.pick { background: var(--shade); border-color: transparent; color: var(--on); }
+.pick:hover { background: var(--shade-hover); border-color: transparent; }
 .row .quiet { padding: var(--button); }
 .quiet:hover { background: var(--surface-hover); border-color: var(--line); }
 /* 창 버튼과 ‘전체 작업’은 테두리 없이 글자색만 바뀐다. */
@@ -312,6 +317,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .about .about-next { margin-top: 11px; -webkit-line-clamp: 3; font-weight: 680; }
 .about b, .side-next b { display: block; color: var(--on-soft); font-size: var(--text-small); font-weight: 600; }
 .resume { position: relative; z-index: 1; margin-top: 11px; background: var(--go); border-color: var(--go); color: var(--on-accent); font-weight: 600; }
+.about .pick { position: relative; z-index: 1; margin-top: 11px; }
 .about small { margin-top: 7px; }
 .toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 392px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
 
@@ -340,6 +346,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .columns > span, .all li button > span { min-width: 0; padding: var(--gap-item); overflow: hidden; border-bottom: 1px solid var(--line); font-size: var(--text-sub); text-overflow: ellipsis; white-space: nowrap; }
 .all li button > span + span { border-left: 1px solid var(--line); }
 .all li b { font-weight: 600; }
+.all li small { display: block; overflow: hidden; color: var(--soft); font-size: var(--text-small); text-overflow: ellipsis; }
 .all .kind { margin-right: var(--gap-item); vertical-align: -3px; }
 .all .kind.pinned { fill: var(--soft); }
 .columns i { margin-right: var(--gap-item); font-style: normal; font-weight: 600; }
@@ -433,6 +440,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .side-next b { margin-bottom: var(--gap-item); font-size: var(--text-sub); }
 .side-next p { font-weight: 700; line-height: 1.4; }
 .side-next button { margin-top: var(--gap-block); }
+.side-next .main + .main { margin-top: var(--gap-item); }
+.side-next .missing { display: block; margin-top: var(--gap-item); color: var(--on-soft); font-size: var(--text-small); }
 .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--status-on); }
 .dot.off { background: var(--status-off); }
 .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -559,7 +568,7 @@ legend { margin-bottom: var(--gap-item); padding: 0; color: var(--soft); font-si
 dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: var(--text-sub); }
 dt { color: var(--soft); }
 
-.notice { flex: none; padding: 10px var(--pad-x); border-top: 1px solid var(--line); font-size: var(--text-small); }
+.notice { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--gap-item); padding: 10px var(--pad-x); border-top: 1px solid var(--line); font-size: var(--text-small); }
 .notice.error { font-size: var(--text-sub); }
 
 @media (max-width: 640px) {

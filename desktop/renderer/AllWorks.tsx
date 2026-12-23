@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { WorkState } from '../shared/state'
 import { formatTime } from './briefing'
+import { resumeTargetOf, targetName } from './resume'
 import { itemsOf, pinFirst, searchWorks, SORTS, sortWorks, type Sort } from './workList'
 import { describe } from './Works'
 
@@ -75,14 +76,17 @@ export default function AllWorks({ state, all, openingId, disabled, error, pins,
       <span><Icon path={CALENDAR} />마지막 변경</span><span><Icon path={RECORD} />기록</span>
     </div>}
     <ul aria-label="전체 작업" onKeyDown={moveFocus}>
-      {items.map(({ id, title, data, time }) => <li key={id}>
+      {items.map(({ id, title, data, time }) => {
+        const target = data ? targetName(resumeTargetOf(data)) : ''
+        return <li key={id}>
         <button data-work={id} aria-current={id === state.workId || undefined} aria-disabled={disabled} onClick={() => onOpen(id)}>
           <span title={title}>{pins.includes(id) && <svg className="kind pinned" viewBox="0 0 16 16" role="img" aria-label="고정됨"><path d={PIN} /></svg>}<b>{title}</b></span>
-          <span title={describe(data, all !== null)}>{describe(data, all !== null)}</span>
+          <span title={describe(data, all !== null)}>{describe(data, all !== null)}{target && <small title={target}>이어하기 · {target}</small>}</span>
           <span>{openingId === id ? '여는 중이에요' : time ? formatTime(time) : ''}</span>
           <span>{data && <><i className={data.paused ? 'dot off' : 'dot'} aria-hidden="true" />{data.paused ? '기록 멈춤' : '기록 중'}</>}</span>
         </button>
-      </li>)}
+        </li>
+      })}
     </ul>
   </div>
 }
