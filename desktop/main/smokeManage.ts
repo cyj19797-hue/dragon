@@ -253,13 +253,12 @@ export async function checkArchive(win: BrowserWindow, base: string) {
     const openFolder = key => folder(key).dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await until(() => folder(''))
     if (row() || !folder('학업')) return 'Expected category folders without archive rows'
-    button('.archive', '월별').click()
-    const now = new Date()
-    const month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')
-    await until(() => folder(month))
-    folder(month).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    button('.archive', '주별').click()
+    await until(() => folder('1주 전'))
+    if (!['2주 전', '3주 전', '4주 전', '5주 전', '오래전'].every(folder)) return 'Missing weekly folder'
+    folder('1주 전').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await until(row)
-    if (row().closest('section').dataset.group !== month) return 'Not grouped by month'
+    if (row().closest('section').dataset.group !== '1주 전') return 'Not grouped by week'
     button('.archive', '카테고리별').click()
     await until(() => folder(''))
     openFolder('')

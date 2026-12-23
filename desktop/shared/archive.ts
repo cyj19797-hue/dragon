@@ -19,27 +19,28 @@ export interface ArchiveItem {
 }
 
 export interface ArchiveGroup {
-  /** 현지 연월(2026-12)이나 분류. 정해지지 않았으면 빈 글이다. */
+  /** 주별 기간이나 분류. 미분류는 빈 글이다. */
   key: string
   items: ArchiveItem[]
 }
 
-function monthOf(at: string | null) {
-  if (!at) return ''
-  const date = new Date(at)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-}
+const weeks = ['1주 전', '2주 전', '3주 전', '4주 전', '5주 전']
 
-/** 월은 최근 것부터, 분류는 정해 둔 순서로 묶는다. 날짜나 분류가 없는 묶음은 마지막에 둔다. */
-export function groupArchive(items: ArchiveItem[], by: 'date' | 'category'): ArchiveGroup[] {
-  const time = (item: ArchiveItem) => item.at ? Date.parse(item.at) : -Infinity
-  const sorted = [...items].sort((a, b) => time(b) - time(a))
+/** 주별 파일철은 비어 있어도 여섯 개를 유지한다. 각 파일철 안에서는 최신 기록이 먼저 온다. */
+export function groupArchive(items: ArchiveItem[], by: 'date' | 'category', today = new Date()): ArchiveGroup[] {
+  // 7일 전 자정부터 오늘까지 첫 파일철에 넣는다. 일광 절약 시간과 관계없이 현지 날짜로 끊는다.
+  const cutoffs = weeks.map((_, i) =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7 * (i + 1)).getTime())
+  const sorted = items.map(item => {
+    const at = Date.parse(item.at ?? '')
+    return { item, time: Number.isFinite(at) ? at : -Infinity }
+  }).sort((a, b) => b.time - a.time)
   const groups = new Map<string, ArchiveItem[]>()
-  for (const item of sorted) {
-    const key = by === 'date' ? monthOf(item.at) : item.category ?? ''
+  for (const { item, time } of sorted) {
+    const key = by === 'date' ? weeks[cutoffs.findIndex(start => time >= start)] ?? '오래전' : item.category ?? ''
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(item)
   }
-  const keys = by === 'date' ? [...groups.keys()] : [...categories, '']
-  return keys.filter(key => groups.has(key)).map(key => ({ key, items: groups.get(key)! }))
+  const keys = by === 'date' ? [...weeks, '오래전'] : [...categories, ''].filter(key => groups.has(key))
+  return keys.map(key => ({ key, items: groups.get(key) ?? [] }))
 }
