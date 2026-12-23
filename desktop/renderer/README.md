@@ -32,3 +32,5 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 ```powershell
 node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs renderer/recent.test.mjs renderer/workList.test.mjs
 ```
+
+색은 `style.css`의 `:root` 변수만 씁니다. 기본은 다크모드이고, 라이트모드 값은 `:root[data-theme="light"]`에 있습니다. `<html data-theme="light">`로 바꿀 수 있지만 앱 화면에는 아직 전환 버튼이 없습니다. 미니 팝업은 `main/popup.ts`에 같은 값을 따로 적으므로 함께 고칩니다.

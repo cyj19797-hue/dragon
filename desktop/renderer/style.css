@@ -10,39 +10,42 @@
   unicode-range: U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7FF;
 }
 
+/* 기본은 다크모드다. 라이트모드는 바로 아래에서 다른 색만 바꾼다. */
 :root {
-  --ink: #1F2129;
-  --soft: #575A62;
-  --line: #D5D6D6;
-  --edge-line: #898C90;
-  --go: #2D2F39;
+  --ink: #ECEDED;
+  --soft: #A8ABAD;
+  --line: #3F424D;
+  --edge-line: #7A7E88;
+  --go: #D6F5FC;
   /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 사진 위에서는 [data-tone="0"]이 밝게 바꾼다. */
-  --hover: #2D2F39;
-  --pick: #DDEBEF;
-  --warn: #85451b;
-  --warnbg: #f8e9d5;
+  --hover: #D6F5FC;
+  --pick: #2A3B46;
+  --warn: #F2BC8E;
+  --warnbg: #43311F;
   /* 바탕. 위로 갈수록 뒤의 --page, --bg가 덜 비친다. */
-  --page: #6B6E76;
-  --bg: #F5F5F4;
-  --bg-controls: #F5F5F4e8;
-  --bg-panel: #EFEFEED9;
-  --bg-widget: #EFEFEEcc;
-  --panel-line: #ffffffc4;
-  --surface: #fff;
-  --surface-strong: #ffffffc9;
-  --surface-soft: #ffffffb8;
-  --surface-weak: #ffffff80;
-  --surface-hover: #fff9;
+  --page: #15161B;
+  --bg: #1F2129;
+  --bg-controls: #1F2129e8;
+  --bg-panel: #1F2129e6;
+  --bg-widget: #1B1D24f5;
+  --panel-line: #ffffff1f;
+  --surface: #2A2C35;
+  --surface-strong: #2A2C35c9;
+  --surface-soft: #2A2C35b8;
+  --surface-weak: #2A2C3580;
+  --surface-hover: #ffffff12;
   /* 강조색 위의 글자와 가리킨 강조 버튼 */
-  --on-accent: #fff;
-  --accent-hover: #3A3D49;
-  --focus: #2D2F39;
+  --on-accent: #1F2129;
+  --accent-hover: #B7E3EE;
+  --focus: #D6F5FC;
   /* 사진처럼 진한 바탕 위에서만 쓰는 색 */
   --on-dark: #fff;
   --on-dark-soft: #ECEDED;
   --on-dark-accent: #D6F5FC;
   --on-dark-focus: #D6F5FC;
   --on-dark-toggle-off: #8A8D92;
+  --on-dark-button: #D6F5FC;
+  --on-dark-button-ink: #2D2F39;
   /* 사진 위에 겹치는 색. --overlay-base는 사진이 뜨기 전의 바탕이다. */
   --overlay-page: #1F212954;
   --overlay-start: #1C1E26e6;
@@ -50,20 +53,21 @@
   --overlay-end: #181A21eb;
   --overlay-base: #2D2F39;
   /* 작업 섹션. 첫 번째는 사진, 두 번째는 --pick이다. */
-  --tone-2: #F4F4F3;
-  --tone-3: #D5D6D6;
-  --more-start: #F7F7F6;
-  --more-end: #C8C9CA;
+  --tone-2: #24262E;
+  --tone-3: #3A3D49;
+  --more-start: #30323D;
+  --more-end: #17181D;
   /* 상태와 종류 */
   --status-on: #2b8a63;
   --status-off: #e0914f;
   --toggle-on: var(--go);
-  --toggle-off: #73767B;
-  --toggle-knob: var(--surface);
-  --web: #2f5570;
-  --scrollbar: #A8ABAD;
-  --shadow-panel: #1F212947;
-  --shadow-sheet: #1F212938;
+  --toggle-off: #8A8D92;
+  --toggle-knob: #fff;
+  --toggle-knob-on: #2D2F39;
+  --web: #8FBCD8;
+  --scrollbar: #5B5E66;
+  --shadow-panel: #00000080;
+  --shadow-sheet: #00000080;
   --edge: clamp(16px, 4vw, 44px);
   /* 글씨 크기는 이 다섯 가지만 쓴다. 강조는 본문 크기에 굵게 한다. */
   --text-title: 26px;
@@ -89,6 +93,46 @@
   --gap-title: 4px;
   --coast: url("./assets/busan-coast.webp");
   --ease: cubic-bezier(.2, .75, .25, 1);
+  color-scheme: dark;
+}
+
+/* 라이트모드. <html data-theme="light">일 때 쓴다. */
+:root[data-theme="light"] {
+  --ink: #1F2129;
+  --soft: #575A62;
+  --line: #D5D6D6;
+  --edge-line: #898C90;
+  --go: #2D2F39;
+  --hover: #2D2F39;
+  --pick: #DDEBEF;
+  --warn: #85451b;
+  --warnbg: #f8e9d5;
+  --page: #6B6E76;
+  --bg: #F5F5F4;
+  --bg-controls: #F5F5F4e8;
+  --bg-panel: #EFEFEED9;
+  --bg-widget: #EFEFEEcc;
+  --panel-line: #ffffffc4;
+  --surface: #fff;
+  --surface-strong: #ffffffc9;
+  --surface-soft: #ffffffb8;
+  --surface-weak: #ffffff80;
+  --surface-hover: #fff9;
+  --on-accent: #fff;
+  --accent-hover: #3A3D49;
+  --focus: #2D2F39;
+  --on-dark-button: #fff;
+  --on-dark-button-ink: #2D2F39;
+  --tone-2: #F4F4F3;
+  --tone-3: #D5D6D6;
+  --more-start: #F7F7F6;
+  --more-end: #C8C9CA;
+  --toggle-off: #73767B;
+  --toggle-knob-on: #fff;
+  --web: #2f5570;
+  --scrollbar: #A8ABAD;
+  --shadow-panel: #1F212947;
+  --shadow-sheet: #1F212938;
   color-scheme: light;
 }
 
@@ -204,6 +248,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   --hover: var(--on-dark-accent);
   --toggle-on: var(--on-dark-accent);
   --toggle-off: var(--on-dark-toggle-off);
+  --toggle-knob-on: var(--on-dark-button-ink);
   background: linear-gradient(160deg, var(--overlay-start), var(--overlay-mid) 50%, var(--overlay-end)), var(--coast) 30% center / max(100%, 800px, 180vh) auto, var(--overlay-base);
 }
 [data-tone="1"] { background: var(--pick); }
@@ -279,7 +324,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .about p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-body); line-height: 1.45; }
 .about .about-next { margin-top: 11px; -webkit-line-clamp: 3; font-weight: 600; }
 .about b, .side-next b { display: block; color: var(--on-soft); font-size: var(--text-small); font-weight: 600; }
-.resume { position: relative; z-index: 1; margin-top: 11px; background: var(--surface); border-color: var(--surface); color: var(--go); font-weight: 600; }
+.resume { position: relative; z-index: 1; margin-top: 11px; background: var(--on-dark-button); border-color: var(--on-dark-button); color: var(--on-dark-button-ink); font-weight: 600; }
 [data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: var(--on-accent); }
 .about small { margin-top: 7px; }
 .toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 290px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
@@ -351,9 +396,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .toggle { display: inline-flex; align-items: center; gap: var(--gap-item); padding: var(--gap-title) 0; background: none; border: 0; color: inherit; font-size: inherit; font-weight: 600; }
 .track { flex: none; width: 28px; height: 16px; padding: 2px; background: var(--toggle-off); border-radius: 8px; transition: background 150ms ease; }
 .track::after { content: ""; display: block; width: 12px; height: 12px; background: var(--toggle-knob); border-radius: 50%; transition: transform 150ms ease; }
-[aria-checked="true"] .track { background: var(--toggle-on); }
-/* 하늘색 위에서는 흰 손잡이가 보이지 않아 남색으로 둔다. */
-[data-tone="0"] [aria-checked="true"] .track { --toggle-knob: var(--go); }
+/* 켜짐이 하늘색이면 흰 손잡이가 보이지 않아 남색으로 둔다. */
+[aria-checked="true"] .track { --toggle-knob: var(--toggle-knob-on); background: var(--toggle-on); }
 [aria-checked="true"] .track::after { transform: translateX(12px); }
 .delete { margin-top: auto; padding-top: var(--gap-section); font-size: var(--text-sub); }
 .delete button { color: var(--ink); }
@@ -367,7 +411,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .side-next b { margin-bottom: var(--gap-item); font-size: var(--text-sub); }
 .side-next p { font-weight: 700; line-height: 1.4; }
 .side-next button { margin-top: var(--gap-block); }
-.side[data-tone="0"] .primary { background: var(--surface); border-color: var(--surface); color: var(--go); }
+.side[data-tone="0"] .primary { background: var(--on-dark-button); border-color: var(--on-dark-button); color: var(--on-dark-button-ink); }
 .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--status-on); }
 .dot.off { background: var(--status-off); }
 .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
