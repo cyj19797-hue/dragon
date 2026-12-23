@@ -7,6 +7,7 @@ import { cleanSample, createActivity, type Sample } from './activity'
 import { createHandover, mergeWindows, type Group } from './handover'
 import { appLauncher, openSources } from './openSources'
 import { describePlace, documentOpener, pickImported, splitPlace } from './places'
+import { popupOf } from './popup'
 import { fileNames, findOpenFile, findWindowsRecent, openWindowsApp, pathsIn, readWindowsFront } from './windows'
 import { openStore } from './workStore'
 
@@ -197,6 +198,9 @@ export async function checkActivity(base: string) {
   state = openStore(join(dir, 'store')).getState()
   assert(state.sources.length === 1 && state.sources[0].id === doc.id && state.sources[0].evidence.includes('9쪽'), 'Document position was not updated')
   assert(!JSON.stringify(state).includes(dir) && !('docs' in state), 'Document path was sent to the screen')
+
+  const popup = popupOf(store.getWork(docWork), [doc.id])
+  assert(popup.stoppedAt === '논문 9쪽 (전체 15쪽)' && !popupOf(store.getWork(docWork)).stoppedAt, 'Popup did not tell the last position')
 
   const steps: string[] = []
   const { open: openDocument, go } = documentOpener

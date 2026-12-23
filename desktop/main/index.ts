@@ -15,6 +15,7 @@ import { checkSelectFiles } from './smokeFiles'
 import { checkAnalysis } from './smokeAnalysis'
 import { checkActivity } from './smokeActivity'
 import { checkBackground } from './smokeBackground'
+import { popupOf, showPopup } from './popup'
 import { checkOpenSources } from './smokeOpen'
 import { checkDelete, checkPause } from './smokeManage'
 import { checkPopup } from './smokePopup'
@@ -416,9 +417,17 @@ async function main() {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (win) setFolded(win, folded === true)
   })
-  ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
+  ipcMain.handle('sources:open', async (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)
-    return openSources(getStore().getFiles(id), getStore().getApps(id), getStore().getDocs(id), sourceIds)
+    const result = await openSources(getStore().getFiles(id), getStore().getApps(id), getStore().getDocs(id), sourceIds)
+    // 열지 못한 자료가 있으면 안내를 볼 수 있게 앱 창을 그대로 둔다.
+    if (result.failed.length) return result
+    try {
+      await showPopup(popupOf(getStore().getWork(id), result.opened))
+    } catch (error) {
+      console.warn('요약 팝업을 띄우지 못했어요. 자료는 열었어요.', error)
+    }
+    return result
   })
   ipcMain.handle('activity:get', event => {
     assertMainFrame(event)
