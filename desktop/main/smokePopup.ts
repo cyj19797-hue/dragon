@@ -49,8 +49,19 @@ export async function checkPopup(win: BrowserWindow, menu: Menu) {
     await click(x, y)
     assert(!popups().length && !win.isVisible(), 'Close button did not close the popup')
 
+    // 앱에서 고른 모드를 따라간다. 기본은 다크모드다.
+    const background = async () => {
+      await showPopup({ title: '셋' })
+      return await popups()[0].webContents.executeJavaScript('getComputedStyle(document.documentElement).backgroundColor') as string
+    }
+    const toggleTheme = () => win.webContents.executeJavaScript(`document.querySelector('.controls .theme').click()`)
+    assert(await background() === 'rgb(31, 33, 41)', 'Popup is not dark by default')
+    await toggleTheme()
+    assert(await background() === 'rgb(245, 245, 244)', 'Popup did not follow the light theme')
+    await toggleTheme()
+    assert(await background() === 'rgb(31, 33, 41)', 'Popup did not return to the dark theme')
+
     // 앱을 다시 열면 팝업 대신 앱 창이 나온다.
-    await showPopup({ title: '셋' })
     menu.getMenuItemById('open')?.click()
     await settle()
     assert(!popups().length && win.isVisible(), 'Popup stayed after opening the app')

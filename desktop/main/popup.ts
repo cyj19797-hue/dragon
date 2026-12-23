@@ -41,13 +41,13 @@ let current: BrowserWindow | undefined
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 
-function page({ title, summary, recent, stoppedAt, next }: PopupContent) {
+function page({ title, summary, recent, stoppedAt, next }: PopupContent, light: boolean) {
   const trail = recent ? recent.labels.map(label => {
     const chars = Array.from(label)
     return chars.length > 14 ? chars.slice(0, 13).join('') + '…' : label
   }).join(' → ') : ''
   const row = (label: string, text?: string | null) => text?.trim() ? `<p class="${label ? 'row' : ''}">${label && `<b>${label}</b>`}${escape(text.trim())}</p>` : ''
-  return `<!DOCTYPE html><html lang="ko"><meta charset="utf-8">
+  return `<!DOCTYPE html><html lang="ko"${light ? ' data-theme="light"' : ''}><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>이어온 요약</title>
 <style>
 /* 색은 renderer/style.css의 변수와 같은 값이다. 팝업은 그 파일을 읽지 않아 직접 적는다. */
@@ -79,6 +79,12 @@ export function closePopup() {
   if (win && !win.isDestroyed()) win.destroy()
 }
 
+/** 앱 화면에서 고른 모드. 읽지 못하면 기본인 다크모드다. */
+async function isLight() {
+  const app = BrowserWindow.getAllWindows().find(win => !isPopup(win) && !win.webContents.isLoading())
+  return await app?.webContents.executeJavaScript(`document.documentElement.dataset.theme === 'light'`).catch(() => false) === true
+}
+
 /**
  * 앱 창을 숨기고 화면 오른쪽 아래에 요약을 하나만 띄운다. 끌어서 옮기고 × 버튼으로 닫는다.
  * 입력 중인 창의 포커스를 빼앗지 않는다. 저장된 내용만 받으며 AI를 기다리지 않는다.
@@ -96,7 +102,10 @@ export async function showPopup(content: PopupContent) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', event => event.preventDefault())
   try {
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(content))}`)
+    const light = await isLight()
+    if (current !== win) return
+    if (light) win.setBackgroundColor('#F5F5F4')
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(content, light))}`)
     // 페이지에는 스크립트를 허용하지 않으므로 닫기는 여기서 연결한다.
     const height: number = await win.webContents.executeJavaScript(`
       document.querySelector('button').onclick = () => window.close()

@@ -180,9 +180,16 @@ export async function checkWorks(win: BrowserWindow, dir: string, reopen: () => 
     assert(await run(`document.querySelector('.work:has([data-work="many-0"]) .pin').disabled`), 'Too many pins were allowed')
     await pin(1)
     await expect(id(3, 7, 2, 0, 1), 'Work was not unpinned')
+    const scheme = `getComputedStyle(document.documentElement).colorScheme`
+    assert(await run(scheme) === 'dark', 'Dark theme is not the default')
+    await click('.controls .theme')
+    await until(`${scheme} === 'light'`, 'Theme did not change')
     await reopen()
     await until(`document.querySelector('.show-all')`, 'Sections did not load')
     await expect(id(3, 7, 2, 0, 1), 'Pins were not remembered')
+    assert(await run(scheme) === 'light', 'Theme was not remembered')
+    await click('.controls .theme')
+    await until(`${scheme} === 'dark'`, 'Theme did not change back')
     await click('.show-all')
     await until(`document.querySelector('.all select').value === 'name'`, 'Sort was not remembered')
   } finally {

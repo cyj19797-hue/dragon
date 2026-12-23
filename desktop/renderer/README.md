@@ -33,4 +33,4 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs renderer/recent.test.mjs renderer/workList.test.mjs
 ```
 
-색은 `style.css`의 `:root` 변수만 씁니다. 기본은 다크모드이고, 라이트모드 값은 `:root[data-theme="light"]`에 있습니다. `<html data-theme="light">`로 바꿀 수 있지만 앱 화면에는 아직 전환 버튼이 없습니다. 미니 팝업은 `main/popup.ts`에 같은 값을 따로 적으므로 함께 고칩니다.
+색은 `style.css`의 `:root` 변수만 씁니다. 기본은 다크모드이고, 라이트모드 값은 `:root[data-theme="light"]`에 있습니다. 오른쪽 위의 해·달 버튼(`Theme.tsx`)이 `<html data-theme>`을 바꾸고 선택을 이 기기에 저장합니다. 미니 팝업은 `main/popup.ts`가 이 값을 읽어 따라가며, 색은 그 파일에 따로 적으므로 함께 고칩니다.

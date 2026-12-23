@@ -7,6 +7,7 @@ import AllWorks from './AllWorks'
 import Activity from './flows/Activity'
 import Handover from './Handover'
 import Pin, { usePins } from './Pin'
+import Theme from './Theme'
 import { MAX_SECTIONS } from './workList'
 import Works, { toneOf } from './Works'
 
@@ -231,6 +232,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5l4 4 4-4" /></svg>
           </button>
           : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>작게 보기</button>)}
+        <Theme hidden={folded} />
         {widget && <button className="quiet close" aria-label="이어온 숨기기" title="숨겨도 계속 기록해요. 작업 표시줄(트레이)이나 메뉴 막대의 아이콘으로 다시 열어요."
           onClick={() => window.close()}>×</button>}
       </div>

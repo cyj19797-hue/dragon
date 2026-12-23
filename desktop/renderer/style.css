@@ -190,6 +190,8 @@ main {
 }
 /* 연 작업과 전체 목록에서는 탭처럼 바탕 없이 글자만 둔다. 첫 화면은 섹션마다 바탕이 달라 상자를 남긴다. */
 .controls.plain { background: none; }
+.controls .theme { padding: 7px 9px; }
+.controls .theme svg { display: block; }
 .controls .close { padding: 1px 9px 3px; font-size: var(--text-heading); line-height: 1.35; }
 
 /* 위젯 창: 창 전체가 패널이고 창 크기를 따라간다. 위쪽 띠를 끌어 옮긴다. */
@@ -327,7 +329,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .resume { position: relative; z-index: 1; margin-top: 11px; background: var(--on-dark-button); border-color: var(--on-dark-button); color: var(--on-dark-button-ink); font-weight: 600; }
 [data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: var(--on-accent); }
 .about small { margin-top: 7px; }
-.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 290px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
+.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 326px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
 
 /* 전체 작업 목록. 제목과 검색, 정렬, 머리글은 그대로 두고 줄만 스크롤하는 표다. */
 .all { --columns: minmax(0, 3fr) minmax(0, 4fr) 156px 100px; display: flex; flex-direction: column; height: 470px; padding: 8px var(--pad-x) 0; }
