@@ -61,9 +61,17 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
       const button = [...document.querySelectorAll('button')].find(item => item.textContent === '파일 선택')
       button.click()
       button.click()
-      while (document.querySelectorAll('details').length !== 2) await new Promise(resolve => setTimeout(resolve, 20))
+      while (document.querySelectorAll('.sources li').length !== 2) await new Promise(resolve => setTimeout(resolve, 20))
     })()`)
     assert(opened() === 2, 'Double click opened two dialogs')
+    // 발췌는 펼치지 않아도 보이고, 두 줄을 넘는 자료에만 ‘더 보기’가 붙는다.
+    const cards: [string, boolean][] = await run(`(async () => {
+      const cards = [...document.querySelectorAll('.sources li')]
+      const more = card => card.querySelector('[aria-expanded]')
+      while (!more(cards[1])) await new Promise(resolve => setTimeout(resolve, 20))
+      return cards.map(card => [card.querySelector('.excerpt').textContent, !!more(card)])
+    })()`)
+    assert(cards[0][0] === '숙소,취소 기한\nB,' && !cards[0][1] && cards[1][1], 'Excerpts were not shown on the cards')
     const added = await getState()
     assert(added.revision === before.revision + 1 && added.updatedAt !== null, 'Version was not updated')
     assert(added.sources.length === 2 && added.sources[0].id !== added.sources[1].id, 'Same file was added twice')
@@ -127,7 +135,7 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
     answer = { canceled: false, filePaths: many.slice(0, 18) }
     await run(`(async () => {
       [...document.querySelectorAll('button')].find(item => item.textContent === '파일 선택').click()
-      while (document.querySelectorAll('details').length !== 20) await new Promise(resolve => setTimeout(resolve, 20))
+      while (document.querySelectorAll('.sources li').length !== 20) await new Promise(resolve => setTimeout(resolve, 20))
     })()`)
     assert(await run(`!document.querySelector('[role="alert"]')`), 'Error remained after selection')
   } finally {
