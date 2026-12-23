@@ -219,6 +219,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   transition: opacity 200ms ease, visibility 200ms;
 }
 .about p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-body); line-height: 1.45; }
+.about .about-topics { margin-top: 7px; -webkit-line-clamp: 2; color: var(--on-soft); font-size: var(--text-small); }
 .about .about-next { margin-top: 11px; -webkit-line-clamp: 3; font-weight: 600; }
 .about b, .side-next b { display: block; color: var(--on-soft); font-size: var(--text-small); font-weight: 600; }
 .resume { position: relative; z-index: 1; margin-top: 11px; background: #fff; border-color: #fff; color: var(--go); font-weight: 600; }
@@ -368,6 +369,9 @@ summary:hover::before { border-color: var(--ink); }
 
 /* 자료 카드. 발췌를 처음부터 보여 주고, 열기는 제목 줄 끝의 작은 버튼이다. */
 .sources li { background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
+.topic + .topic { margin-top: var(--gap-block); }
+.topic h4 { display: flex; align-items: baseline; gap: var(--gap-item); margin-bottom: var(--gap-title); font-size: var(--text-body); font-weight: 600; }
+.topic h4 small { color: var(--soft); font-size: var(--text-small); font-weight: 500; }
 .sources li + li { margin-top: var(--gap-item); }
 .source-title { display: flex; align-items: center; gap: var(--gap-item); }
 /* 버튼이 없는 웹 자료와 제목 줄 높이가 같도록 위아래 여백만큼 되돌린다. */

@@ -49,6 +49,20 @@ export interface Group {
   activityIds: string[]
   /** 이전 서버는 보내지 않는다. */
   category?: unknown
+  /** 작업 안의 세부 주제. 이전 서버는 보내지 않는다. */
+  topics?: unknown
+}
+
+/** 활동 ID별 세부 주제. 형식이 다르면 주제 없이 저장한다. */
+function topicsOf(value: unknown) {
+  const found = new Map<string, string>()
+  if (!Array.isArray(value)) return found
+  for (const topic of value as { name?: unknown; activityIds?: unknown }[]) {
+    const name = typeof topic?.name === 'string' ? Array.from(redact(topic.name).trim()).slice(0, 30).join('') : ''
+    if (!name || !Array.isArray(topic.activityIds)) continue
+    for (const id of topic.activityIds as unknown[]) if (typeof id === 'string') found.set(id, name)
+  }
+  return found
 }
 
 /** 같은 앱의 같은 자료를 하나로 합친다. 오래 쓴 창을 남기고, 최근에 본 순서로 끝에 둔다. */
@@ -169,9 +183,10 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
     // 멈춘 작업은 함께 알려 준다. 빼면 그 작업의 활동이 새 작업으로 다시 만들어진다.
     // 보관한 작업도 같은 이유로 알려 주되, 많으면 진행 중인 작업을 먼저 남긴다.
     const known = [
-      ...store.getArchivedWorks(),
-      ...store.getAllStates().map(({ workId, works }) => ({ id: workId!, title: works.find(({ id }) => id === workId)!.title }))
-    ].filter(({ id }) => id !== mockState.workId).slice(-50).map(({ id, title }) => ({ id, title: redact(title) }))
+      ...store.getArchivedWorks().map(work => ({ ...work, archived: true })),
+      ...store.getAllStates().map(({ workId, works, topics }) => ({ id: workId!, title: works.find(({ id }) => id === workId)!.title, topics, archived: false }))
+    ].filter(({ id }) => id !== mockState.workId).slice(-50).map(({ id, title, topics, archived }) =>
+      ({ id, title: redact(title), ...(topics?.length && { topics: topics.map(({ name }) => name) }), ...(archived && { archived }) }))
     const current = () => activity.generation() === started
     const excerpts = await readExcerpts(windows, store)
     if (!current()) return
@@ -201,31 +216,42 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
     const keys = windowKeys(entries)
     const saved: string[] = []
     // 가장 최근까지 하던 일을 마지막에 저장해 첫 화면에서 선택되게 한다.
-    for (const { workId, title, activityIds, category } of [...answer.body.works].reverse()) {
+    for (const { workId, title, activityIds, category, topics } of [...answer.body.works].reverse()) {
       // 멈춘 작업의 활동은 버린다. 기다리는 동안 멈추거나 지운 작업도 마찬가지다.
       if (workId !== null && !isRecording(workId)) continue
       // 보관하기 전의 활동은 끝낸 일이라 버리고, 보관한 뒤에 다시 한 일은 새 작업으로 만든다.
       const archivedAt = workId === null ? undefined : store.getWork(workId).archivedAt
       const used = windows.filter(({ id, to }) => activityIds.includes(id) && (!archivedAt || to > Date.parse(archivedAt)))
       if (!used.length) continue
+      const topicById = topicsOf(topics)
+      const spentBy = new Map<string, number>()
+      for (const { id, spent } of used) {
+        const name = topicById.get(id)
+        if (!name) continue
+        const before = spentBy.get(name) ?? 0
+        // 최근에 한 주제가 뒤로 가게 다시 넣는다.
+        spentBy.delete(name)
+        spentBy.set(name, before + spent)
+      }
       // PPT, PDF, 엑셀 같은 문서는 앱이 아니라 문서마다 자료로 남긴다.
-      const docs = new Map<string, { path: string; bundle: string; place?: Place; excerpt?: string[] }>()
+      const docs = new Map<string, { path: string; bundle: string; place?: Place; excerpt?: string[]; topic?: string }>()
       const web: NonNullable<Parameters<WorkStore['addActivity']>[2]['web']> = []
-      const byWindow = new Map<string, { path?: string; page?: string; bundle: string; title: string }>()
-      const others = used.filter(({ key, path, page, url, bundle, place, title }) => {
+      const byWindow = new Map<string, { path?: string; page?: string; bundle: string; title: string; topic?: string }>()
+      const others = used.filter(({ id, key, path, page, url, bundle, place, title }) => {
         const excerpt = excerpts.get(key)?.lines
+        const topic = topicById.get(id)
         const shown = page ? pages.get(page) : undefined
         if (shown && excerpt) {
-          byWindow.set(key, { page, bundle, title })
-          web.push({ page: shown.id, title, origin: shown.origin, bundle, url: url ?? shown.url, scroll: shown.scroll, excerpt })
+          byWindow.set(key, { page, bundle, title, topic })
+          web.push({ page: shown.id, title, origin: shown.origin, bundle, url: url ?? shown.url, scroll: shown.scroll, excerpt, topic })
           return false
         }
         const real = documentPath(home, path)
-        byWindow.set(key, { path: real, bundle, title })
+        byWindow.set(key, { path: real, bundle, title, topic })
         if (!real) return true
         // 같은 파일을 두 앱에서 봤으면 위치를 아는 쪽의 글을 쓴다.
         const before = docs.get(real)
-        docs.set(real, { path: real, bundle, place: place ?? before?.place ?? store.placeOf(real), excerpt: place || !before?.excerpt ? excerpt : before.excerpt })
+        docs.set(real, { path: real, bundle, place: place ?? before?.place ?? store.placeOf(real), excerpt: place || !before?.excerpt ? excerpt : before.excerpt, topic })
         return false
       })
       const paths = used.flatMap(({ path }) =>
@@ -237,8 +263,10 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
         return item && latest - to <= recentMs ? [item] : []
       })
       saved.unshift(store.addActivity(archivedAt ? null : workId, title, {
-        windows: others.map(({ app, bundle, title, url }) => ({ app, bundle, title, url })), paths: [...new Set(paths)], docs: [...docs.values()], web,
-        recent, lastActiveAt: new Date(latest).toISOString(), ...(isCategory(category) && { category })
+        windows: others.map(({ id, app, bundle, title, url }) => ({ app, bundle, title, url, topic: topicById.get(id) })), paths: [...new Set(paths)], docs: [...docs.values()], web,
+        recent, lastActiveAt: new Date(latest).toISOString(), ...(isCategory(category) && { category }),
+        pathTopics: new Map(used.flatMap(({ id, path }) => path && topicById.has(id) ? [[path, topicById.get(id)!]] : [])),
+        topics: [...spentBy].map(([name, spent]) => ({ name, minutes: Math.round(spent / 60_000) }))
       }))
     }
     activity.handled(until)

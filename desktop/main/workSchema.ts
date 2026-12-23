@@ -12,6 +12,8 @@ export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   docs?: { id: string; path: string; bundle: string; place?: Place; excerptAt?: number }[]
   /** 확장이 읽은 웹페이지의 식별값과 주소. 화면에는 보내지 않는다. */
   web?: { id: string; page: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerptAt?: number }[]
+  /** 자동 기록에서 본 순서의 자료 ID. 자리가 모자라면 앞에서부터 뺀다. */
+  seen?: string[]
   /** 완료한 할 일과 완료한 시각. 보관함에만 쓰고 화면의 상태나 서버에는 보내지 않는다. */
   done?: { key: string; evidenceHash: string; action: string; at: string }[]
 }
@@ -56,7 +58,8 @@ const checkBriefing = shape({
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
   recent: optional(list(shape({ sourceId: isText, line: isCount }))),
-  sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText })),
+  sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText, topic: optional(isText) })),
+  topics: optional(list(shape({ name: isText, minutes: isCount }))), seen: optional(list(isText)),
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
   apps: optional(list(shape({ id: isText, bundle: isText, url: optional(isText) }))),
   docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace), excerptAt: optional(isCount) }))),

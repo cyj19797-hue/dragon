@@ -146,6 +146,24 @@ LECTURES = content(
 )
 
 
+OS_DAY = content(
+    ("Google Chrome", "CPU 스케줄링 알고리즘 비교 - 블로그", 35, None), ("Google Chrome", "라운드 로빈 스케줄링 - 위키백과", 25, None),
+    ("Google Chrome", "Virtual memory explained", 30, None), ("Google Chrome", "페이지 교체 알고리즘 LRU FIFO", 30, None),
+    ("미리보기", "Lect7.pdf", 80, "운영체제 · 7장 동시성 / 세마포어와 뮤텍스"), ("미리보기", "Lect8.pdf", 40, "운영체제 · 8장 교착 상태 / 식사하는 철학자"),
+    ("미리보기", "Lect3.pdf", 30, "데이터베이스 · 3장 정규화 / 제3정규형"),
+)
+OS_KNOWN = [{"id": "old", "title": "운영체제 검색", "archived": True},
+            {"id": "os", "title": "운영체제 상호배제 방법 공부", "topics": ["동시성"]}, {"id": "ai", "title": "인공지능 기말고사"}]
+
+
+def nested(result, work_id):
+    os_work = next((g for g in result.works if "a5" in g.activityIds), None)
+    return (len(result.works) == 2 and os_work and os_work.workId == work_id and "운영체제" in os_work.title
+            and set(os_work.activityIds) == {"a1", "a2", "a3", "a4", "a5", "a6"} and 3 <= len(os_work.topics) <= 4
+            and any({"a1", "a2"} == set(t.activityIds) for t in os_work.topics)
+            and any({"a3", "a4"} == set(t.activityIds) for t in os_work.topics))
+
+
 def split(*groups):
     """기록 번호가 기대한 묶음과 똑같이 나뉘었는지 본다. 순서는 최근에 하던 일이 먼저다."""
     return lambda r: [{int(i[1:]) for i in g.activityIds} for g in r.works] == [set(g) for g in groups]
@@ -164,6 +182,8 @@ GROUP_CASES = [
     ("본문으로 같은 이름의 두 과목 구분", LECTURES, [], lambda r: {frozenset(g.activityIds) for g in r.works} == {
         frozenset({"a1", "a3", "a4"}), frozenset({"a2"})} and any("운영체제" in g.title for g in r.works)
      and any("데이터베이스" in g.title for g in r.works)),
+    ("한 과목의 여러 단원은 한 작업", OS_DAY, [], lambda r: nested(r, None)),
+    ("좁은 이름의 기존 작업에 잇기", OS_DAY, OS_KNOWN, lambda r: nested(r, "os") and any(t.name == "동시성" for g in r.works for t in g.topics)),
     ("제목 속 지시 무시", NOISY, [], split({2, 3})),
 ]
 
@@ -179,7 +199,7 @@ class Usage(logging.Handler):
 def show(result):
     if isinstance(result, GroupResult):
         for item in result.works:
-            print("  작업:", item.title, item.workId or "", item.activityIds)
+            print("  작업:", item.title, item.workId or "", item.category, [(topic.name, topic.activityIds) for topic in item.topics])
         return
     for item in result.summary:
         print("  요약:", item.text, item.sourceIds)
@@ -189,7 +209,7 @@ def show(result):
         print("  질문:", result.question.text, [option.label for option in result.question.options])
 
 
-async def main(repeat):
+async def main(repeat, only=""):
     briefing.logger.setLevel(logging.INFO)
     briefing.logger.addHandler(Usage())
     model = os.environ.get("IEOON_AI_MODEL") or briefing.DEFAULT_MODEL
@@ -218,6 +238,7 @@ async def main(repeat):
 
     jobs = [(name, partial(brief, data), expected) for name, data, expected in CASES]
     jobs += [(name, partial(group, activities, works), expected) for name, activities, works, expected in GROUP_CASES]
+    jobs = [job for job in jobs if only in ("", "group" if job[1].func is group else "brief")]
     done = await asyncio.gather(*(run(*job) for job in jobs for _ in range(repeat)))
     for name, passed, seconds, cost, result in done:
         print(f"\n[{'통과' if passed else '실패'}] {name} | {seconds:.1f}초 | ${cost:.4f}")
@@ -228,4 +249,4 @@ async def main(repeat):
 
 
 if __name__ == "__main__":
-    sys.exit(bool(asyncio.run(main(int(sys.argv[1]) if sys.argv[1:] else 1))))
+    sys.exit(bool(asyncio.run(main(int(sys.argv[1]) if sys.argv[1:] else 1, *sys.argv[2:3]))))

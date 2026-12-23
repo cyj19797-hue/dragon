@@ -10,6 +10,8 @@ export const SourceName = ({ kind, children }: { kind: Source['kind']; children:
 interface Props { ids: string[]; sources: Source[] }
 
 const pick = ({ ids, sources }: Props) => ids.map(id => sources.find(source => source.id === id)).filter(source => !!source)
+  // 같은 앱이 주제마다 있으면 이름만으로는 구별되지 않는다.
+  .map(source => source.kind === 'app' && source.topic ? { ...source, title: `${source.title} · ${source.topic}` } : source)
 
 /** 작업 요약의 근거 이름. 어떤 자료를 썼는지만 알리고, 누르면 바로 연다. 다시 열 수 없는 웹 자료는 이름만 보인다. */
 export function Refs({ open, ...props }: Props & { open: (sourceIds: string[]) => void }) {

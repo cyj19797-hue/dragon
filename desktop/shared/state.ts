@@ -41,7 +41,9 @@ export interface WorkState extends Omit<Version, 'workId'> {
   paused: boolean
   origins: string[]
   updatedAt: string | null
-  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; /** 다시 열 수 있는 웹페이지인지. */ canOpen?: boolean }[]
+  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; /** 다시 열 수 있는 웹페이지인지. */ canOpen?: boolean; /** 작업 안의 세부 주제. 자동 기록에만 있다. */ topic?: string }[]
+  /** 세부 주제와 그 주제에 쓴 시간. 최근에 한 것이 앞이다. */
+  topics?: { name: string; minutes: number }[]
   tasks: Task[]
   answers: { questionId: string; sourceId: string }[]
   briefingAt: string | null

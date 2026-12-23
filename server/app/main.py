@@ -134,6 +134,10 @@ def checked_groups(result: GroupResult, request: GroupRequest) -> GroupResult:
         or not {activity.id for activity in request.activities}.issuperset(used)
         or len(set(known)) != len(known)
         or not {work.id for work in request.works}.issuperset(known)
+        or any(
+            sorted(activity for topic in work.topics for activity in topic.activityIds) != sorted(work.activityIds)
+            for work in result.works if work.topics
+        )
     ):
         raise InvalidModelOutput
     return result
