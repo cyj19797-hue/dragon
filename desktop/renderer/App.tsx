@@ -5,6 +5,7 @@ import type { IeoonApi } from './bridge'
 import { listItems } from './briefing'
 import AllWorks from './AllWorks'
 import Activity from './flows/Activity'
+import Archive from './Archive'
 import Handover from './Handover'
 import Pin, { usePins } from './Pin'
 import Theme from './Theme'
@@ -28,6 +29,8 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const [listing, setListing] = useState(false)
   const { pins, toggle: togglePin } = usePins(state?.works ?? [])
   const [resume, setResume] = useState(false)
+  const [archiving, setArchiving] = useState(false)
+  const archiveButton = useRef<HTMLButtonElement>(null)
   const wasOpened = useRef(false)
   const [folded, setFolded] = useState(false)
   const foldButton = useRef<HTMLButtonElement>(null)
@@ -97,6 +100,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     setError(null)
     try {
       show(await api.createWork(title))
+      setArchiving(false)
       setOpened(true)
       form.reset()
       createPopover.current?.hidePopover()
@@ -145,6 +149,11 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     ;(next ? unfoldButton : foldButton).current?.focus()
   }
 
+  function closeArchive() {
+    flushSync(() => setArchiving(false))
+    archiveButton.current?.focus()
+  }
+
   const pending = creating || selectingId !== null
   const createError = error?.from === 'create' ? error.message : ''
   const selectError = error?.from === 'select' ? error.message : ''
@@ -186,6 +195,8 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     </div>
   } else if (!state) {
     content = <p className="body start" role="status">작업을 불러오는 중이에요.</p>
+  } else if (archiving && !inside) {
+    content = <Archive api={api} state={state} onState={show} onHome={closeArchive} />
   } else if (!state.works.length) {
     content = <div className="body start">
       <h1>어제의 나에게<br />인수인계받다.</h1>
@@ -217,10 +228,11 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     <section className="panel" aria-label="이어온 인수인계">
       {/* 위젯을 끌어 옮기는 띠. 버튼보다 먼저 있어야 그 위의 버튼을 누를 수 있다. */}
       {widget && <div className="strip" aria-hidden="true" />}
-      <div className={inside || listing ? 'controls plain' : 'controls'}>
+      <div className={inside || listing || archiving ? 'controls plain' : 'controls'}>
         {!failed && <Activity hidden={inside || folded} />}
+        {!failed && state && <button ref={archiveButton} className="quiet" hidden={inside || listing || folded || archiving} onClick={() => setArchiving(true)}>보관함</button>}
         {!failed && !!state?.works.length && <>
-          <button className="quiet" popoverTarget="create-work" hidden={inside || listing || folded}>+ 새 작업</button>
+          <button className="quiet" popoverTarget="create-work" hidden={inside || listing || folded || archiving}>+ 새 작업</button>
           <div id="create-work" className="sheet" ref={createPopover} popover="auto"
             onToggle={event => { if (event.newState === 'open') event.currentTarget.querySelector('input')?.focus() }}>
             {createForm}
@@ -234,7 +246,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
           : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>작게 보기</button>)}
         <Theme hidden={folded} />
         {widget && <button className="quiet close" aria-label="이어온 숨기기" title="숨겨도 계속 기록해요. 작업 표시줄(트레이)이나 메뉴 막대의 아이콘으로 다시 열어요."
-          onClick={() => window.close()}>×</button>}
+          onClick={() => void window.ieoon?.closeWindow()}>×</button>}
       </div>
       <div className="content" hidden={folded}>{content}</div>
     </section>

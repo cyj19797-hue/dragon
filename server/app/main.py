@@ -19,6 +19,8 @@ from .schemas import (
     BriefingRequest,
     BriefingResponse,
     BriefingResult,
+    CategoryRequest,
+    CategoryResult,
     GroupRequest,
     GroupResult,
     InvalidModelOutput,
@@ -31,6 +33,7 @@ BEARER_AUTH = HTTPBearer(auto_error=False)
 Mode = Literal["mock", "live"]
 Generator = Callable[[BriefingContext], Awaitable[BriefingResult | dict]]
 Grouper = Callable[[GroupRequest], Awaitable[GroupResult]]
+Categorizer = Callable[[CategoryRequest], Awaitable[CategoryResult]]
 
 ERRORS = {
     401: ("UNAUTHORIZED", "인증을 갱신해 주세요."),
@@ -141,6 +144,7 @@ def create_app(
     access: AccessControl | None = None,
     generator: Generator | None = None,
     grouper: Grouper | None = None,
+    categorizer: Categorizer | None = None,
     mode: Mode | None = None,
     analysis_timeout: float = 20.0,
 ) -> FastAPI:
@@ -156,6 +160,9 @@ def create_app(
 
     if grouper is None:
         grouper = import_module("server.ai.grouping").group_activities if mode == "live" else mock.group_activities
+
+    if categorizer is None:
+        categorizer = import_module("server.ai.grouping").categorize_works if mode == "live" else mock.categorize_works
 
     app = FastAPI(title="이어온 브리핑 API", version="4", redoc_url=None)
 
@@ -221,12 +228,7 @@ def create_app(
             tasksRevision=body.tasksRevision,
         )
 
-    @app.post("/api/activity-groups", response_model=GroupResult)
-    async def activity_groups(
-        request: Request,
-        response: Response,
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(BEARER_AUTH)],
-    ):
+    async def respond(request, response, credentials, model, run):
         token = access.authenticate(credentials.credentials) if credentials else None
         if token is None:
             return error(401, {"WWW-Authenticate": "Bearer"})
@@ -234,14 +236,14 @@ def create_app(
         if retry_after is not None:
             return error(429, {"Retry-After": str(retry_after)})
         try:
-            body = await read_request(request, GroupRequest)
+            body = await read_request(request, model)
             if contains_private_text(body.model_dump(), access.expirations):
                 return error(422)
         except (ValueError, RecursionError, ClientDisconnect):
             return error(422)
         try:
             async with asyncio.timeout(analysis_timeout):
-                result = checked_groups(await grouper(body), body)
+                result = await run(body)
         except TimeoutError:
             return error(504)
         except (ValidationError, InvalidModelOutput):
@@ -251,6 +253,25 @@ def create_app(
         response.headers["X-Briefing-Mode"] = mode
         response.headers["Cache-Control"] = "no-store"
         return result
+
+    @app.post("/api/activity-groups", response_model=GroupResult)
+    async def activity_groups(
+        request: Request,
+        response: Response,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(BEARER_AUTH)],
+    ):
+        async def run(body: GroupRequest):
+            return checked_groups(await grouper(body), body)
+
+        return await respond(request, response, credentials, GroupRequest, run)
+
+    @app.post("/api/categories", response_model=CategoryResult)
+    async def categories(
+        request: Request,
+        response: Response,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(BEARER_AUTH)],
+    ):
+        return await respond(request, response, credentials, CategoryRequest, categorizer)
 
     default_openapi = app.openapi
 

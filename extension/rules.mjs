@@ -27,6 +27,14 @@ export function sensitivePath(path) {
     /(?:^|[^a-z0-9])(?:log[-_ ]?(?:in|on)|sign[-_ ]?(?:in|up|on)|sso|oauth2?|auth(?:enticate|orize)?|(?:my[-_ ]?)?accounts?|check[-_ ]?out|payments?|billing|passwords?|reset)(?:$|[^a-z0-9])/i.test(path);
 }
 
+// 모든 사이트를 골라도 본문을 읽지 않는 곳. 대화, 메일, 금융, 의료, 계정 화면이 대부분이다.
+// desktop/main/webAddress.ts의 목록과 같아야 한다.
+const sensitiveNames = /(?:^|[.-])(?:mail|webmail|gmail|outlook|messages?|messenger|chat|whatsapp|telegram|discord|slack|teams|zoom|bank|banking|card|pay|payments?|paypal|toss|wallet|invest|securities|stock|insurance|login|signin|auth|sso|accounts?|passwords?|1password|bitwarden|lastpass|health|hospital|clinic|hometax|porn|sex|xvideos|xnxx)(?=[.-]|$)|bank|kakao(?:talk|pay)|chatgpt|claude\.ai|gemini\.google|instagram|facebook|^(?:www\.)?gov\.kr$/i;
+
+export function sensitiveHost(host) {
+  return !host.includes(".") || /^[\d.]+$|^\[|\.(?:local|internal|lan)$/.test(host) || sensitiveNames.test(host);
+}
+
 export function trimText(value, limit = 500) {
   return value.replace(/\s+/gu, " ").trim().slice(0, limit)
     .replace(/[\uD800-\uDBFF]$/u, "").trimEnd();
@@ -40,8 +48,10 @@ export function allowedOrigins(values) {
   }))];
 }
 
-export function originPatterns(origins) {
-  return origins.map(origin => `${origin}/*`);
+export const allPattern = "https://*/*";
+
+export function originPatterns(origins, all = false) {
+  return all ? [allPattern] : origins.map(origin => `${origin}/*`);
 }
 
 export function errorState(status, operation) {

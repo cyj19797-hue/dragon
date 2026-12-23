@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ArchiveItem, Category } from '../shared/archive'
 import type { ActivityStatus, AnalysisError, Briefing, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
@@ -12,6 +13,12 @@ const api = {
   setPaused: (workId: string, paused: boolean): Promise<WorkState> => ipcRenderer.invoke('work:pause', workId, paused),
   /** 작업과 그 활동 기록을 지운다. 원본 파일은 그대로 둔다. */
   deleteWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:delete', workId),
+  /** 끝낸 작업을 보관함으로 옮기거나 되돌린다. 요약과 할 일은 남는다. */
+  archiveWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:archive', workId),
+  restoreWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:restore', workId),
+  setCategory: (workId: string, category: Category | null): Promise<WorkState> => ipcRenderer.invoke('work:category', workId, category),
+  /** 보관한 작업과 완료한 할 일. */
+  getArchive: (): Promise<ArchiveItem[]> => ipcRenderer.invoke('archive:get'),
   selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),
   suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
   addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),
@@ -22,13 +29,17 @@ const api = {
   analyze: (previewId: string): Promise<Briefing | AnalysisError> => ipcRenderer.invoke('analysis:run', previewId),
   /** 활동 자동 기록의 상태를 읽고 바꾼다. */
   getActivity: (): Promise<ActivityStatus> => ipcRenderer.invoke('activity:get'),
-  setActivity: (action: 'consent' | 'allow' | 'pause' | 'resume' | 'clear' | 'summarize'): Promise<ActivityStatus> =>
+  setActivity: (action: 'consent' | 'allow' | 'pause' | 'resume' | 'clear' | 'summarize' | 'read' | 'unread' | 'pair'): Promise<ActivityStatus> =>
     ipcRenderer.invoke('activity:do', action),
+  /** '*'은 모든 사이트 허용을 거둔다. 이 사이트의 본문을 더 읽지 않고, 읽어 둔 글도 지운다. */
+  removeSite: (origin: string): Promise<ActivityStatus> => ipcRenderer.invoke('site:remove', origin),
   onActivity: (listener: (status: ActivityStatus) => void) => {
     const handle = (_event: unknown, status: ActivityStatus) => listener(status)
     ipcRenderer.on('activity:changed', handle)
     return () => { ipcRenderer.removeListener('activity:changed', handle) }
   },
+  /** 창만 숨긴다. 앱은 트레이에 남아 계속 기록한다. */
+  closeWindow: (): Promise<void> => ipcRenderer.invoke('window:close'),
   /** 창을 작은 막대로 접거나 접기 전 크기로 펼친다. */
   setFolded: (folded: boolean): Promise<void> => ipcRenderer.invoke('window:fold', folded),
   /** 자료가 바뀔 때마다 최신 상태를 받는다. 반환한 함수를 부르면 구독을 해제한다. */

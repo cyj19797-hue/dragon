@@ -33,12 +33,11 @@ function Card({ source, lead, failed, onOpen }: { source: Source; lead: boolean;
   const { kind, title, evidence } = source
   return <li>
     <div className="source-title">
-      <SourceName kind={kind}><b>{title}</b></SourceName>
+      <SourceName source={source}><b>{title}</b></SourceName>
       {lead && <small className="lead-mark">
         <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="m6 .8 1.6 3.3 3.6.5-2.6 2.5.6 3.6L6 9l-3.2 1.7.6-3.6L.8 4.6l3.6-.5z" /></svg>먼저 할 일
       </small>}
-      {/* 웹 자료는 Main이 아직 주소를 저장하지 않아 열 수 없다. */}
-      {kind !== 'web' && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">↗</button>}
+      {(kind !== 'web' || source.canOpen) && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">↗</button>}
     </div>
     <Excerpt text={evidence || '내용이 비어 있어요.'} title={title} />
     {failed && <p className="error">열지 못했어요. 자료가 옮겨졌거나 지워졌을 수 있어요.</p>}

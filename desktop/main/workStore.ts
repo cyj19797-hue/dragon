@@ -1,17 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join, parse } from 'node:path'
+import { basename, extname, join, parse } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { isCategory, type ArchiveItem, type Category } from '../shared/archive'
+import { withoutExcerpt } from '../shared/recent'
 import type { Briefing, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
 import { mockState } from './mockState'
 import { mockWorks } from './mockWorks'
+import type { Scroll } from './place'
 import { describePlace, type Place } from './places'
 import { excerpt, hashLines, readSourceFile } from './sourceFile'
 import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
 
 const maxSources = 20
 const maxAction = 500
+// 예시 자료는 실제 파일이 없다. 형식을 넣기 전에 저장한 예시에도 보이도록 고정 ID로 찾는다. 등록한 자료의 ID는 UUID라 겹치지 않는다.
+const exampleTypes = new Map([...mockState.sources, ...mockWorks.flatMap(({ data }) => data.sources)].map(({ id, ext }) => [id, ext]))
+// 웹페이지가 문서와 파일의 자리를 다 차지하지 않게 한다.
+const maxWeb = 8
+const clipEvidence = (lines: string[]) => Array.from(lines.join('\n')).slice(0, 500).join('')
 
 function emptyData(): WorkData {
   return {
@@ -99,9 +107,12 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       console.warn(`작업 파일을 읽지 못했어요: ${dataFile(id)}`, error)
     }
   }
-  let workId = index.workId !== null && dataById.has(index.workId)
+  const isArchived = (id: string) => !!works.find(work => work.id === id)?.archivedAt
+  /** 첫 화면에서 열 수 있는 첫 작업. */
+  const firstOpen = (list: WorkIndex['works']) => list.find(({ id, archivedAt }) => !archivedAt && dataById.has(id))?.id ?? null
+  let workId = index.workId !== null && dataById.has(index.workId) && !isArchived(index.workId)
     ? index.workId
-    : works.find(({ id }) => dataById.has(id))?.id ?? null
+    : firstOpen(works)
 
   function saveIndex(nextWorks: WorkIndex['works'], nextId: string | null) {
     write(indexFile, { version: 1, works: nextWorks, workId: nextId } satisfies WorkIndex)
@@ -111,15 +122,26 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
 
   function stateOf(id: string | null): WorkState {
     const data = { ...((id && dataById.get(id)) || emptyData()) }
+    // 경로는 Main에만 두고 확장자만 화면에 알린다.
+    const paths = new Map([...(data.files ?? []), ...(data.docs ?? [])].map(({ id, path }) => [id, path]))
+    data.sources = data.sources.map(source => {
+      const ext = extname(paths.get(source.id) ?? '').slice(1).toLowerCase() || exampleTypes.get(source.id)
+      return ext ? { ...source, ext } : source
+    })
     delete data.files
     delete data.apps
     delete data.docs
-    return { ...data, works: [...works], workId: id }
+    delete data.web
+    delete data.done
+    return { ...data, works: works.filter(work => !work.archivedAt).map(({ id, title }) => ({ id, title })), workId: id }
   }
 
   const getState = () => stateOf(workId)
   /** 선택은 바꾸지 않고, 열 수 있는 모든 작업의 상태를 읽는다. */
-  const getAllStates = () => works.filter(({ id }) => dataById.has(id)).map(({ id }) => stateOf(id))
+  const getAllStates = () => works.filter(({ id, archivedAt }) => !archivedAt && dataById.has(id)).map(({ id }) => stateOf(id))
+
+  /** 보관한 작업의 이름. 자동 정리가 끝낸 일을 새 작업으로 다시 만들지 않게 하는 데 쓴다. */
+  const getArchivedWorks = () => works.filter(({ id, archivedAt }) => archivedAt && dataById.has(id)).map(({ id, title }) => ({ id, title }))
 
   function createWork(input: unknown): WorkState {
     const title = typeof input === 'string' ? input.trim() : ''
@@ -138,7 +160,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   function selectWork(id: unknown): WorkState {
-    if (typeof id !== 'string' || !dataById.has(id)) throw new Error('작업을 찾을 수 없어요.')
+    if (typeof id !== 'string' || !dataById.has(id) || isArchived(id)) throw new Error('작업을 찾을 수 없어요.')
     saveIndex(works, id)
     return getState()
   }
@@ -152,6 +174,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   /** 파일을 등록할 수 있는 작업인지 확인한다. 선택창을 열기 전과 저장하기 직전에 모두 쓴다. */
   function requireRecording(target: unknown) {
     const work = requireWork(target)
+    if (isArchived(work.id)) throw new Error('보관한 작업이에요.')
     if (work.data.paused) throw new Error('기록이 일시정지된 작업이에요.')
     return work
   }
@@ -182,7 +205,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     const { id } = requireWork(target)
     const [oldWorks, oldId] = [works, workId]
     const rest = works.filter(work => work.id !== id)
-    saveIndex(rest, workId === id ? rest.find(work => dataById.has(work.id))?.id ?? null : workId)
+    saveIndex(rest, workId === id ? firstOpen(rest) : workId)
     try {
       rmSync(dataFile(id), { force: true })
     } catch (error) {
@@ -192,6 +215,53 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     }
     dataById.delete(id)
     return getState()
+  }
+
+  function updateIndex(id: string, change: Partial<WorkIndex['works'][number]>) {
+    const next = works.map(work => work.id === id ? { ...work, ...change } : work)
+    saveIndex(next, workId && next.find(work => work.id === workId)?.archivedAt ? firstOpen(next) : workId ?? firstOpen(next))
+    return getState()
+  }
+
+  /** 끝낸 작업을 첫 화면에서 빼고 보관함에 둔다. 요약과 할 일은 그대로 남고, 기록은 더하지 않는다. */
+  function archiveWork(target: unknown): WorkState {
+    const { id } = requireWork(target)
+    return isArchived(id) ? getState() : updateIndex(id, { archivedAt: new Date().toISOString() })
+  }
+
+  function restoreWork(target: unknown): WorkState {
+    return updateIndex(requireWork(target).id, { archivedAt: undefined })
+  }
+
+  function setCategory(target: unknown, category: unknown): WorkState {
+    const { id } = requireWork(target)
+    if (category !== null && !isCategory(category)) throw new Error('카테고리가 올바르지 않아요.')
+    return updateIndex(id, { category })
+  }
+
+  /** 카테고리를 정한 적이 없는 작업. 사용자가 고른 미분류는 null이라 빠진다. */
+  function getUncategorized() {
+    return works.filter(({ id, category }) => category === undefined && dataById.has(id)).map(({ id, title }) =>
+      ({ id, title, summary: dataById.get(id)!.briefing?.summary.map(({ text }) => text).join(' ') ?? '' }))
+  }
+
+  /** 보관한 작업과 모든 작업에서 완료한 할 일. */
+  function getArchive(): ArchiveItem[] {
+    return works.flatMap(({ id, title, category = null, archivedAt }) => {
+      const data = dataById.get(id)
+      if (!data) return []
+      const base = { workId: id, workTitle: title, category }
+      const done = data.done ?? []
+      // 완료 시각을 남기기 전에 끝낸 할 일은 날짜 없이 보여 준다.
+      const old = data.tasks.filter(task => task.status === 'done' &&
+        !done.some(item => item.key === task.key && item.evidenceHash === task.evidenceHash))
+      return [
+        ...(archivedAt ? [{ ...base, id, kind: 'work' as const, text: title, at: archivedAt,
+          summary: data.briefing?.summary.map(({ text }) => text).join(' ') || null }] : []),
+        ...[...done, ...old.map(task => ({ ...task, at: null }))].map(({ key, evidenceHash, action, at }) =>
+          ({ ...base, id: JSON.stringify([id, key, evidenceHash]), kind: 'task' as const, text: action, summary: null, at }))
+      ]
+    })
   }
 
   /** 등록된 파일의 실제 경로다. Main 밖으로 보내지 않는다. */
@@ -244,33 +314,54 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   /** 자동 기록을 작업에 더한다. 작업이 없으면 만들고, 그 작업을 선택한 뒤 ID를 돌려준다. */
-  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], recent: trail = [], lastActiveAt }: {
-    windows: { app: string; bundle: string; title: string }[]
+  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt, category }: {
+    windows: { app: string; bundle: string; title: string; url?: string }[]
     paths: string[]
-    docs?: { path: string; bundle: string; place?: Place }[]
-    recent?: { path?: string; bundle: string; title: string }[]
+    docs?: { path: string; bundle: string; place?: Place; excerpt?: string[] }[]
+    web?: { page: string; title: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerpt: string[] }[]
+    recent?: { path?: string; page?: string; bundle: string; title: string }[]
     lastActiveAt: string
+    category?: Category
   }): string {
     if (target === null) createWork(title)
     else selectWork(target)
     const id = workId!
     const { data } = requireRecording(id)
-    const sources = [...data.sources]
+    // 사용자가 정했거나 이미 정해진 카테고리는 바꾸지 않는다.
+    if (category && works.find(work => work.id === id)?.category === undefined) updateIndex(id, { category })
+    let sources = [...data.sources]
     const apps = [...(data.apps ?? [])]
     const docs = [...(data.docs ?? [])]
-    for (const { path, bundle, place } of opened) {
+    let web = [...(data.web ?? [])]
+    const excerptAt = Date.now()
+    for (const { path, bundle, place, excerpt: found } of opened) {
       const at = docs.findIndex(item => item.path === path)
       const last = place ?? docs[at]?.place
-      const evidence = [basename(path).normalize('NFC'), ...(last ? [`마지막 위치: ${describePlace(last)}`] : [])].join('\n')
+      // 이번에 읽지 못한 본문은 지금 파일과 다를 수 있어 남기지 않는다.
+      const evidence = clipEvidence([basename(path).normalize('NFC'), ...(last ? [`마지막 위치: ${describePlace(last)}`] : []), ...(found ?? [])])
       if (at >= 0) {
-        docs[at] = { ...docs[at], bundle, ...(last && { place: last }) }
+        docs[at] = { id: docs[at].id, path, bundle, ...(last && { place: last }), ...(found && { excerptAt }) }
         const known = sources.findIndex(({ id }) => id === docs[at].id)
         if (known >= 0) sources[known] = { ...sources[known], evidence }
       } else if (sources.length < maxSources) {
         const sourceId = randomUUID()
         sources.push({ id: sourceId, kind: 'doc', title: parse(path).name.normalize('NFC'), evidence })
-        docs.push({ id: sourceId, path, bundle, ...(last && { place: last }) })
+        docs.push({ id: sourceId, path, bundle, ...(last && { place: last }), ...(found && { excerptAt }) })
       }
+    }
+    for (const { page, title, origin, bundle, url, scroll, excerpt: found } of seen.slice(-maxWeb)) {
+      const known = web.find(item => item.page === page && sources.some(({ id }) => id === item.id))
+      // 오래된 페이지부터 새 페이지로 바꾼다.
+      if (!known && web.length >= maxWeb) {
+        const [oldest] = web
+        sources = sources.filter(source => source.id !== oldest.id)
+        web = web.slice(1)
+      }
+      if (!known && sources.length >= maxSources) continue
+      const sourceId = known?.id ?? randomUUID()
+      const source = { id: sourceId, kind: 'web' as const, title, evidence: clipEvidence([title, ...found]), canOpen: true }
+      sources = known ? sources.map(item => item.id === sourceId ? source : item) : [...sources, source]
+      web = [...web.filter(item => item.id !== sourceId), { id: sourceId, page, origin, bundle, ...(url && { url }), ...(scroll && { scroll }), excerptAt }]
     }
     for (const bundle of new Set(windows.map(item => item.bundle))) {
       const used = windows.filter(item => item.bundle === bundle)
@@ -279,31 +370,36 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       const lines = [...new Set([...(at < 0 ? [] : sources[at].evidence.split('\n')), ...used.map(item => item.title)].reverse())]
       while (Array.from(lines.join('\n')).length > 500) lines.pop()
       const evidence = lines.reverse().join('\n')
+      // 창은 본 순서대로 온다. 마지막으로 본 페이지로 돌아갈 수 있게 한다.
+      const url = used.filter(item => item.url).at(-1)?.url
+      const known = apps.findIndex(item => item.bundle === bundle)
+      if (at >= 0 && url) apps[known] = { ...apps[known], url }
       if (at >= 0) sources[at] = { ...sources[at], evidence }
       else if (sources.length < maxSources) {
         const sourceId = randomUUID()
         sources.push({ id: sourceId, kind: 'app', title: used[0].app, evidence })
-        apps.push({ id: sourceId, bundle })
+        apps.push({ id: sourceId, bundle, ...(url && { url }) })
       }
     }
     // 실제로 저장된 자료만 가리킨다. 경로와 창 제목을 별도로 복제하지 않는다.
     const recent: NonNullable<WorkState['recent']> = []
     for (const item of trail) {
       const sourceId = item.path ? docs.find(doc => doc.path === item.path)?.id
+        : item.page ? web.find(({ page }) => page === item.page)?.id
         : apps.find(app => app.bundle === item.bundle)?.id
       const source = sources.find(source => source.id === sourceId)
       if (!source) {
         recent.length = 0
         continue
       }
-      const line = item.path ? 1 : source.evidence.split('\n').indexOf(item.title) + 1
+      const line = item.path || item.page ? 1 : source.evidence.split('\n').indexOf(item.title) + 1
       const previous = recent.at(-1)
       // 자료 제한으로 빠진 활동을 건너뛰어 서로 다른 구간을 연결하지 않는다.
       if (!line) recent.length = 0
       else if (previous?.sourceId !== source.id || previous.line !== line) recent.push({ sourceId: source.id, line })
     }
     const next: WorkData = {
-      ...data, sources, apps, docs, recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
+      ...data, sources, apps, docs, web, recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
     }
     write(dataFile(id), next)
     dataById.set(id, next)
@@ -330,6 +426,42 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return requireWork(target).data.docs ?? []
   }
 
+  /** 웹페이지를 다시 열거나 지울 때 쓴다. 주소는 Main 밖으로 보내지 않는다. */
+  function getWeb(target: unknown) {
+    return requireWork(target).data.web ?? []
+  }
+
+  /** 다른 날 쓴 문서의 마지막 위치. */
+  function placeOf(path: string) {
+    return [...dataById.values()].flatMap(({ docs = [] }) => docs).filter(doc => doc.path === path).at(-1)?.place
+  }
+
+  /** 자료에서 본문 발췌만 지우고 이름과 위치는 남긴다. outdate면 기다리던 분석 결과도 쓰지 않는다. */
+  function dropExcerpts(match: (item: { excerptAt: number; origin?: string }) => boolean, outdate = false) {
+    let dropped = false
+    for (const [id, data] of [...dataById]) {
+      const expired = <T extends { id: string; excerptAt?: number; origin?: string }>(items: T[] = []) =>
+        items.filter(item => item.excerptAt !== undefined && match({ excerptAt: item.excerptAt, origin: item.origin })).map(item => item.id)
+      const ids = [...expired(data.docs), ...expired(data.web)]
+      if (!ids.length) continue
+      const forget = <T extends { id: string; excerptAt?: number }>(items?: T[]) => items?.map(item => {
+        if (!ids.includes(item.id)) return item
+        const rest = { ...item }
+        delete rest.excerptAt
+        return rest
+      })
+      const next: WorkData = {
+        ...data, docs: forget(data.docs), web: forget(data.web),
+        sources: data.sources.map(source => ids.includes(source.id) ? { ...source, evidence: withoutExcerpt(source.evidence) } : source),
+        revision: data.revision + (outdate ? 1 : 0)
+      }
+      write(dataFile(id), next)
+      dataById.set(id, next)
+      dropped = true
+    }
+    return dropped
+  }
+
   /** 자동 기록에서 이 작업에 넣은 창. 작업을 지울 때 활동 기록도 함께 지우는 데 쓴다. */
   function getWindows(target: unknown) {
     const { apps = [], sources } = requireWork(target).data
@@ -354,15 +486,22 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     }
     const at = data.tasks.findIndex(({ key }) => key === task.key)
     const tasks = at < 0 ? [...data.tasks, task] : data.tasks.map((old, index) => index === at ? task : old)
-    const next: WorkData = { ...data, tasks, tasksRevision: data.tasksRevision + 1 }
+    // 근거가 바뀌어 다시 완료한 일은 따로 남기고, 완료를 되돌리거나 삭제하면 보관함에서도 뺀다.
+    const same = (old: { key: string; evidenceHash: string }) => old.key === task.key && old.evidenceHash === task.evidenceHash
+    const before = data.done?.find(same)
+    const done = (data.done ?? []).filter(old => !same(old))
+    if (status === 'done') {
+      done.push({ key: task.key, evidenceHash: task.evidenceHash, action, at: before?.at ?? new Date().toISOString() })
+    }
+    const next: WorkData = { ...data, tasks, done, tasksRevision: data.tasksRevision + 1 }
     write(dataFile(id), next)
     dataById.set(id, next)
     return getState()
   }
 
-  function getWork(target: unknown) {
+  function getWork(target: unknown): { id: string; title: string; archivedAt?: string; data: WorkData } {
     const { id, data } = requireWork(target)
-    return { id, title: works.find(work => work.id === id)?.title ?? '', data }
+    return { id, title: works.find(work => work.id === id)?.title ?? '', archivedAt: works.find(work => work.id === id)?.archivedAt, data }
   }
 
   /** 분석 결과를 저장한다. 자료와 할 일은 바꾸지 않으므로 버전도 그대로다. */
@@ -375,7 +514,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
 
   /** 기록 중인 모든 작업의 파일 경로. */
   function watchedPaths() {
-    return [...new Set([...dataById.values()].flatMap(({ paused, files }) => paused ? [] : files ?? []).map(({ path }) => path))]
+    return [...new Set([...dataById].flatMap(([id, { paused, files }]) => paused || isArchived(id) ? [] : files ?? []).map(({ path }) => path))]
   }
 
   /** 등록한 파일을 다시 읽는다. 읽지 못한 파일은 마지막 발췌를 유지한다. 바뀐 작업이 있으면 true를 반환한다. */
@@ -390,7 +529,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     }
     let changed = false
     for (const [id, data] of [...dataById]) {
-      if (data.paused) continue
+      if (data.paused || isArchived(id)) continue
       const files = (data.files ?? []).flatMap(({ path }) => read.get(path) ?? [])
       try {
         if (files.length && mergeFiles(id, data, files)) changed = true
@@ -401,7 +540,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, requireRecording, getFiles, getApps, getDocs, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

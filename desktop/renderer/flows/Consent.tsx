@@ -51,10 +51,10 @@ export default function Consent({ api, state, refresh, onCancel, onApprove }: Pr
     <p>동의하면 아래 내용만 AI 서버로 보내요. 파일 원본, 경로, 웹 주소는 보내지 않아요.</p>
     <fieldset>
       <legend>보낼 자료</legend>
-      {state.sources.map(source => sending.get(source.id) ?? source).map(({ id, kind, title, evidence }) => <label key={id} className="check">
+      {state.sources.map(source => ({ ...source, ...sending.get(source.id) })).map(({ id, kind, ext, title, evidence }) => <label key={id} className="check">
         <input type="checkbox" checked={!excluded.includes(id)}
           onChange={({ target }) => setExcluded(ids => target.checked ? ids.filter(item => item !== id) : [...ids, id])} />
-        <span><SourceName kind={kind}><b>{title}</b></SourceName>
+        <span><SourceName source={{ kind, ext }}><b>{title}</b></SourceName>
           <span className="why">{evidence || '내용이 비어 있어요.'}</span></span>
       </label>)}
     </fieldset>

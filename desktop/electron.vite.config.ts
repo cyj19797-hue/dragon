@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
 
 export default defineConfig({
-  main: { build: { rollupOptions: { input: resolve('main/index.ts') } } },
+  main: { build: { rollupOptions: { input: { index: resolve('main/index.ts'), pdfWorker: resolve('main/pdfWorker.ts') } } } },
   preload: { build: { rollupOptions: { input: resolve('preload/index.ts') } } },
   renderer: {
     root: 'renderer',

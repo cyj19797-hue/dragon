@@ -33,14 +33,16 @@ test("연결과 기록 계약을 검증한다", async t => {
   assert.equal((await send("/session")).status, 200);
   const workId = "trip";
   const origins = ["https://example.org"];
-  assert.equal((await send("/start", { workId, origins: ["https://example.com"] })).status, 403);
+  assert.equal((await send("/start", { workId, origins: ["http://example.com"] })).status, 422);
   const { sessionId } = await (await send("/start", { workId, origins })).json();
   assert.ok(sessionId);
   const event = {
-    workId, sessionId, eventId: "event-1", url: "https://example.org/hotel",
+    workId, sessionId, eventId: "event-1", url: "https://example.org/hotel", pageKey: "a".repeat(32), exact: true,
     title: "호텔", excerpt: "무료 취소", capturedAt: new Date().toISOString()
   };
   assert.equal((await send("/activity", { ...event, url: "https://example.org/login" })).status, 422);
+  assert.equal((await send("/activity", { ...event, url: "https://example.com/hotel" })).status, 403);
+  assert.equal((await send("/activity", { ...event, pageKey: "https://example.org/hotel" })).status, 422);
   assert.equal((await send("/activity", { ...event, excerpt: "가".repeat(501) })).status, 422);
   const first = await (await send("/activity", event)).json();
   assert.equal(first.revision, 1);
