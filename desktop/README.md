@@ -3,6 +3,7 @@
 Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm ci`, 개발할 때는 `npm run dev`를 실행한다. 첫 실행은 Electron 바이너리 다운로드를 위해 인터넷이 필요하다.
 
 - main/index.ts는 창을 만들고 개발 서버 또는 빌드된 HTML을 연다.
+- main/widget.ts는 창을 제목 표시줄 없는 위젯으로 만든다. 화면 오른쪽 위에 다른 창보다 앞에 뜨고, 크기는 화면 내용에 맞춰 바뀐다.
 - preload/index.ts는 window.ieoon.platform, getState(), createWork(title), selectWork(workId), selectFiles(workId)를 제공한다.
 - getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts의 예시 작업을 저장하고 시작한다.
 - createWork(title)은 work:create 채널로 요청한다. Main은 앞뒤 공백을 제거하고 문자열이 아니거나 빈 이름이면 거절한다. 성공하면 빈 작업을 만들어 선택하고 최신 Promise<WorkState>를 반환한다. 저장에 실패하면 거절하고 기존 파일과 상태를 유지한다.

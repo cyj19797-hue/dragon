@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
+import { listItems } from './briefing'
 import Handover from './Handover'
 
-export default function App({ api, missing }: { api: IeoonApi; missing: string[] }) {
+export default function App({ api, missing, widget }: { api: IeoonApi; missing: string[]; widget: boolean }) {
   const [state, setState] = useState<WorkState | null>(null)
   const [failed, setFailed] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -15,6 +17,9 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
   const shownId = useRef<string | null>(null)
   const missedEvent = useRef(false)
   const createPopover = useRef<HTMLDivElement>(null)
+  const [folded, setFolded] = useState(false)
+  const foldButton = useRef<HTMLButtonElement>(null)
+  const unfoldButton = useRef<HTMLButtonElement>(null)
 
   const show = useCallback((next: WorkState) => {
     shownId.current = next.workId
@@ -100,6 +105,12 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
     }
   }
 
+  function fold(next: boolean) {
+    // 숨긴 버튼에 포커스가 남지 않도록 화면을 먼저 바꾼 뒤 옮긴다.
+    flushSync(() => setFolded(next))
+    ;(next ? unfoldButton : foldButton).current?.focus()
+  }
+
   const pending = creating || selectingId !== null
   const createError = error?.from === 'create' ? error.message : ''
   const selectError = error?.from === 'select' ? error.message : ''
@@ -157,9 +168,20 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
     </>
   }
 
-  return <main>
-    <strong className="brand">이어온</strong>
-    <section className="panel" aria-label="이어온 인수인계">{content}</section>
-    {missing.length > 0 && <p className="linked">예시 연결 · 일부 기능은 실제 파일이나 AI를 쓰지 않아요</p>}
+  // 접어도 보던 화면과 진행 중인 분석이 남도록 내용은 지우지 않고 숨긴다.
+  const next = state && !failed ? listItems(state).open[0]?.action : undefined
+  return <main className={folded ? 'folded' : undefined}>
+    <div className="bar">
+      <strong className="brand">이어온</strong>
+      {widget && (folded
+        ? <button ref={unfoldButton} className="pill" aria-expanded={false} onClick={() => fold(false)}>
+          <span><small>{work?.title ?? '작업 없음'}</small>{next ?? '펼쳐서 보기'}</span>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5l4 4 4-4" /></svg>
+        </button>
+        : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>접기</button>)}
+      {widget && <button className="quiet close" aria-label="이어온 닫기" onClick={() => window.close()}>×</button>}
+    </div>
+    <section className="panel" aria-label="이어온 인수인계" hidden={folded}>{content}</section>
+    {missing.length > 0 && !folded && <p className="linked">예시 연결 · 일부 기능은 실제 파일이나 AI를 쓰지 않아요</p>}
   </main>
 }

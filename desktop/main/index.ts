@@ -8,6 +8,7 @@ import { mockState } from './mockState'
 import { checkSelectFiles } from './smokeFiles'
 import { checkStorage } from './smokeStorage'
 import { fileExtensions } from './sourceFile'
+import { fitToContent, widgetOptions } from './widget'
 import { openStore, type WorkStore } from './workStore'
 
 const smoke = process.argv.includes('--ieoon-smoke')
@@ -159,13 +160,13 @@ async function checkSelectWork(win: BrowserWindow) {
 
 async function openWindow() {
   const win = new BrowserWindow({
-    title: '이어온', width: 1000, height: 700, minWidth: 480, minHeight: 420,
-    backgroundColor: '#f5f7f5', show: !smoke,
+    ...widgetOptions(), title: '이어온', show: !smoke,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: true, contextIsolation: true, nodeIntegration: false
+      sandbox: true, contextIsolation: true, nodeIntegration: false, enablePreferredSizeMode: true
     }
   })
+  fitToContent(win)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', event => event.preventDefault())
   const url = process.env.ELECTRON_RENDERER_URL
