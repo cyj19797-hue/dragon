@@ -345,6 +345,11 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .sheet .sites { margin: 6px 0; padding: 0; list-style: none; font-size: var(--text-sub); }
 .sheet { max-height: 80vh; overflow-y: auto; }
 .sheet .error { color: var(--warn); }
+.privacy { margin-top: var(--gap-block); padding-top: var(--gap-block); border-top: 1px solid var(--line); }
+.privacy form.row { flex-wrap: nowrap; }
+.privacy input[name="site"], .privacy select { flex: 1; min-width: 0; color: var(--ink); }
+.privacy .row + .why { margin-top: var(--gap-item); }
+.privacy .check:first-of-type { margin-top: var(--gap-item); }
 .create label { display: block; margin-bottom: 5px; font-size: var(--text-sub); font-weight: 600; color: var(--soft); }
 .create .row { flex-wrap: nowrap; margin: 0; }
 .create input { flex: 1; }

@@ -42,7 +42,7 @@ export interface WorkState extends Omit<Version, 'workId'> {
   origins: string[]
   updatedAt: string | null
   /** ext는 실제 파일의 확장자(점 없는 소문자)다. Main이 경로에서 읽어 화면에만 보내고 서버에는 보내지 않는다. 예시 자료는 가상의 형식을 쓴다. */
-  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; ext?: string; /** 다시 열 수 있는 웹페이지인지. */ canOpen?: boolean; /** 작업 안의 세부 주제. 자동 기록에만 있다. */ topic?: string }[]
+  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; ext?: string; /** 다시 열 수 있는 웹페이지인지. */ canOpen?: boolean; /** 기록에서 제외한 자료라 AI에 보내지 않는다. */ excluded?: boolean; /** 작업 안의 세부 주제. 자동 기록에만 있다. */ topic?: string }[]
   /** 세부 주제와 그 주제에 쓴 시간. 최근에 한 것이 앞이다. */
   topics?: { name: string; minutes: number }[]
   tasks: Task[]
@@ -55,6 +55,14 @@ export interface WorkState extends Omit<Version, 'workId'> {
   recent?: RecentStep[]
 }
 
+export type ExclusionKind = 'apps' | 'sites' | 'folders'
+/** 활동 기록 / 보관함을 포함한 작업과 요약 / PDF와 웹 본문 발췌. */
+export type EraseScope = 'activity' | 'works' | 'excerpts'
+export interface NamedItem {
+  id: string
+  name: string
+}
+
 /** 활동 자동 기록의 상태. */
 export interface ActivityStatus {
   /** 창 제목을 읽을 수 있는 운영체제인지. macOS와 Windows에서 된다. */
@@ -63,6 +71,14 @@ export interface ActivityStatus {
   /** macOS 손쉬운 사용 권한이 있는지. Windows는 권한이 필요 없어 항상 true다. */
   allowed: boolean
   paused: boolean
+  /** 시간을 정해 멈췄으면 다시 시작하는 시각. */
+  pausedUntil: string | null
+  /** 사용자가 고른 기록 제외 목록. 폴더는 경로 대신 임의의 ID와 이름만 보낸다. */
+  excluded: Record<ExclusionKind, NamedItem[]>
+  /** 제외 목록에 넣을 수 있는 최근 쓴 앱. */
+  recentApps: NamedItem[]
+  /** 지울 수 있는 정보의 양. */
+  stored: Record<EraseScope, number>
   count: number
   /** 정리를 마친 기록의 마지막 시각. */
   handledUntil: string | null

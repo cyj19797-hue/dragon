@@ -7,6 +7,7 @@ import { withoutExcerpt } from '../shared/recent'
 import type { Briefing, EditPlan, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
 import { maxSources, maxTopics, mergeWorks, moveSources, placeKeysOf, type EditResult } from '../shared/workEdit'
+import type { Target } from './exclusions'
 import { mockState } from './mockState'
 import { mockWorks } from './mockWorks'
 import type { Scroll } from './place'
@@ -67,7 +68,7 @@ function readJson(file: string): unknown {
 }
 
 /** dir에는 이 저장소의 파일만 둔다. 작업 목록을 읽을 수 없으면 아무것도 덮어쓰지 않고 오류를 던진다. */
-export function openStore(dir: string, write: (file: string, value: unknown) => void = writeJson) {
+export function openStore(dir: string, write: (file: string, value: unknown) => void = writeJson, isHidden: (target: Target) => boolean = () => false) {
   const indexFile = join(dir, 'index.json')
   const worksDir = join(dir, 'works')
   // ID는 workSchema에서 형식을 검사했거나 직접 만든 UUID라 폴더 밖을 가리킬 수 없다.
@@ -140,13 +141,55 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     places = kept
   }
 
+  /** 사용자가 기록에서 제외한 앱, 사이트, 폴더의 자료. */
+  function hiddenIn({ files = [], docs = [], web = [], apps = [] }: WorkData) {
+    return new Set([
+      ...[...files, ...docs].filter(({ path }) => isHidden({ path })), ...docs.filter(({ bundle }) => isHidden({ bundle })),
+      ...web.filter(({ origin, bundle }) => isHidden({ url: origin, bundle })), ...apps.filter(({ bundle, url }) => isHidden({ bundle, url }))
+    ].map(({ id }) => id))
+  }
+  const hiddenSources = (target: unknown) => hiddenIn(requireWork(target).data)
+
+  /** 제외한 자료가 든 작업의 요약을 갱신 대상으로 표시하고, 기다리던 분석 결과를 버리게 한다. */
+  function outdateHidden() {
+    for (const [id, data] of [...dataById]) {
+      if (!hiddenIn(data).size) continue
+      const next = { ...data, revision: data.revision + 1 }
+      write(dataFile(id), next)
+      dataById.set(id, next)
+    }
+  }
+
+  /** 지금 내용을 새 기준으로 삼아 다음 변경부터 기록한다. */
+  const freshLines = (files: NonNullable<WorkData['files']>, match: (path: string) => boolean = () => true) => files.map(file => {
+    if (!match(file.path)) return file
+    try {
+      return { ...file, lines: hashLines(readSourceFile(file.path, true).text) }
+    } catch {
+      return file
+    }
+  })
+
+  /** 전체 기록을 멈추거나 폴더를 제외한 동안 바뀐 내용은 다시 시작해도 가져오지 않는다. */
+  function skipChanges(match?: (path: string) => boolean) {
+    for (const [id, data] of [...dataById]) {
+      if (!data.files?.length) continue
+      const next = { ...data, files: freshLines(data.files, match) }
+      if (isDeepStrictEqual(next, data)) continue
+      write(dataFile(id), next)
+      dataById.set(id, next)
+    }
+  }
+
   function stateOf(id: string | null): WorkState {
     const data = { ...((id && dataById.get(id)) || emptyData()) }
     // 경로는 Main에만 두고 확장자만 화면에 알린다.
     const paths = new Map([...(data.files ?? []), ...(data.docs ?? [])].map(({ id, path }) => [id, path]))
+    const hidden = hiddenIn(data)
     data.sources = data.sources.map(source => {
       const ext = extname(paths.get(source.id) ?? '').slice(1).toLowerCase() || exampleTypes.get(source.id)
-      return ext ? { ...source, ext } : source
+      const shown = ext ? { ...source, ext } : source
+      return hidden.has(source.id) ? { ...shown, excluded: true } : shown
     })
     delete data.files
     delete data.apps
@@ -207,14 +250,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     if (data.paused === paused) return getState()
     const next: WorkData = { ...data, paused }
     if (!paused && data.files) {
-      // 지금 내용을 새 기준으로 삼아 다음 변경부터 기록한다.
-      next.files = data.files.map(file => {
-        try {
-          return { ...file, lines: hashLines(readSourceFile(file.path, true).text) }
-        } catch {
-          return file
-        }
-      })
+      next.files = freshLines(data.files)
     }
     write(dataFile(id), next)
     dataById.set(id, next)
@@ -237,6 +273,29 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     dataById.delete(id)
     return getState()
   }
+
+  /** 보관함을 포함한 모든 작업을 지운다. 읽지 못한 작업의 파일도 지운다. 원본 파일은 건드리지 않는다. */
+  function deleteAll(): WorkState {
+    const failed: WorkIndex['works'] = []
+    let problem: unknown
+    for (const work of works) {
+      try {
+        rmSync(dataFile(work.id), { force: true })
+        dataById.delete(work.id)
+      } catch (error) {
+        // 지우지 못한 작업은 목록에 남겨 지운 것처럼 보이지 않게 한다.
+        failed.push(work)
+        problem = error
+      }
+    }
+    planned = undefined
+    saveIndex(failed, firstOpen(failed))
+    if (problem) throw problem
+    return getState()
+  }
+
+  /** 읽어 둔 본문 발췌가 있는 자료의 수. */
+  const countExcerpts = () => [...dataById.values()].flatMap(({ docs = [], web = [] }) => [...docs, ...web]).filter(({ excerptAt }) => excerptAt !== undefined).length
 
   function requireActive(target: unknown) {
     const work = requireWork(target)
@@ -460,6 +519,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
   function addFiles(target: unknown, paths: string[]): WorkState {
     const { id, data } = requireRecording(target)
+    if (paths.some(path => isHidden({ path }))) throw new Error('기록에서 제외한 폴더의 파일이에요.')
     mergeFiles(id, data, paths.map(path => readSourceFile(path)))
     return getState()
   }
@@ -706,7 +766,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
 
   /** 기록 중인 모든 작업의 파일 경로. */
   function watchedPaths() {
-    return [...new Set([...dataById].flatMap(([id, { paused, files }]) => paused || isArchived(id) ? [] : files ?? []).map(({ path }) => path))]
+    return [...new Set([...dataById].flatMap(([id, { paused, files }]) => paused || isArchived(id) ? [] : files ?? []).map(({ path }) => path))].filter(path => !isHidden({ path }))
   }
 
   /** 등록한 파일을 다시 읽는다. 읽지 못한 파일은 마지막 발췌를 유지한다. 바뀐 작업이 있으면 true를 반환한다. */
@@ -732,7 +792,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { renameWork, planMerge, planMove, applyEdit, resolveWork, placeOfWork, isArranged, getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { hiddenSources, outdateHidden, skipChanges, deleteAll, countExcerpts, countWorks: () => works.length, listWorks: () => [...dataById.keys()], renameWork, planMerge, planMove, applyEdit, resolveWork, placeOfWork, isArranged, getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

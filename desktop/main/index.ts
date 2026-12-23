@@ -1,13 +1,15 @@
 import { app, BrowserWindow, dialog, ipcMain, powerMonitor, systemPreferences, type IpcMainInvokeEvent } from 'electron'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { ActivityStatus, WorkState } from '../shared/state'
+import type { ActivityStatus, EraseScope, WorkState } from '../shared/state'
 import { createActivity } from './activity'
 import { createAnalysis } from './analysis'
 import { startBackground } from './background'
 import { createCategorizer } from './categorize'
+import { siteLabel, siteOf } from './exclusions'
 import { createHandover } from './handover'
 import { mockState } from './mockState'
 import { openSources } from './openSources'
@@ -23,6 +25,7 @@ import { checkOpenSources } from './smokeOpen'
 import { checkEdit } from './smokeEdit'
 import { checkArchive, checkDelete, checkPause } from './smokeManage'
 import { checkPopup } from './smokePopup'
+import { checkPrivacy } from './smokePrivacy'
 import { checkTasks } from './smokeTasks'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
@@ -56,9 +59,10 @@ let store: WorkStore | undefined
 // 열지 못하면 IPC가 거절되고 화면이 오류를 안내한다. 다음 요청 때 다시 시도한다.
 function getStore() {
   if (!store) {
-    store = openStore(dataDir)
-    // 앱이 꺼진 동안 바뀐 내용을 첫 화면부터 반영한다.
-    store.refreshFiles()
+    store = openStore(dataDir, undefined, target => activity.excludes(target))
+    activity.settle()
+    // 앱이 꺼진 동안 바뀐 내용을 첫 화면부터 반영한다. 전체 기록을 멈춘 동안에는 읽지 않는다.
+    if (!activity.status().paused) store.refreshFiles()
     syncWatcher(store.watchedPaths())
   }
   return store
@@ -69,6 +73,8 @@ const syncWatcher = createFileWatcher(refresh)
 function refresh(paths?: string[]) {
   if (!store) return
   syncWatcher(store.watchedPaths())
+  activity.settle()
+  if (activity.status().paused) return
   if (!store.refreshFiles(paths)) return
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('state:changed', store.getState())
 }
@@ -84,7 +90,10 @@ const allowed = () => process.platform === 'win32' || (canReadWindows && systemP
 const activity = createActivity({
   file: join(dataDir, 'activity.json'),
   // 권한이 없거나 잠겼으면 창을 읽지 않는다.
-  idle: () => !allowed() || powerMonitor.getSystemIdleState(60) === 'locked' ? Infinity : powerMonitor.getSystemIdleTime()
+  idle: () => !allowed() || powerMonitor.getSystemIdleState(60) === 'locked' ? Infinity : powerMonitor.getSystemIdleTime(),
+  // 멈춘 동안 고친 파일은 다시 시작해도 가져오지 않는다.
+  beforeResume: () => getStore().skipChanges(),
+  onResume: () => broadcast()
 })
 const pdf = createPdfReader()
 const web = createWebReceiver({ activity, file: join(dataDir, 'web.json'), notify: () => broadcast() })
@@ -103,9 +112,19 @@ function broadcast() {
     win.webContents.send('activity:changed', activityStatus())
   }
 }
+/** 화면에는 폴더 경로 대신 ID를 준다. */
+const folderId = (path: string) => createHash('sha256').update(path).digest('hex').slice(0, 16)
 function activityStatus(): ActivityStatus {
-  const { consented, paused, count, content, handledUntil } = activity.status()
+  const { consented, paused, pausedUntil, count, content, handledUntil } = activity.status()
+  const { apps, sites, folders } = activity.exclusions()
   return {
+    pausedUntil: pausedUntil ? new Date(pausedUntil).toISOString() : null,
+    excluded: {
+      apps: apps.map(({ bundle, name }) => ({ id: bundle, name })), sites: sites.map(site => ({ id: site, name: siteLabel(site) })),
+      folders: folders.map(path => ({ id: folderId(path), name: basename(path) || path }))
+    },
+    recentApps: activity.apps().filter(({ bundle }) => !apps.some(app => app.bundle === bundle)).map(({ bundle, name }) => ({ id: bundle, name })),
+    stored: { activity: count, works: store?.countWorks() ?? 0, excerpts: activity.pageCount() + (store?.countExcerpts() ?? 0) },
     supported: canReadWindows, consented, paused, count, content, web: web.status(), ...handover.status(),
     allowed: allowed(),
     handledUntil: handledUntil ? new Date(handledUntil).toISOString() : null
@@ -323,7 +342,9 @@ async function openWindow() {
     ...widgetOptions(), title: '이어온', show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: true, contextIsolation: true, nodeIntegration: false
+      sandbox: true, contextIsolation: true, nodeIntegration: false,
+      // 점검하는 동안 창이 숨으면 타이머가 1초 간격으로 느려져 제한 시간을 넘긴다.
+      ...(smoke && { backgroundThrottling: false })
     }
   })
   background.keep(win)
@@ -374,8 +395,13 @@ async function openWindow() {
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
+    await checkPrivacy(win, dirname(dataDir), async () => {
+      // 저장 점검이 손상된 목록을 남긴다. 점검용 임시 폴더라 비우고 예시부터 다시 시작한다.
+      rmSync(dataDir, { recursive: true, force: true })
+      await reopen()
+    })
     await checkContent(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, edit, updateTask, work list, pins, analyze, storage, activity, content, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, edit, updateTask, work list, pins, analyze, storage, activity, privacy, content, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -482,7 +508,7 @@ async function main() {
   ipcMain.handle('files:suggest', (event, id: unknown) => {
     assertMainFrame(event)
     getStore().requireRecording(id)
-    return suggestFiles(getStore().getFiles(id).map(({ path }) => path))
+    return suggestFiles(getStore().getFiles(id).map(({ path }) => path), path => activity.excludes({ path }))
   })
   ipcMain.handle('files:add-suggested', (event, id: unknown, ids: unknown) => {
     assertMainFrame(event)
@@ -556,6 +582,75 @@ async function main() {
     }
     else if (action !== 'allow') throw new Error('Unknown action')
     if (process.platform === 'darwin' && !smoke && action === 'allow') systemPreferences.isTrustedAccessibilityClient(true)
+    return activityStatus()
+  })
+  ipcMain.handle('activity:pause-for', (event, minutes: unknown) => {
+    assertMainFrame(event)
+    if (!Number.isInteger(minutes) || (minutes as number) < 1 || (minutes as number) > 24 * 60) throw new Error('멈출 시간이 올바르지 않아요.')
+    activity.setPaused(true, minutes as number)
+    return activityStatus()
+  })
+  ipcMain.handle('privacy:exclude', async (event, kind: unknown, value: unknown) => {
+    assertMainFrame(event)
+    if (kind === 'sites') {
+      const site = siteOf(value)
+      if (!site) throw new Error('사이트 주소를 확인해 주세요.')
+      activity.exclude('sites', site)
+    } else if (kind === 'apps') {
+      const app = activity.apps().find(({ bundle }) => bundle === value)
+      if (!app) throw new Error('최근에 쓴 앱에서 골라 주세요.')
+      activity.exclude('apps', app)
+    } else if (kind === 'folders') {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      if (!win) throw new Error('Window is closed')
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: '기록에서 제외할 폴더', buttonLabel: '제외', properties: ['openDirectory'] })
+      if (canceled || !filePaths[0]) return activityStatus()
+      activity.exclude('folders', realpathSync.native(filePaths[0]))
+    } else throw new Error('Unknown exclusion')
+    pdf.clear()
+    getStore().outdateHidden()
+    broadcast()
+    return activityStatus()
+  })
+  ipcMain.handle('privacy:include', (event, kind: unknown, id: unknown) => {
+    assertMainFrame(event)
+    const { apps, sites, folders } = activity.exclusions()
+    if (kind === 'apps') {
+      const app = apps.find(({ bundle }) => bundle === id)
+      if (app) activity.include('apps', app)
+    } else if (kind === 'sites') {
+      const site = sites.find(item => item === id)
+      if (site) activity.include('sites', site)
+    } else if (kind === 'folders') {
+      const folder = folders.find(path => folderId(path) === id)
+      // 제외한 동안 고친 내용은 해제해도 가져오지 않는다.
+      if (folder) {
+        getStore().skipChanges(path => activity.excludes({ path }))
+        activity.include('folders', folder)
+      }
+    } else throw new Error('Unknown exclusion')
+    broadcast()
+    return activityStatus()
+  })
+  ipcMain.handle('privacy:erase', (event, scopes: unknown) => {
+    assertMainFrame(event)
+    const known: EraseScope[] = ['activity', 'works', 'excerpts']
+    if (!Array.isArray(scopes) || !scopes.length || !scopes.every(scope => known.includes(scope))) throw new Error('지울 정보를 골라 주세요.')
+    const works = getStore()
+    // 정리 중이면 늦은 결과가 지운 내용을 되살리지 않게 먼저 기록 쪽을 비운다. 비울 때마다 진행 중인 정리가 무효가 된다.
+    if (scopes.includes('works')) {
+      const ids = works.listWorks()
+      activity.forget(ids.flatMap(id => works.getWindows(id)), ids.flatMap(id => works.getDocs(id).map(({ path }) => path)), ids.flatMap(id => works.getWeb(id).map(({ page }) => page)))
+    }
+    if (scopes.includes('activity')) activity.clear()
+    if (scopes.includes('excerpts')) activity.clearPages()
+    pdf.clear()
+    try {
+      if (scopes.includes('works')) works.deleteAll()
+      if (scopes.includes('excerpts')) works.dropExcerpts(() => true, true)
+    } finally {
+      broadcast()
+    }
     return activityStatus()
   })
   ipcMain.handle('site:remove', (event, origin: unknown) => {

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ArchiveItem, Category } from '../shared/archive'
-import type { ActivityStatus, AnalysisError, Briefing, EditPlan, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
+import type { ActivityStatus, AnalysisError, Briefing, EditPlan, EraseScope, ExclusionKind, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
   platform: process.platform,
@@ -36,6 +36,13 @@ const api = {
   getActivity: (): Promise<ActivityStatus> => ipcRenderer.invoke('activity:get'),
   setActivity: (action: 'consent' | 'allow' | 'pause' | 'resume' | 'clear' | 'summarize' | 'read' | 'unread' | 'pair'): Promise<ActivityStatus> =>
     ipcRenderer.invoke('activity:do', action),
+  /** 정한 시간(분)만 멈추고 저절로 다시 시작한다. */
+  pauseFor: (minutes: number): Promise<ActivityStatus> => ipcRenderer.invoke('activity:pause-for', minutes),
+  /** 기록에서 뺄 앱, 사이트, 폴더를 정한다. 폴더는 Main이 선택창을 연다. */
+  exclude: (kind: ExclusionKind, value?: string): Promise<ActivityStatus> => ipcRenderer.invoke('privacy:exclude', kind, value),
+  include: (kind: ExclusionKind, id: string): Promise<ActivityStatus> => ipcRenderer.invoke('privacy:include', kind, id),
+  /** 고른 정보만 지운다. 원본 파일과 기록 설정은 그대로 둔다. */
+  erase: (scopes: EraseScope[]): Promise<ActivityStatus> => ipcRenderer.invoke('privacy:erase', scopes),
   /** '*'은 모든 사이트 허용을 거둔다. 이 사이트의 본문을 더 읽지 않고, 읽어 둔 글도 지운다. */
   removeSite: (origin: string): Promise<ActivityStatus> => ipcRenderer.invoke('site:remove', origin),
   onActivity: (listener: (status: ActivityStatus) => void) => {
