@@ -14,10 +14,12 @@ export function listTasks({ workId, briefing, tasks }: Pick<WorkState, 'workId' 
   const suggestions = briefing?.workId === workId ? briefing?.suggestions ?? [] : []
   const suggested = suggestions.map(({ key, action, evidenceHash, reason, sourceIds }): TaskItem => {
     const task = tasks.find(item => item.key === key)
+    const same = task?.evidenceHash === evidenceHash
     return {
       key, evidenceHash, reason, sourceIds,
-      action: task?.userEdited ? task.action : action,
-      status: task?.evidenceHash === evidenceHash ? task.status : 'open',
+      // 같은 일을 AI가 다른 말로 추천해도 사용자가 처리한 문구를 그대로 보여 준다.
+      action: task && (same || task.userEdited) ? task.action : action,
+      status: task && same ? task.status : 'open',
       userEdited: !!task?.userEdited
     }
   })

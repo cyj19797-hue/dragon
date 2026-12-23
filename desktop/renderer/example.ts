@@ -1,0 +1,203 @@
+import type { Briefing, Task, WorkState } from '../shared/state'
+import { listTasks } from '../shared/tasks.ts'
+import type { IeoonApi, Payload, Source } from './bridge'
+
+type Data = Omit<WorkState, 'works' | 'workId'>
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+const empty = (): Data => ({
+  revision: 0, tasksRevision: 0, paused: false, origins: [], updatedAt: null,
+  sources: [], tasks: [], answers: [], briefingAt: null, mode: null, briefing: null
+})
+
+const TRIP: Source[] = [
+  { id: 's1', kind: 'file', title: '비교표', evidence: 'A와 B의 가격과 거리 입력 완료. B 취소 기한은 빈칸.' },
+  { id: 's2', kind: 'web', title: 'B 숙소 예약 조건', evidence: '무료 취소 기한은 객실별로 확인하세요.' }
+]
+const DRAFTS: Source[] = [
+  { id: 'a', kind: 'file', title: '초안 A', evidence: '제목과 목차까지 적음.' },
+  { id: 'b', kind: 'file', title: '초안 B', evidence: '설문 결과를 인용함. 출처 쪽수는 빈칸.' }
+]
+
+// server/app/mock.py와 같은 규칙으로 답한다.
+function respond({ workId, revision, tasksRevision, title, sources, tasks, answers }: Payload): Briefing {
+  const version = { workId, revision, tasksRevision }
+  if (title === '부산 여행 준비' && TRIP.every(({ id }) => sources.some(source => source.id === id))) {
+    const suggestion = {
+      key: 's1:B:cancel', evidenceHash: 'sample-v1', action: 'B 숙소 무료 취소 기한을 비교표에 적기',
+      reason: '두 숙소의 취소 조건을 비교하려면 필요해요.', sourceIds: ['s2', 's1']
+    }
+    const closed = tasks.some(task => task.key === suggestion.key &&
+      task.evidenceHash === suggestion.evidenceHash && task.status !== 'open')
+    return {
+      ...version, question: null, suggestions: closed ? [] : [suggestion],
+      summary: [{ text: '두 곳의 가격과 거리를 채웠고 B의 취소 기한이 비어 있어요.', sourceIds: ['s1'] }]
+    }
+  }
+  const picked = sources.find(({ id }) => answers.some(answer => answer.questionId === 'q1' && answer.sourceId === id))
+  return {
+    ...version, suggestions: [],
+    summary: (picked ? [picked] : sources.slice(0, 3)).map(({ id }) => ({ text: '등록된 자료예요.', sourceIds: [id] })),
+    question: picked || sources.length < 2 ? null : {
+      id: 'q1', text: '어느 자료에서 이어갈까요?',
+      options: sources.map(({ id, title }) => ({ sourceId: id, label: title }))
+    }
+  }
+}
+
+function initial(scene: string | null) {
+  const saved = new Map<string, Data>()
+  if (scene === 'empty') return saved
+  const trip = { ...empty(), revision: 4, origins: ['https://example.org'], sources: TRIP, updatedAt: '2026-12-23T11:30:00+09:00' }
+  const report = { ...empty(), revision: 2, sources: DRAFTS, updatedAt: '2026-12-22T17:05:00+09:00' }
+  const analysed = (workId: string, title: string, data: Data, briefingAt: string): Data =>
+    ({ ...data, briefingAt, mode: 'mock', briefing: respond({ ...data, workId, title }) })
+  saved.set('trip', analysed('trip', '부산 여행 준비', trip, '2026-12-23T11:31:00+09:00'))
+  saved.set('report', analysed('report', '보고서 작성', report, '2026-12-22T17:06:00+09:00'))
+  return saved
+}
+
+// Electron 없이 화면을 확인하기 위한 가짜 연결. 파일, 웹, AI를 실제로 쓰지 않는다.
+// scene: empty(작업 없음), question(확인 질문), loadfail(불러오기 실패), openfail(자료 열기 실패), 오류 코드(예: TIMEOUT)
+export function createExample(scene: string | null) {
+  const saved = initial(scene)
+  let works = scene === 'empty' ? [] : [{ id: 'trip', title: '부산 여행 준비' }, { id: 'report', title: '보고서 작성' }]
+  let workId: string | null = scene === 'question' ? 'report' : works[0]?.id ?? null
+  const removed = new Set<string>()
+  const changes = new Map<string, Partial<Data>>()
+  // Main과 연결된 동안에는 Main만 버전을 올린다. 예시가 따로 올리면 Main의 미리보기와 어긋난다.
+  let step = 1
+  const previews = new Map<string, Payload>()
+  const listeners = new Set<(state: WorkState) => void>()
+
+  const read = (id: string) => {
+    const data = saved.get(id)
+    if (!data) throw new Error('작업을 찾을 수 없어요.')
+    return data
+  }
+  const current = (): WorkState => ({ ...((workId && saved.get(workId)) || empty()), works: [...works], workId })
+  const patch = (id: string, change: Partial<Data>) => {
+    saved.set(id, { ...read(id), ...change })
+    changes.set(id, { ...changes.get(id), ...change })
+    return current()
+  }
+  const record = (id: string, change: Partial<Data>) =>
+    patch(id, { ...change, revision: read(id).revision + step, updatedAt: new Date().toISOString() })
+  const decide = (id: string, change: Partial<Data>) =>
+    patch(id, { ...change, tasksRevision: read(id).tasksRevision + step })
+
+  const api: IeoonApi = {
+    async getState() {
+      if (scene === 'loadfail') throw new Error('불러오지 못했어요.')
+      return current()
+    },
+    async getAllStates() {
+      return works.filter(({ id }) => saved.has(id)).map(({ id }) => ({ ...read(id), works: [...works], workId: id }))
+    },
+    async selectWork(id) {
+      read(id)
+      workId = id
+      return current()
+    },
+    async createWork(title) {
+      const id = crypto.randomUUID()
+      works = [...works, { id, title: title.trim() }]
+      saved.set(id, empty())
+      workId = id
+      return current()
+    },
+    async selectFiles(id) {
+      const { sources } = read(id)
+      const added = DRAFTS.filter(draft => !sources.some(source => source.id === draft.id))
+      return added.length ? record(id, { sources: [...sources, ...added].slice(0, 20) }) : current()
+    },
+    async suggestFiles() { return [] },
+    async addSuggested() { throw new Error('추천한 파일이 아니에요.') },
+    async setPaused(id, paused) { return patch(id, { paused }) },
+    async setOrigins(id, origins) { return patch(id, { origins }) },
+    async renewAccess() { scene = null },
+    async skipQuestion(id, questionId) {
+      const { briefing } = read(id)
+      return briefing?.question?.id === questionId ? patch(id, { briefing: { ...briefing, question: null } }) : current()
+    },
+    async getPairCode() {
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
+      return { code, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }
+    },
+    async preview(id, sourceIds) {
+      const { revision, tasksRevision, sources, tasks, answers } = read(id)
+      const previewId = crypto.randomUUID()
+      const payload: Payload = {
+        workId: id, revision, tasksRevision, title: works.find(work => work.id === id)?.title ?? '',
+        sources: sources.filter(source => sourceIds.includes(source.id)), tasks,
+        answers: answers.filter(answer => sourceIds.includes(answer.sourceId))
+      }
+      previews.set(previewId, payload)
+      return { previewId, payload }
+    },
+    async analyze(previewId) {
+      const payload = previews.get(previewId)
+      if (!payload) return { error: { code: 'INVALID_INPUT', message: '자료를 다시 선택해 주세요.' } }
+      previews.delete(previewId)
+      await wait(1100)
+      if (scene && /^[A-Z_]+$/.test(scene)) return { error: { code: scene, message: '예시 오류예요.' } }
+      const briefing = respond(payload)
+      const now = saved.get(payload.workId)
+      if (now?.revision === payload.revision && now.tasksRevision === payload.tasksRevision) {
+        const state = patch(payload.workId, { briefing, briefingAt: new Date().toISOString(), mode: 'mock' })
+        listeners.forEach(listener => listener(state))
+      }
+      return briefing
+    },
+    async updateTask(id, key, change) {
+      const { tasks, briefing } = read(id)
+      const item = listTasks({ workId: id, briefing, tasks }).find(task => task.key === key)
+      if (!item) throw new Error('할 일을 찾을 수 없어요.')
+      const action = change.action ?? item.action
+      const next: Task = {
+        key, action, evidenceHash: item.evidenceHash, status: change.status ?? item.status,
+        userEdited: item.userEdited || action !== item.action
+      }
+      return decide(id, { tasks: tasks.some(task => task.key === key) ? tasks.map(task => task.key === key ? next : task) : [...tasks, next] })
+    },
+    async answer(id, questionId, sourceId) {
+      const others = read(id).answers.filter(answer => answer.questionId !== questionId)
+      return decide(id, { answers: [...others, { questionId, sourceId }] })
+    },
+    async openSources(id, sourceIds) {
+      const known = read(id).sources.map(source => source.id)
+      const opens = (sourceId: string, index: number) => known.includes(sourceId) && !(scene === 'openfail' && index === 0)
+      return { opened: sourceIds.filter(opens), failed: sourceIds.filter((sourceId, index) => !opens(sourceId, index)) }
+    },
+    async deleteWork(id) {
+      read(id)
+      removed.add(id)
+      saved.delete(id)
+      works = works.filter(work => work.id !== id)
+      if (workId === id) workId = works[0]?.id ?? null
+      return current()
+    },
+    onChange(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    }
+  }
+
+  // 예시로 바꾼 항목만 덧씌우고 버전은 Main 것을 쓴다.
+  const overlay = (state: WorkState): WorkState => {
+    const { revision, tasksRevision, workId: id } = state
+    return { ...state, ...(id && changes.get(id)), revision, tasksRevision }
+  }
+
+  // Main이 준 상태를 받아들인다.
+  function sync(state: WorkState) {
+    const { works: nextWorks, workId: nextId, ...data } = overlay(state)
+    step = 0
+    works = nextWorks.filter(work => !removed.has(work.id))
+    workId = nextId && !removed.has(nextId) ? nextId : works[0]?.id ?? null
+    if (nextId && nextId === workId) saved.set(nextId, data)
+    else if (workId && !saved.has(workId)) saved.set(workId, empty())
+    return current()
+  }
+  return { api, sync, overlay }
+}

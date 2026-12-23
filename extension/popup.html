@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이어온</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.mjs"></script>
+</head>
+<body>
+  <header>
+    <h1>이어온</h1>
+    <span id="recording" hidden>웹 기록 중</span>
+  </header>
+  <main>
+    <form id="pair" hidden>
+      <label for="code">연결 코드</label>
+      <input id="code" type="text" required maxlength="64" autocomplete="off" spellcheck="false"
+        aria-describedby="code-help">
+      <p id="code-help">이어온 앱에서 발급한 코드를 입력하세요.</p>
+      <button type="submit">연결</button>
+    </form>
+    <section id="work" aria-labelledby="title" hidden>
+      <h2 id="title"></h2>
+      <fieldset id="sites">
+        <legend>허용 사이트</legend>
+        <div id="choices"></div>
+      </fieldset>
+      <p id="no-sites" hidden>이어온 앱에서 허용 사이트를 추가하세요.</p>
+      <button id="start" type="button">웹 기록 시작</button>
+      <button id="pause" class="secondary" type="button" hidden>웹 기록 중지</button>
+    </section>
+    <p id="notice" role="status">연결 확인 중…</p>
+    <button id="refresh" class="secondary" type="button" hidden>연결 다시 확인</button>
+    <p id="last" role="status"></p>
+  </main>
+</body>
+</html>

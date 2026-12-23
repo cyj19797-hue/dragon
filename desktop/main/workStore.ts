@@ -106,11 +106,15 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     workId = nextId
   }
 
-  function getState(): WorkState {
-    const data = { ...((workId && dataById.get(workId)) || emptyData()) }
+  function stateOf(id: string | null): WorkState {
+    const data = { ...((id && dataById.get(id)) || emptyData()) }
     delete data.files
-    return { ...data, works: [...works], workId }
+    return { ...data, works: [...works], workId: id }
   }
+
+  const getState = () => stateOf(workId)
+  /** 선택은 바꾸지 않고, 열 수 있는 모든 작업의 상태를 읽는다. */
+  const getAllStates = () => works.filter(({ id }) => dataById.has(id)).map(({ id }) => stateOf(id))
 
   function createWork(input: unknown): WorkState {
     const title = typeof input === 'string' ? input.trim() : ''
@@ -260,7 +264,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, createWork, selectWork, requireRecording, getFiles, addFiles, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { getState, getAllStates, createWork, selectWork, requireRecording, getFiles, addFiles, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

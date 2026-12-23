@@ -4,6 +4,8 @@ import type { AnalysisError, Briefing, FileSuggestion, OpenResult, Preview, Task
 const api = {
   platform: process.platform,
   getState: (): Promise<WorkState> => ipcRenderer.invoke('state:get'),
+  /** 선택을 바꾸지 않고 열 수 있는 모든 작업의 상태를 읽는다. */
+  getAllStates: (): Promise<WorkState[]> => ipcRenderer.invoke('state:all'),
   createWork: (title: string): Promise<WorkState> => ipcRenderer.invoke('work:create', title),
   selectWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:select', workId),
   selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),

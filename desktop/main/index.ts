@@ -19,6 +19,7 @@ import { checkWatchFiles } from './smokeWatch'
 import { checkSuggestFiles } from './smokeSuggestions'
 import { fileExtensions } from './sourceFile'
 import { createFileWatcher } from './watchFiles'
+import { fitToContent, widgetOptions } from './widget'
 import { openStore, type WorkStore } from './workStore'
 
 const smoke = process.argv.includes('--ieoon-smoke')
@@ -140,33 +141,52 @@ async function checkSelectWork(win: BrowserWindow) {
   if (!isDeepStrictEqual(back.selected, before)) throw new Error('New work data was not preserved')
   if (!isDeepStrictEqual(back.state, before)) throw new Error('getState differs from selectWork result')
 
+  // 모든 작업의 상태를 읽어도 선택은 그대로다.
+  const all: WorkState[] = await run('window.ieoon.getAllStates()')
+  if (all.length !== before.works.length ||
+    !isDeepStrictEqual(all.find(({ workId }) => workId === before.workId), before) ||
+    !isDeepStrictEqual(all.find(({ workId }) => workId === mockState.workId), trip.selected) ||
+    !isDeepStrictEqual(await run('window.ieoon.getState()'), before)) throw new Error('Unexpected states of all works')
+
+  // 섹션을 열지 못하면 안내를 띄우고 현재 작업을 유지한다.
+  const opened = getStore()
+  const { selectWork } = opened
+  opened.selectWork = () => { throw new Error('Selection failed') }
+  const current: string = await run(`(async () => {
+    const until = async test => {
+      while (!test()) await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    const card = () => document.querySelector('[data-work="${mockState.workId}"]')
+    document.querySelector('.back').click()
+    await until(card)
+    card().click()
+    await until(() => document.querySelector('[role="alert"]'))
+    return document.querySelector('[data-work][aria-current]').dataset.work
+  })()`).finally(() => { opened.selectWork = selectWork })
+  if (current !== before.workId) throw new Error('Failed selection moved the current work')
+
   const uiError: string | null = await run(`(async () => {
     const until = async test => {
       while (!test()) await new Promise(resolve => setTimeout(resolve, 20))
     }
-    const picker = document.querySelector('#work-select')
     const form = document.querySelector('form:has([name="title"])')
     const alertBox = () => document.querySelector('[role="alert"]')
-    const pick = id => {
-      picker.value = id
-      picker.dispatchEvent(new Event('change', { bubbles: true }))
+    const card = id => document.querySelector('[data-work="' + id + '"]')
+    const home = async () => {
+      if (!card(newId)) document.querySelector('.back').click()
+      await until(() => card(newId)?.getAttribute('aria-disabled') === 'false')
     }
-    const shown = title => until(() => document.querySelector('h1').textContent === title &&
-      picker.getAttribute('aria-disabled') === 'false')
+    const pick = id => card(id).click()
+    const shown = title => until(() => document.querySelector('h1').textContent === title && !card(newId))
     const hasExample = () => document.querySelector('section').textContent
       .includes(${JSON.stringify(mockState.briefing?.summary[0].text)})
     const tripId = ${JSON.stringify(mockState.workId)}
     const newId = ${JSON.stringify(before.workId)}
     const count = ${before.works.length}
 
-    // 목록에 없는 ID: 안내를 띄우고 현재 작업을 유지한다.
-    const bogus = new Option('없는 작업', 'missing')
-    picker.append(bogus)
-    pick('missing')
-    await until(alertBox)
-    await shown('보고서 초안')
-    bogus.remove()
-    if (picker.value !== newId) return 'Failed selection moved the picker'
+    // 앞에서 실패한 선택의 안내가 남아 있다. 작업마다 섹션이 하나씩 있어야 한다.
+    await home()
+    if (document.querySelectorAll('[data-work]').length !== count) return 'Sections do not match works'
 
     // 전환 중에 제출한 생성은 무시한다.
     form.elements.title.value = '끼어든 작업'
@@ -178,18 +198,19 @@ async function checkSelectWork(win: BrowserWindow) {
     let state = await window.ieoon.getState()
     if (state.workId !== tripId || state.works.length !== count) return 'Create ran during selection'
 
+    await home()
     pick(newId)
     await shown('보고서 초안')
     if (hasExample()) return 'Previous briefing remained'
 
     // 생성 중에 고른 작업은 무시한다.
+    await home()
     form.elements.title.value = '여행 후기'
     form.requestSubmit()
     pick(tripId)
     await shown('여행 후기')
     state = await window.ieoon.getState()
-    if (state.works.length !== count + 1 || state.workId !== state.works[count].id ||
-      picker.value !== state.workId) return 'Selection ran during create'
+    if (state.works.length !== count + 1 || state.workId !== state.works[count].id) return 'Selection ran during create'
     return null
   })()`)
   if (uiError) throw new Error(uiError)
@@ -199,13 +220,13 @@ let background: ReturnType<typeof startBackground>
 
 async function openWindow() {
   const win = new BrowserWindow({
-    title: '이어온', width: 1000, height: 700, minWidth: 480, minHeight: 420,
-    backgroundColor: '#f5f7f5', show: false,
+    ...widgetOptions(), title: '이어온', show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: true, contextIsolation: true, nodeIntegration: false
+      sandbox: true, contextIsolation: true, nodeIntegration: false, enablePreferredSizeMode: true
     }
   })
+  fitToContent(win)
   background.keep(win)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', event => event.preventDefault())
@@ -246,7 +267,7 @@ async function openWindow() {
     await checkTasks(win, dataDir, reopen)
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, onChange, background, updateTask, analyze, storage, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, updateTask, analyze, storage, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -269,6 +290,10 @@ async function main() {
   ipcMain.handle('state:get', event => {
     assertMainFrame(event)
     return getStore().getState()
+  })
+  ipcMain.handle('state:all', event => {
+    assertMainFrame(event)
+    return getStore().getAllStates()
   })
   ipcMain.handle('work:create', (event, title: unknown) => {
     assertMainFrame(event)

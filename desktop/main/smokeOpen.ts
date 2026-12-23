@@ -71,9 +71,7 @@ export async function checkOpenSources(win: BrowserWindow, dir: string, add: (id
       button('열기 열기').click()
       await wait(() => !alertText() && !button('열기 열기').disabled)
       const opened = alertText()
-      const picker = document.querySelector('#work-select')
-      picker.value = ${JSON.stringify(mockState.workId)}
-      picker.dispatchEvent(new Event('change', { bubbles: true }))
+      document.querySelector('[data-work="${mockState.workId}"]').click()
       const resume = () => [...document.querySelectorAll('button')].find(item => item.textContent === '이어하기')
       await wait(() => resume() && !resume().disabled)
       resume().click()

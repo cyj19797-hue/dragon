@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import type { FileSuggestion } from '../shared/state'
+import type { FileSuggestion } from '../../shared/state'
+import type { IeoonApi } from '../bridge'
 
 function daysAgo(iso: string) {
   const start = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
@@ -14,6 +15,7 @@ function reason({ useCount, lastUsedAt, modifiedAt }: FileSuggestion) {
 }
 
 interface Props {
+  api: IeoonApi
   workId: string
   /** 아직 자료가 없는 작업이면 바로 추천한다. */
   auto: boolean
@@ -21,14 +23,14 @@ interface Props {
   onAdd: (ids: string[]) => void
 }
 
-export function Suggestions({ workId, auto, disabled, onAdd }: Props) {
+export default function Suggestions({ api, workId, auto, disabled, onAdd }: Props) {
   const [files, setFiles] = useState<FileSuggestion[] | null>(null)
   const [status, setStatus] = useState<'idle' | 'loading' | 'failed'>(auto ? 'loading' : 'idle')
 
-  const load = useCallback(() => window.ieoon.suggestFiles(workId).then(
+  const load = useCallback(() => api.suggestFiles(workId).then(
     result => () => { setFiles(result); setStatus('idle') },
     () => () => setStatus('failed')
-  ), [workId])
+  ), [api, workId])
 
   useEffect(() => {
     if (!auto) return
@@ -52,7 +54,7 @@ export function Suggestions({ workId, auto, disabled, onAdd }: Props) {
           <input type="checkbox" name="file" value={file.id}/>
           <span>{file.name} <small>{file.folder} 폴더 · {reason(file)}</small></span>
         </label>)}
-        <button type="submit">고른 파일 등록</button>
+        <button className="primary" type="submit">고른 파일 등록</button>
       </fieldset>
     </form>
   }

@@ -1,0 +1,63 @@
+import type { Briefing, FileSuggestion, OpenResult, TaskPatch, Version, WorkState } from '../shared/state'
+import { createExample } from './example'
+
+export type Source = WorkState['sources'][number]
+export type Payload = Version & Pick<WorkState, 'sources' | 'tasks' | 'answers'> & { title: string }
+export type Failure = { error: { code: string; message: string } }
+
+// docs/파트별-인계/프론트엔드.md 3장의 window.ieoon 약속
+export interface IeoonApi {
+  getState(): Promise<WorkState>
+  /** 선택을 바꾸지 않고 열 수 있는 모든 작업의 상태를 읽는다. 첫 화면의 섹션에 쓴다. */
+  getAllStates(): Promise<WorkState[]>
+  selectWork(workId: string): Promise<WorkState>
+  createWork(title: string): Promise<WorkState>
+  selectFiles(workId: string): Promise<WorkState>
+  suggestFiles(workId: string): Promise<FileSuggestion[]>
+  addSuggested(workId: string, ids: string[]): Promise<WorkState>
+  setPaused(workId: string, paused: boolean): Promise<WorkState>
+  setOrigins(workId: string, origins: string[]): Promise<WorkState>
+  renewAccess(): Promise<unknown>
+  skipQuestion(workId: string, questionId: string): Promise<WorkState>
+  getPairCode(): Promise<{ code: string; expiresAt: string }>
+  preview(workId: string, sourceIds: string[]): Promise<{ previewId: string; payload: Payload }>
+  analyze(previewId: string): Promise<Briefing | Failure>
+  updateTask(workId: string, key: string, patch: TaskPatch): Promise<WorkState>
+  answer(workId: string, questionId: string, sourceId: string): Promise<WorkState>
+  openSources(workId: string, sourceIds: string[]): Promise<OpenResult>
+  deleteWork(workId: string): Promise<WorkState>
+  onChange(listener: (state: WorkState) => void): () => void
+}
+
+const isState = (value: unknown): value is WorkState =>
+  typeof value === 'object' && value !== null && 'works' in value
+
+// preload에 있는 함수는 그대로 쓰고, 아직 없는 함수만 예시로 채운다.
+// 예시로 바꾼 할 일이나 요약은 Main이 모르므로, Main이 준 상태 위에 예시로 바꾼 항목만 덧씌운다.
+export function connect(native: Partial<IeoonApi> = {}, scene: string | null = null) {
+  const example = createExample(scene)
+  const names = Object.keys(example.api) as (keyof IeoonApi)[]
+  const missing = names.filter(name => typeof native[name] !== 'function')
+  if (!missing.length) return { api: native as IeoonApi, missing }
+
+  const wrapped = names.filter(name => !missing.includes(name) && name !== 'onChange').map(name => {
+    const call = native[name] as (...args: unknown[]) => Promise<unknown>
+    return [name, async (...args: unknown[]) => {
+      const result = await call(...args)
+      if (Array.isArray(result) && result.every(isState)) return result.map(example.overlay)
+      return isState(result) ? example.sync(result) : result
+    }]
+  })
+  const api: IeoonApi = {
+    ...example.api,
+    ...Object.fromEntries(wrapped),
+    onChange(listener) {
+      const stops = [
+        example.api.onChange(listener),
+        native.onChange?.(state => listener(example.sync(state)))
+      ]
+      return () => stops.forEach(stop => stop?.())
+    }
+  }
+  return { api, missing }
+}

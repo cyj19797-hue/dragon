@@ -22,7 +22,7 @@ export async function checkAnalysis(
     [`키 sk-${'a'.repeat(20)}`, '키 [가림]'], ['Bearer abc.def', '[가림]'],
     ['`/Users/me/표.csv` 참고', '`[가림]` 참고'], ['~/Documents/a.md', '[가림]'], ['(/etc/hosts)', '([가림])'],
     ['위치 /Users/me/My Docs/표 1.csv 확인', '위치 [가림] 확인'], ['C:\\My Docs\\a.txt 확인', '[가림] 확인'],
-   
+
     [`www.x.kr"sk-${'a'.repeat(20)}`, '[가림]"[가림]'], [`secret=x\n${'x'}AKIA${'A'.repeat(16)}`, `[가림]\nxAKIA${'A'.repeat(16)}`], ['가격 12/28, 1박 9만/2인', '가격 12/28, 1박 9만/2인']
   ]) assert(redact(text) === expected, `Unexpected redaction: ${redact(text)}`)
 

@@ -70,6 +70,8 @@ export function startBackground({ openWindow, refresh, detectLock }: Options) {
   tray = new Tray(trayIcon())
   tray.setToolTip('이어온')
   tray.setContextMenu(menu)
+  // Windows는 왼쪽 클릭으로 메뉴가 열리지 않아 창을 바로 연다.
+  if (process.platform !== 'darwin') tray.on('click', show)
 
   return { show, keep, menu }
 }
