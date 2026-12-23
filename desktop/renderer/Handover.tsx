@@ -243,7 +243,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   return <div className="handover" ref={panel} onKeyDown={handleEscape} onFocus={event => { focused.current = event.target }}>
     <aside className="side" data-tone={tone}>
       <div className="side-top">
-        <button className="back" onClick={onHome}>← 전체 작업</button>
+        <button className="back" onClick={onHome}><span aria-hidden="true">←</span>전체 작업</button>
         {pin}
       </div>
       <h1>{title}</h1>

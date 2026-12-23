@@ -227,7 +227,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   transition: opacity 200ms ease, visibility 200ms;
 }
 /* 전체 작업 보기. 작업 섹션과 구분되게 아래로 갈수록 살짝 짙어진다. */
-.more { background: linear-gradient(#f9faf5, #cbd8c9); }
+/* 작업 섹션의 초록 바탕과 구분되도록 초록기를 뺀 회색으로 둔다. */
+.more { background: linear-gradient(#f7f7f5, #d3d5d1); }
 /* 항상 맨 끝에 있어, 기본 창에서도 창 밖으로 밀리지 않을 만큼만 넓어진다. */
 .work:has(.show-all) { --wide: 112px; }
 .work:has(.show-all) .about { width: auto; }
@@ -244,11 +245,17 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .all .back { margin-bottom: var(--gap-item); }
 .all h2 { margin: 0; font-weight: 700; }
 .all .row { flex: none; flex-wrap: nowrap; }
+/* 아래 표처럼 스크롤바 자리를 비워 두어 정렬 칸의 오른쪽 끝을 표의 오른쪽 선에 맞춘다. 위아래 4px은 포커스 테두리가 잘리지 않게 둔다. */
+.all .row { margin: calc(var(--gap-block) - var(--gap-title)) calc(-1 * var(--pad-x)) calc(-1 * var(--gap-title)); padding: var(--gap-title) var(--pad-x); overflow: hidden; scrollbar-gutter: stable; scrollbar-width: thin; }
 .all .row, .all label { align-items: center; }
 .all input { flex: 1; }
 .all label { display: flex; flex: none; gap: var(--gap-item); color: var(--soft); font-size: var(--text-sub); }
 .all :is(input, select) { height: 32px; font-size: var(--text-sub); }
-.all select { color: var(--ink); cursor: pointer; }
+.all select { padding-right: 30px; color: var(--ink); cursor: pointer; appearance: none; }
+.all select:hover { border-color: var(--soft); }
+/* 기본 화살표 대신 토글과 같은 선으로 그린다. 보안 정책상 배경 이미지(data URI)는 쓸 수 없다. */
+.all label { position: relative; }
+.all label::after { content: ""; position: absolute; top: 50%; right: 13px; width: 6px; height: 6px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 .all :is(.error, .none) { margin-top: var(--gap-block); }
 /* 스크롤 막대가 자리를 차지해도 머리글과 줄의 칸이 맞도록 같은 자리를 비워 둔다. */
 .columns, .all ul { margin: 0 calc(-1 * var(--pad-x)); padding: 0 var(--pad-x); overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; }
@@ -290,10 +297,11 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .side { display: flex; flex-direction: column; min-width: 0; padding: 8px var(--pad-x) var(--pad-bottom); overflow: auto; scrollbar-width: thin; }
 /* 버튼의 안쪽 여백과 테두리(10px)만큼 당겨 글자를 제목의 왼쪽 선에 맞춘다. 탭 메뉴도 같다. */
 .side-top { display: flex; flex: none; align-items: center; justify-content: space-between; margin-bottom: 18px; }
-.side-top .back { margin-bottom: 0; }
+/* 뒤로가기와 핀의 높이가 달라도 가운데 선을 맞춘다. */
+.side-top .back { align-self: center; margin-bottom: 0; }
 /* 핀은 늘 보이고, 아이콘을 본문의 오른쪽 선에 맞춘다. */
-.side-top .pin { --shown: visible; --fade: 1; position: relative; inset: auto; margin: 0 -6px 0 0; }
-.back { align-self: flex-start; margin: 0 0 18px -10px; color: var(--on); }
+.side-top .pin { --shown: visible; --fade: 1; position: relative; inset: auto; align-self: center; margin: 0 -6px 0 0; }
+.back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 0 0 18px -10px; color: var(--on); }
 .side h1 { margin-bottom: var(--gap-item); font-size: var(--text-title); }
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gap-item); color: var(--on-soft); font-size: var(--text-small); }
 .toggle { display: inline-flex; align-items: center; gap: var(--gap-item); padding: var(--gap-title) 0; background: none; border: 0; color: inherit; font-size: inherit; font-weight: 600; }
