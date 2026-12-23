@@ -144,9 +144,12 @@ export async function checkActivity(base: string) {
   groups()
   await handover.run(true)
   assert(!!handover.status().error && activity.pending().length === 3, 'Empty result was silent or lost entries')
+  const emptyCalls = calls
+  await handover.run()
+  assert(calls === emptyCalls, 'Repeated empty result spent another request')
   calls = 0
   groups({ workId: null, title: '부산 숙소', activityIds: ['a1', 'a2'] })
-  await Promise.all([handover.run(), handover.run()])
+  await Promise.all([handover.run(true), handover.run(true)])
   let state = store.getState()
   assert(calls === 1 && state.works.length === count + 1 && analyzed.join() === state.workId, 'Handover did not run exactly once')
   assert(state.sources.map(({ kind, evidence }) => `${kind}:${evidence}`).join() === 'app:숙소 비교,app:비교표.md', 'Unexpected sources')
@@ -238,4 +241,26 @@ export async function checkActivity(base: string) {
   await handover.run()
   assert(store.getState().works.length === count + 1, 'Cleared activity was saved')
   assert(!readFileSync(file, 'utf8').includes('새 일') && activity.status().count === 0, 'Activity was not cleared')
+
+  // 세 작업을 넘겨도 모두 저장하고, 한도 때문에 거절된 요약만 다시 요청한다.
+  const titles = ['여행 계획', '발표 준비', '시험 공부', '예산 정리', '회의 준비']
+  for (const title of titles) await use(window(title), 30)
+  const batch = titles.map((title, i) => ({ workId: null, title, activityIds: ['a' + (i + 1)] })).reverse()
+  const attempts: string[] = []
+  let requests = 0
+  const many = createHandover({
+    activity, getStore: () => store, notify: () => {},
+    group: async () => { requests++; return { body: { works: batch } } },
+    analyze: async id => {
+      attempts.push(id)
+      if (attempts.length === 4) return { error: { code: 'RATE_LIMITED', message: '', retryAfter: 0.001 } }
+      return { workId: id, revision: 1, tasksRevision: 0, summary: [], suggestions: [], question: null }
+    }
+  })
+  await Promise.all([many.run(), many.run()])
+  await many.run()
+  const added = openStore(join(dir, 'store')).getState().works.slice(-titles.length)
+  assert(added.map(w => w.title).join() === titles.join(), 'Some groups disappeared')
+  assert(requests === 1 && attempts.length === 6 && attempts[3] === attempts[4] &&
+    added.every(w => attempts.includes(w.id)), 'Unexpected group or analysis count')
 }

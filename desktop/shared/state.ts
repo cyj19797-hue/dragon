@@ -95,5 +95,5 @@ export interface Preview {
 }
 
 export interface AnalysisError {
-  error: { code: string; message: string }
+  error: { code: string; message: string; retryAfter?: number }
 }

@@ -37,7 +37,7 @@ export default function Activity() {
   return <div className="setting stack">
     {!consented ? <>
       <h3>자동 기록</h3>
-      <p>평소처럼 일하면 이어온이 작업을 만들고 정리해요. 쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 다시 켜거나 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요. PC를 켜면 자동으로 시작해요.</p>
+      <p>평소처럼 일하면 이어온이 작업을 만들고 정리해요. 쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요. PC를 켜면 자동으로 시작해요.</p>
       <p className="why">화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요.</p>
       <div className="row"><button className="primary" onClick={() => void act('consent')}>동의하고 시작</button></div>
     </> : !allowed ? <>
@@ -48,7 +48,7 @@ export default function Activity() {
       <h3>자동 기록</h3>
       <p role="status">{running ? '지난 작업을 정리하고 있어요…'
         : paused ? '모든 자동 기록을 멈췄어요.'
-          : handledUntil ? `기록하고 있어요. ${formatTime(handledUntil)}까지 정리했어요.` : '기록하고 있어요. 다음에 켜거나 잠금을 풀면 지난 작업을 정리해 드려요.'}</p>
+          : handledUntil ? `기록하고 있어요. ${formatTime(handledUntil)}까지 정리했어요.` : '기록하고 있어요. 창을 다시 열거나 PC 잠금을 풀면 지난 작업을 정리해 드려요.'}</p>
       {error && !running && <p className="error" role="alert">{error}</p>}
       <div className="row">
         {paused ? <button onClick={() => void act('resume')}>다시 기록</button> : <>

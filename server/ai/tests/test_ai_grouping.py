@@ -49,6 +49,19 @@ def client(grouper=None):
     return TestClient(create_app(access=access, grouper=grouper, mode="mock"), headers={"Authorization": f"Bearer {TOKEN}"})
 
 
+def test_all_distinct_works_survive_grouping_and_http(monkeypatch):
+    activities = [{"id": str(i), "app": "Chrome", "title": f"자료 {i}", "minutes": 20} for i in range(5)]
+
+    async def model(system, text, schema):
+        assert "최대 3개" not in system
+        return {"works": [item([f"A{i + 1}"], title=f"작업 {i}") for i in reversed(range(5))]}
+
+    monkeypatch.setattr(grouping, "call_model", model)
+    response = client(grouping.group_activities).post("/api/activity-groups", json={"activities": activities, "works": []})
+    assert response.status_code == 200
+    assert [w["activityIds"] for w in response.json()["works"]] == [["4"], ["3"], ["2"], ["1"], ["0"]]
+
+
 def test_endpoint_in_mock_mode():
     response = client().post("/api/activity-groups", json=BODY)
     assert response.status_code == 200 and response.headers["X-Briefing-Mode"] == "mock"

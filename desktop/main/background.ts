@@ -5,6 +5,7 @@ import { trayIcon } from './trayIcon'
 interface Options {
   openWindow: () => void
   refresh: () => void
+  onReturn: () => void
   /** 잠긴 상태에서 시작했는지 OS에 묻는다. */
   detectLock: boolean
 }
@@ -13,10 +14,11 @@ interface Options {
 let tray: Tray | undefined
 
 /** 창을 닫아도 트레이에 남고, 잠금을 풀면 인수인계 창을 다시 보여 준다. */
-export function startBackground({ openWindow, refresh, detectLock }: Options) {
+export function startBackground({ openWindow, refresh, onReturn, detectLock }: Options) {
   let locked = detectLock && powerMonitor.getSystemIdleState(60) === 'locked'
   let quitting = false
   let hiding = false
+  let closed = false
 
   function hide(win: BrowserWindow) {
     if (!win.isFullScreen()) return win.hide()
@@ -38,6 +40,10 @@ export function startBackground({ openWindow, refresh, detectLock }: Options) {
     const [win] = BrowserWindow.getAllWindows()
     if (!win) return openWindow()
     refresh()
+    if (closed) {
+      closed = false
+      onReturn()
+    }
     if (win.isMinimized()) win.restore()
     win.show()
     app.focus({ steal: true })
@@ -47,6 +53,7 @@ export function startBackground({ openWindow, refresh, detectLock }: Options) {
     win.on('close', event => {
       if (quitting) return
       event.preventDefault()
+      closed = true
       hide(win)
     })
   }
@@ -58,7 +65,10 @@ export function startBackground({ openWindow, refresh, detectLock }: Options) {
   })
   powerMonitor.on('unlock-screen', () => {
     locked = false
+    // 닫힌 상태에서 잠금을 풀어도 한 번만 정리한다.
+    closed = false
     show()
+    onReturn()
   })
   // 절전 해제만으로는 창을 띄우지 않고 파일만 다시 확인한다.
   powerMonitor.on('resume', refresh)

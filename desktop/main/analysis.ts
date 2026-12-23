@@ -111,6 +111,12 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(value), signal: AbortSignal.timeout(timeoutMs)
       })
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get('Retry-After'))
+        if (Number.isInteger(retryAfter) && retryAfter > 0 && retryAfter <= 60) {
+          return { error: { ...fail('RATE_LIMITED').error, retryAfter } }
+        }
+      }
       if (response.status !== 200) return fail(codeByStatus[response.status] ?? 'AI_UNAVAILABLE')
       const mode = response.headers.get('X-Briefing-Mode')
       const text = await response.text()

@@ -45,7 +45,7 @@ export function mergeWindows(entries: Entry[]): Window[] {
 
 export function isGroups(value: unknown, windows: Window[], workIds: string[]): value is { works: Group[] } {
   const works = (value as { works?: Group[] } | null)?.works
-  if (!Array.isArray(works) || works.length > 3) return false
+  if (!Array.isArray(works) || works.length > windows.length) return false
   const ids = new Set(windows.map(({ id }) => id))
   const used = works.flatMap(work => Array.isArray(work?.activityIds) ? work.activityIds : [''])
   return used.every(id => ids.has(id)) && new Set(used).size === used.length && works.every(({ workId, title, activityIds }) =>
@@ -78,6 +78,20 @@ interface Options {
 export function createHandover({ activity, getStore, group, analyze, notify }: Options) {
   let running: Promise<void> | undefined
   let error: string | null = null
+  let emptyUntil = -1
+
+  // 분류와 작업별 요약이 같은 요청 한도를 쓴다. 서버가 거절한 요청만 한 번 더 시도한다.
+  async function request<T extends { body: unknown } | Briefing>(send: () => Promise<T | AnalysisError>, valid: () => boolean) {
+    const result = await send()
+    if ('error' in result) {
+      const { code, retryAfter } = result.error
+      if (code === 'RATE_LIMITED' && retryAfter) {
+        await new Promise(resolve => setTimeout(resolve, retryAfter * 1000))
+        if (valid()) return send()
+      }
+    }
+    return result
+  }
 
   async function work(manual: boolean) {
     const started = activity.generation()
@@ -89,6 +103,8 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
       if (manual) error = '아직 정리할 기록이 부족해요. 조금 더 작업한 뒤 다시 눌러 주세요.'
       return
     }
+    const until = Math.max(...entries.map(({ to }) => to))
+    if (!manual && until === emptyUntil) return
     notify()
     const store = getStore()
     const isRecording = (id: string) => {
@@ -102,9 +118,10 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     // 멈춘 작업은 함께 알려 준다. 빼면 그 작업의 활동이 새 작업으로 다시 만들어진다.
     const known = store.getAllStates().filter(({ workId }) => workId !== mockState.workId).slice(-50)
       .map(({ workId, works }) => ({ id: workId!, title: redact(works.find(({ id }) => id === workId)!.title) }))
-    const answer = await group({
+    const current = () => activity.generation() === started
+    const answer = await request(() => group({
       activities: windows.map(({ id, app, title, spent }) => ({ id, app, title, minutes: Math.round(spent / 60_000) })), works: known
-    })
+    }), current)
     if ('error' in answer) return void (error = answer.error.message)
     // 기다리는 동안 멈추거나 지웠으면 쓰지 않는다.
     if (activity.generation() !== started) return
@@ -112,11 +129,11 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
 
     // 이어 갈 일을 못 찾았으면 기록을 남겨 두고 다음 활동과 함께 다시 본다.
     if (!answer.body.works.length) {
+      emptyUntil = until
       error = '이어 갈 작업을 찾지 못했어요. 기록은 남겨 두었다가 다음에 함께 정리할게요.'
       return
     }
 
-    const until = Math.max(...entries.map(({ to }) => to))
     const home = homedir()
     const saved: string[] = []
     // 가장 최근까지 하던 일을 마지막에 저장해 첫 화면에서 선택되게 한다.
@@ -152,7 +169,7 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     for (const id of saved) {
       if (activity.generation() !== started) return
       if (!isRecording(id)) continue
-      const result = await analyze(id)
+      const result = await request(() => analyze(id), () => current() && isRecording(id))
       if ('error' in result) error = result.error.message
       notify()
     }

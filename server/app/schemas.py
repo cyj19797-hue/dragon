@@ -145,7 +145,7 @@ class ActivityGroup(ContractModel):
 
 
 class GroupResult(ContractModel):
-    works: list[ActivityGroup] = Field(max_length=3)
+    works: list[ActivityGroup]
 
 
 class InvalidModelOutput(Exception):

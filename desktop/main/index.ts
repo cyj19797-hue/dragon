@@ -115,7 +115,7 @@ async function askConsent() {
   const { response } = await dialog.showMessageBox(win, {
     type: 'question', buttons: ['동의하고 시작', '나중에'], defaultId: 0, cancelId: 1,
     message: '하던 일을 자동으로 기록할까요?',
-    detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 다시 켜거나 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요.\n\n' +
+    detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요.\n\n' +
       '화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요. PC를 켜면 자동으로 시작하며, 작업의 ‘기록 설정’에서 언제든 멈출 수 있어요.'
   })
   if (response !== 0) return
@@ -315,7 +315,7 @@ async function openWindow() {
     await checkSuggestFiles(win, dataDir)
     await checkOpenSources(win, dataDir, registerFiles)
     await checkWatchFiles(win, dataDir, registerFiles)
-    await checkBackground(win, background.menu)
+    await checkBackground(win, background.menu, handover)
     await checkWidget(win)
     await checkPopup(win, background.menu)
     const reopen = async () => {
@@ -349,7 +349,10 @@ function assertMainFrame(event: IpcMainInvokeEvent) {
 
 async function main() {
   await app.whenReady()
-  background = startBackground({ openWindow: start, refresh: () => refresh(), detectLock: !smoke })
+  background = startBackground({
+    openWindow: start, refresh: () => refresh(), detectLock: !smoke,
+    onReturn: () => { if (canReadWindows || smoke) void handover.run() }
+  })
   ipcMain.handle('state:get', event => {
     assertMainFrame(event)
     return getStore().getState()
@@ -450,7 +453,6 @@ async function main() {
     void handover.run()
     activity.start()
     powerMonitor.on('lock-screen', activity.flush)
-    powerMonitor.on('unlock-screen', () => void handover.run())
     app.on('before-quit', activity.stop)
   }
   // 감지를 놓쳤거나 폴더가 다시 생긴 경우를 위해 창으로 돌아올 때 한 번 더 확인한다.
