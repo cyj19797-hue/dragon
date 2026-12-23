@@ -198,8 +198,9 @@ main {
 }
 /* 연 작업과 전체 목록에서는 탭처럼 바탕 없이 글자만 둔다. 첫 화면은 섹션마다 바탕이 달라 상자를 남긴다. */
 .controls.plain { background: none; }
-.controls .theme { padding: 7px 9px; }
-.controls .theme svg { display: block; }
+/* 아이콘만 있는 창 버튼(작게 보기, 테마)은 같은 크기로 둔다. */
+.controls :is(.theme, .fold) { padding: 7px 9px; }
+.controls :is(.theme, .fold) svg { display: block; }
 .controls .close { padding: 1px 9px 3px; font-size: var(--text-heading); line-height: 1.35; }
 
 /* 위젯 창: 창 전체가 패널이고 창 크기를 따라간다. 위쪽 띠를 끌어 옮긴다. */
@@ -445,9 +446,12 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .delete { margin-top: auto; padding-top: var(--gap-section); font-size: var(--text-sub); }
 .delete button { color: var(--ink); }
 /* 자주 누르는 버튼이 아니므로 바탕 없이 회색으로 낮춘다. 확인 단계의 지우기, 취소 버튼은 그대로다. */
-.delete > button { align-self: flex-start; margin-left: -10px; background: transparent; border-color: transparent; color: var(--on-soft); }
-.delete > button:hover { border-color: transparent; color: var(--on); }
+.delete .delete-work { background: transparent; border-color: transparent; color: var(--on-soft); }
+.delete .delete-work:hover { border-color: transparent; color: var(--on); }
 .delete .danger { color: var(--warn); }
+/* 흰색이나 회색으로 고정하면 섹션 색에 따라 어색해서, 바탕을 진하게 덮는 반투명색을 쓴다. */
+.delete .archive-work { background: var(--shade); border-color: transparent; color: var(--on); }
+.delete .archive-work:hover { background: var(--shade-hover); border-color: transparent; }
 .delete .row { margin-top: var(--gap-item); }
 /* 먼저 할 일은 작업 이름 바로 아래에 두고, 작업 삭제만 맨 아래로 내린다. */
 .side-next:not(:empty) { margin-top: var(--gap-section); }
@@ -543,7 +547,10 @@ summary:hover::before { border-color: var(--ink); }
 .source-title { display: flex; align-items: center; gap: var(--gap-item); }
 .source-title b { font-size: var(--text-sub); }
 /* 버튼이 없는 웹 자료와 제목 줄 높이가 같도록 위아래 여백만큼 되돌린다. */
-.source-title button { flex: none; margin: calc(-1 * var(--gap-title)) calc(-1 * var(--gap-item)) calc(-1 * var(--gap-title)) auto; min-width: 28px; min-height: 28px; padding: 0; color: var(--ink); font-size: var(--text-body); line-height: 1; }
+.source-title button { display: grid; flex: none; place-items: center; margin: calc(-1 * var(--gap-title)) calc(-1 * var(--gap-item)) calc(-1 * var(--gap-title)) auto; min-width: 28px; min-height: 28px; padding: 0; color: var(--soft); }
+.source-title button:hover { color: var(--ink); }
+/* 밖에서 열기 아이콘. 누르는 영역은 28px로 두고 그림만 14px로 작게 그린다. */
+.source-title button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .excerpt { margin-top: var(--gap-title); color: var(--soft); font-size: var(--text-sub); }
 .excerpt.short { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sources .row > :not(button) { flex-basis: 100%; }
