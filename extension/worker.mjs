@@ -1,4 +1,4 @@
-import { captureVisible, restoreScroll, watchScroll } from "./capture.mjs";
+import { captureVisible, scrollPlace, watchScroll } from "./capture.mjs";
 import { allowedOrigins, errorState, originPatterns, pageUrl, sensitiveHost, sensitivePath, trimText } from "./rules.mjs";
 
 const local = "http://127.0.0.1:43127";
@@ -13,6 +13,7 @@ let permissionTimer;
 let settling;
 let settleTimer;
 let restores = [];
+let lastPlace;
 const restored = new Set();
 
 function enqueue(task) {
@@ -110,6 +111,21 @@ async function currentTab() {
   return tab && !tab.incognito && tab.status === "complete" && !tab.pendingUrl ? tab : null;
 }
 
+// 글을 읽지 않는 페이지도 다시 열 때 쓰도록 보던 위치만 보낸다. 실패해도 글 기록에는 영향이 없다.
+async function sendPlace(run, token, tab, origin, pageKey) {
+  try {
+    const target = { tabId: tab.id };
+    await chrome.scripting.executeScript({ target, func: watchScroll });
+    const [{ result } = {}] = await chrome.scripting.executeScript({ target, func: scrollPlace, args: [tab.url] });
+    // 맨 위는 새로 열었거나 되돌아온 것이라 앞서 보던 위치를 지우지 않는다.
+    if (!(result?.y > 0) || lastPlace === `${pageKey} ${result.y}`) return;
+    const { error } = await request("place", token, {
+      workId: run.workId, sessionId: run.sessionId, origin, pageKey, y: result.y, height: result.height
+    });
+    if (!error) lastPlace = `${pageKey} ${result.y}`;
+  } catch { /* 그사이 닫혔거나 이동했다. */ }
+}
+
 async function capture(view, token, tabId) {
   if (!token) return;
   const tab = await currentTab();
@@ -135,10 +151,11 @@ async function capture(view, token, tabId) {
     // 맨 위의 화면을 마지막 위치로 덮어쓰지 않게 이번에는 읽지 않는다. 이동이 끝나면 스크롤 알림으로 읽는다.
     try {
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: watchScroll });
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: restoreScroll, args: [tab.url, restore] });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrollPlace, args: [tab.url, restore] });
     } catch { /* 그사이 닫혔거나 이동했다. */ }
     return;
   }
+  await sendPlace(run, token, tab, url.origin, pageKey);
   if (!chosen) {
     const seen = await digest(`${tab.id} ${tab.url}`);
     if (settling?.key !== seen) settling = { key: seen, at: Date.now() };
@@ -151,7 +168,6 @@ async function capture(view, token, tabId) {
   const active = await currentTab();
   if (active?.id !== tab.id || active.url !== tab.url) return;
   let injection;
-  chrome.scripting.executeScript({ target: { tabId: tab.id }, func: watchScroll }).catch(() => {});
   try {
     [injection] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
@@ -187,7 +203,6 @@ async function capture(view, token, tabId) {
     exact: !new URL(tab.url).search,
     title: trimText(injection.result.title, 300) || url.hostname,
     excerpt,
-    scroll: injection.result.scroll,
     capturedAt
   });
   if (error || !data?.sourceId || !Number.isInteger(data.revision)) {

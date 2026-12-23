@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "이어온",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "허용한 웹페이지의 보이는 텍스트를 이어온 앱에 기록합니다.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvP7nFRy1n+TvIbOjE+gwESBL547yaJ7MYUZB++LH3R3it8tb8xPSGXD4wtowjvn/WW3aXUJ6xgfHzp3xzdkEpLP9pae1ujBUyVOoLTZqbWAznlhCl10EL1SNDn/WjJkB3sxN82vaWi2TVROfhdeG4VBXymh+C+8cRsGdn/xZ/Syaeh2j1LvlB+iAnT1HiRBQnbbdYKfSACkX8jpQ1rfA36rLMQExGFJjVid9cDyUvF9x6Qu//aSnOc1mEBPg0k4mQPemLxEvUu3UnSWntj9nrTPlhbqRw2dFHw2eOsmWX9VBHeQXl/Qc6AAl2cIU3rYJQWAbmCqYuXb2ij4ZRbpr9QIDAQAB",
   "minimum_chrome_version": "106",

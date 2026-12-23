@@ -458,13 +458,13 @@ async function main() {
     for (const item of getStore().getWeb(id)) {
       if (!Array.isArray(sourceIds) || !sourceIds.includes(item.id)) continue
       // 정리한 뒤에 더 읽었으면 그 위치가 최신이다.
-      const scroll = activity.pages().find(page => page.id === item.page)?.scroll ?? item.scroll
+      const scroll = activity.placeOf(item.page) ?? item.scroll
       if (scroll?.y) web.restore(item.page, scroll)
     }
     for (const { id: sourceId, url } of getStore().getApps(id)) {
       if (!url || !Array.isArray(sourceIds) || !sourceIds.includes(sourceId)) continue
-      const page = activity.pages().find(item => item.id === pageKeyOf(url))
-      if (page?.scroll?.y) web.restore(page.id, page.scroll)
+      const scroll = activity.placeOf(pageKeyOf(url))
+      if (scroll) web.restore(pageKeyOf(url), scroll)
     }
     const result = await openSources(getStore().getFiles(id), getStore().getApps(id), getStore().getDocs(id), sourceIds, getStore().getWeb(id))
     // 열지 못한 자료가 있으면 안내를 볼 수 있게 앱 창을 그대로 둔다.

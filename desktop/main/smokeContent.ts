@@ -108,7 +108,7 @@ export async function checkContent(base: string) {
   const { sessionId } = (await send('/start', { workId: 'auto', origins: ['https://example.org'] })).body
   const page = {
     workId: 'auto', sessionId, eventId: 'e1', url: 'https://example.org/cpu', pageKey: 'a'.repeat(32), exact: true,
-    scroll: { y: 1200, height: 5000 }, title: 'CPU 스케줄링 계산 예제', excerpt: '도착 시간으로 FCFS와 SJF의 평균 대기 시간을 구해 보자. https://example.org/secret', capturedAt: new Date().toISOString()
+    title: 'CPU 스케줄링 계산 예제', excerpt: '도착 시간으로 FCFS와 SJF의 평균 대기 시간을 구해 보자. https://example.org/secret', capturedAt: new Date().toISOString()
   }
   assert((await send('/activity', { ...page, url: 'https://example.com/cpu' })).status === 403, 'Unknown site was read')
   assert((await send('/activity', { ...page, url: 'https://example.org/login' })).status === 422, 'Login page was read')
@@ -117,7 +117,12 @@ export async function checkContent(base: string) {
   const receipt = await send('/activity', page)
   assert(receipt.status === 200 && (await send('/activity', page)).body.revision === receipt.body.revision, 'Page was not saved once')
 
-  web.restore(page.pageKey, page.scroll)
+  // 글과 따로 위치만 받는다. 허용하지 않은 사이트의 위치는 받지 않는다.
+  const place = { workId: 'auto', sessionId, origin: 'https://example.org', pageKey: page.pageKey, y: 1200, height: 5000 }
+  assert((await send('/place', { ...place, origin: 'https://example.com' })).status === 403, 'Unknown site position was saved')
+  assert((await send('/place', { ...place, y: -1 })).status === 422, 'Broken position was saved')
+  assert((await send('/place', place)).status === 200 && activity.placeOf(page.pageKey)?.y === 1200, 'Position was not saved')
+  web.restore(page.pageKey, activity.placeOf(page.pageKey)!)
   const [target] = (await send('/session')).body.restores as { pageKey: string; y: number }[]
   assert(target.pageKey === page.pageKey && target.y === 1200, 'Scroll was not requested')
   // 다시 켜도 토큰과 기록이 이어진다. 파일에는 토큰을 그대로 두지 않는다.

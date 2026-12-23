@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { findImported, isPlace, readPlace, splitPlace, type Place } from './places'
 import { isScroll, type Scroll } from './place'
 import { redact } from './redact'
-import { readChromeAddress } from './webAddress'
+import { pageKeyOf, readChromeAddress } from './webAddress'
 import { readWindowsFront } from './windows'
 import { writeJson } from './workStore'
 
@@ -43,6 +43,12 @@ export interface Page {
   url?: string
   at: number
 }
+/** 본문을 읽지 않은 페이지도 포함해 마지막으로 보던 스크롤 위치. 주소 대신 식별값만 둔다. */
+interface PagePlace extends Scroll {
+  id: string
+  origin: string
+  at: number
+}
 export interface Entry extends Sample {
   /** 밀리초 시각. */
   from: number
@@ -62,6 +68,7 @@ interface Saved {
   /** 민감한 곳을 뺀 모든 사이트를 읽어도 되는지. */
   allSites?: boolean
   pages?: Page[]
+  places?: PagePlace[]
 }
 
 // 대화, 메일, 비밀번호를 다루는 앱과 작업 내용을 알 수 없는 앱. 창 제목을 읽기 전에 거른다.
@@ -146,6 +153,9 @@ const isPage = (value: unknown): value is Page => {
     (page.url === undefined || typeof page.url === 'string') && (page.scroll === undefined || isScroll(page.scroll)) && Number.isFinite(page.at)
 }
 
+const isPagePlace = (value: unknown): value is PagePlace =>
+  isScroll(value) && [(value as PagePlace).id, (value as PagePlace).origin].every(text => typeof text === 'string') && Number.isFinite((value as PagePlace).at)
+
 interface Options {
   file: string
   sample?: () => Promise<Sample | null>
@@ -162,6 +172,7 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     if (value.version === 1 && Array.isArray(value.entries) && value.entries.every(isEntry)) {
       saved = { ...saved, ...value }
       if (!saved.pages?.every(isPage)) saved.pages = []
+      if (!saved.places?.every(isPagePlace)) saved.places = []
       if (!saved.origins?.every(item => typeof item === 'string')) saved.origins = []
       if (typeof saved.content !== 'boolean') delete saved.content
     }
@@ -178,6 +189,7 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     const value = { ...saved, ...next }
     value.entries = value.entries.filter(({ to }) => to > now() - keepMs).slice(-maxEntries)
     value.pages = value.content ? (value.pages ?? []).filter(({ at }) => at > now() - keepMs).slice(-maxPages) : []
+    value.places = value.content ? (value.places ?? []).filter(({ at }) => at > now() - keepMs).slice(-maxPages) : []
     writeJson(file, value)
     saved = value
     dirty = false
@@ -262,7 +274,7 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     /** 활동 기록만 지운다. 이미 만든 작업과 원본 파일은 그대로다. */
     clear() {
       reset()
-      save({ entries: [], pages: [] })
+      save({ entries: [], pages: [], places: [] })
     },
     /** 본문을 읽어도 되는지 정한다. 끄면 읽어 둔 글도 지운다. */
     setContent(content: boolean) {
@@ -281,12 +293,12 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     /** 사이트 허용을 거두고 그 사이트에서 읽은 글을 지운다. */
     removeOrigin(origin: string) {
       reset()
-      save({ origins: (saved.origins ?? []).filter(item => item !== origin), pages: (saved.pages ?? []).filter(page => page.origin !== origin) })
+      save({ origins: (saved.origins ?? []).filter(item => item !== origin), pages: (saved.pages ?? []).filter(page => page.origin !== origin), places: (saved.places ?? []).filter(place => place.origin !== origin) })
     },
     /** 모든 사이트 허용을 거두고, 따로 고르지 않은 사이트에서 읽은 글을 지운다. */
     removeAllSites() {
       reset()
-      save({ allSites: false, pages: (saved.pages ?? []).filter(page => saved.origins?.includes(page.origin)) })
+      save({ allSites: false, pages: (saved.pages ?? []).filter(page => saved.origins?.includes(page.origin)), places: (saved.places ?? []).filter(place => saved.origins?.includes(place.origin)) })
     },
     /** 확장이 읽은 화면을 보관한다. 기록하면 안 되는 제목이면 false다. */
     addPage({ title, ...page }: Omit<Page, 'at'>) {
@@ -295,15 +307,32 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
       save({ pages: [...(saved.pages ?? []).filter(({ id }) => id !== page.id), { ...page, title: found.title, at: now() }] })
       return true
     },
-    pages: () => reads() ? saved.pages ?? [] : [],
+    /** 다시 열 때 내려갈 위치만 보관한다. */
+    addPlace(place: Omit<PagePlace, 'at'>) {
+      if (reads()) save({ places: [...(saved.places ?? []).filter(({ id }) => id !== place.id), { ...place, at: now() }] })
+    },
+    placeOf(id: string): Scroll | undefined {
+      const place = reads() ? saved.places?.find(item => item.id === id) : undefined
+      return place && { y: place.y, height: place.height }
+    },
+    pages(): Page[] {
+      if (!reads()) return []
+      return (saved.pages ?? []).map(page => {
+        const scroll = this.placeOf(page.id)
+        return scroll ? { ...page, scroll } : page
+      })
+    },
     /** 지운 작업의 창 기록만 지운다. 남겨 두면 다음 정리에서 작업이 다시 생길 수 있다. */
     forget(windows: { bundle: string; title: string }[], paths: string[] = [], pages: string[] = []) {
       const keys = new Set(windows.map(({ bundle, title }) => JSON.stringify([bundle, title])))
       const files = new Set(paths.map(path => path.normalize('NFC')))
+      const entries = saved.entries.filter(({ bundle, title, path, page }) => page ? !pages.includes(page)
+        : !keys.has(JSON.stringify([bundle, title])) && !(path && files.has(path.normalize('NFC'))))
+      const gone = new Set([...pages, ...saved.entries.filter(entry => entry.url && !entries.includes(entry)).map(({ url }) => pageKeyOf(url!))])
       reset()
       save({
-        entries: saved.entries.filter(({ bundle, title, path, page }) => page ? !pages.includes(page)
-          : !keys.has(JSON.stringify([bundle, title])) && !(path && files.has(path.normalize('NFC')))),
+        entries,
+        places: (saved.places ?? []).filter(({ id }) => !gone.has(id)),
         pages: (saved.pages ?? []).filter(({ id }) => !pages.includes(id))
       })
     },

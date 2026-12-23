@@ -84,8 +84,8 @@ export function createWebReceiver({ activity, file, port = 43127, notify = () =>
       notify()
       return [200, { sessionId: run.id }]
     }
-    if (path !== '/activity' && path !== '/pause') return [404]
-    if (!run || body.sessionId !== run.id || (path === '/activity' && !activity.reads())) return [409]
+    if (path !== '/activity' && path !== '/place' && path !== '/pause') return [404]
+    if (!run || body.sessionId !== run.id || (path !== '/pause' && !activity.reads())) return [409]
     if (path === '/pause') {
       run = undefined
       remember()
@@ -93,7 +93,16 @@ export function createWebReceiver({ activity, file, port = 43127, notify = () =>
       return [200, { recording: false }]
     }
     if (body.workId !== 'auto') return [409]
-    const { eventId, url: address, pageKey, exact, title, excerpt, scroll, capturedAt } = body
+    if (path === '/place') {
+      const { origin, pageKey, y, height } = body
+      if (!isOrigin(origin) || typeof pageKey !== 'string' || !/^[a-f0-9]{32}$/.test(pageKey) || !isScroll({ y, height })) return [422]
+      const chosen = run.origins.includes(origin) && activity.origins().includes(origin)
+      if (!chosen && !(run.all && activity.allSites())) return [403]
+      if (!chosen && isSensitiveHost(new URL(origin).hostname)) return [422]
+      activity.addPlace({ id: pageKey, origin, y: y as number, height: height as number })
+      return [200, {}]
+    }
+    const { eventId, url: address, pageKey, exact, title, excerpt, capturedAt } = body
     let url: URL
     try {
       url = new URL(address as string)
@@ -110,7 +119,7 @@ export function createWebReceiver({ activity, file, port = 43127, notify = () =>
     const known = run.receipts.get(eventId)
     if (known) return [200, known]
     // 가린 글만 저장한다.
-    if (!activity.addPage({ id: pageKey, origin: url.origin, title, excerpt: redactBody(excerpt), ...(isScroll(scroll) && { scroll }), ...(exact === true && { url: url.href }) })) return [422]
+    if (!activity.addPage({ id: pageKey, origin: url.origin, title, excerpt: redactBody(excerpt), ...(exact === true && { url: url.href }) })) return [422]
     const receipt = { sourceId: pageKey, revision: ++revision }
     run.receipts.set(eventId, receipt)
     if (run.receipts.size > maxReceipts) run.receipts.delete(run.receipts.keys().next().value!)
