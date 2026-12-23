@@ -1,8 +1,8 @@
-import type { Briefing, FileSuggestion, OpenResult, TaskPatch, Version, WorkState } from '../shared/state'
+import type { Briefing, FileSuggestion, OpenResult, TaskPatch, AnalysisPayload, WorkState } from '../shared/state'
 import { createExample } from './example'
 
 export type Source = WorkState['sources'][number]
-export type Payload = Version & Pick<WorkState, 'sources' | 'tasks' | 'answers'> & { title: string }
+export type Payload = AnalysisPayload
 export type Failure = { error: { code: string; message: string } }
 
 // docs/파트별-인계/프론트엔드.md 3장의 window.ieoon 약속

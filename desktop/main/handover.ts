@@ -14,6 +14,8 @@ const minTotalMs = 60_000
 // 직접 눌렀을 때는 짧은 기록도 정리한다.
 const minManualMs = 20_000
 const maxWindows = 60
+const recentMs = 10 * 60_000
+const windowKey = (bundle: string, title: string) => JSON.stringify([bundle, title])
 
 export interface Window extends Entry {
   id: string
@@ -30,7 +32,7 @@ export interface Group {
 export function mergeWindows(entries: Entry[]): Window[] {
   const merged = new Map<string, Window>()
   for (const entry of entries) {
-    const key = JSON.stringify([entry.bundle, entry.title])
+    const key = windowKey(entry.bundle, entry.title)
     const known = merged.get(key)
     const spent = entry.to - entry.from
     if (!known) merged.set(key, { ...entry, id: '', spent })
@@ -124,17 +126,25 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
       const used = windows.filter(({ id }) => activityIds.includes(id))
       // PPT, PDF, 엑셀 같은 문서는 앱이 아니라 문서마다 자료로 남긴다.
       const docs = new Map<string, { path: string; bundle: string; place?: Place }>()
-      const others = used.filter(({ path, bundle, place }) => {
+      const byWindow = new Map<string, { path?: string; bundle: string; title: string }>()
+      const others = used.filter(({ path, bundle, place, title }) => {
         const real = documentPath(home, path)
+        byWindow.set(windowKey(bundle, title), { path: real, bundle, title })
         if (!real) return true
         docs.set(real, { path: real, bundle, place: place ?? docs.get(real)?.place })
         return false
       })
       const paths = used.flatMap(({ path }) =>
         path && isUserFile(home, path) && fileExtensions.includes(extname(path).slice(1).toLowerCase()) ? [path] : [])
+      // 분류 뒤 원래 순서를 복원해야 A → B → A처럼 돌아온 흐름도 남는다.
+      const latest = Math.max(...used.map(({ to }) => to))
+      const recent = entries.flatMap(({ bundle, title, to }) => {
+        const item = byWindow.get(windowKey(bundle, title))
+        return item && latest - to <= recentMs ? [item] : []
+      })
       saved.unshift(store.addActivity(workId, title, {
         windows: others.map(({ app, bundle, title }) => ({ app, bundle, title })), paths: [...new Set(paths)], docs: [...docs.values()],
-        lastActiveAt: new Date(Math.max(...used.map(({ to }) => to))).toISOString()
+        recent, lastActiveAt: new Date(latest).toISOString()
       }))
     }
     activity.handled(until)

@@ -1,6 +1,7 @@
 import { net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { AnalysisError, AnalysisPayload, Briefing, Preview } from '../shared/state'
+import { needsRecentAI } from '../shared/recent'
 import { redact } from './redact'
 import { isBriefing } from './workSchema'
 import type { WorkStore } from './workStore'
@@ -55,6 +56,8 @@ function checkBriefing(value: unknown, payload: AnalysisPayload): Briefing | nul
   // 약속하지 않은 필드는 저장하지 않는다.
   return {
     workId, revision, tasksRevision,
+    ...(payload.recent?.length && value.recentText?.trim() && Array.from(value.recentText).length <= 80
+      ? { recentText: value.recentText.trim() } : {}),
     summary: summary.map(({ text, sourceIds }) => ({ text, sourceIds })),
     suggestions: suggestions.map(({ key, evidenceHash, action, reason, sourceIds }) => ({ key, evidenceHash, action, reason, sourceIds })),
     question: question && {
@@ -86,6 +89,8 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
       answers: data.answers.filter(({ sourceId }) => picked.has(sourceId))
         .map(({ questionId, sourceId }) => ({ questionId, sourceId }))
     }
+    // 일부 자료만 보낼 때 중간 단계를 생략해 잘못된 순서를 만들지 않는다.
+    if (needsRecentAI({ sources: payload.sources, recent: data.recent })) payload.recent = data.recent
     if (Buffer.byteLength(JSON.stringify(payload)) > maxBody) throw new Error('보낼 내용이 너무 많아요. 자료를 줄여 주세요.')
     return payload
   }

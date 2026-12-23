@@ -232,3 +232,24 @@ def test_missing_key(monkeypatch, tmp_path, caplog):
         asyncio.run(briefing.generate_briefing(context()))
     assert "ANTHROPIC_API_KEY" in caplog.text
     briefing._client.cache_clear()
+
+
+def test_recent_uses_existing_lines_and_one_call(monkeypatch):
+    ctx = context(extra=[{"id": "app", "kind": "app", "title": "브라우저", "evidence": "이전. 자료\n가격표\n예약 조건"}])
+    ctx = BriefingContext.model_validate({**ctx.model_dump(), "recent": [
+        {"sourceId": "app", "line": line} for line in (2, 3, 2)
+    ]})
+    calls = []
+    sentence = "예약 조건을 보고 가격표로 돌아왔어요."
+
+    async def model(system, text, schema):
+        calls.append(text)
+        assert "S3.3 → S3.4 → S3.3" in text and schema is briefing.RECENT_SCHEMA
+        return {**output(), "recent": {"evidence": ["S3.4", "S3.3"], "text": sentence}}
+
+    monkeypatch.setattr(briefing, "call_model", model)
+    assert asyncio.run(briefing.generate_briefing(ctx)).recentText == sentence
+    assert len(calls) == 1
+    for refs in (["S3.4"], ["S3.3", "S1.1"], ["S9.2"], []):
+        result = convert(ctx, {**output(), "recent": {"evidence": refs, "text": sentence}})
+        assert result.summary and result.recentText is None
