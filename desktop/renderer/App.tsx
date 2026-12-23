@@ -129,6 +129,9 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     }
   }
 
+  // 화면을 다시 불러와도 창의 접힌 상태가 화면과 같도록 처음에도 알린다.
+  useEffect(() => { void window.ieoon?.setFolded(folded) }, [folded])
+
   function fold(next: boolean) {
     // 숨긴 버튼에 포커스가 남지 않도록 화면을 먼저 바꾼 뒤 옮긴다.
     flushSync(() => setFolded(next))
@@ -177,7 +180,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   } else {
     // 섹션 화면으로 돌아가도 보던 화면과 진행 중인 분석이 남도록 작업 화면은 숨기기만 한다.
     content = <>
-      {work && <div hidden={!inside}>
+      {work && <div className="opened" hidden={!inside}>
         <Handover key={work.id} api={api} missing={missing} state={state} title={work.title} tone={toneOf(state, work.id)}
           apply={apply} onHome={() => setOpened(false)} resume={resume && inside} onResumed={() => setResume(false)} />
       </div>}
@@ -212,7 +215,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
         {widget && <button className="quiet close" aria-label="이어온 숨기기" title="숨겨도 계속 기록해요. 작업 표시줄(트레이)이나 메뉴 막대의 아이콘으로 다시 열어요."
           onClick={() => window.close()}>×</button>}
       </div>
-      <div hidden={folded}>{content}</div>
+      <div className="content" hidden={folded}>{content}</div>
     </section>
   </main>
 }

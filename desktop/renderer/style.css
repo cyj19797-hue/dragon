@@ -79,19 +79,19 @@ main {
 .controls .quiet { padding: 4px 10px; }
 .controls .close { padding: 1px 9px 3px; font-size: 1.1rem; line-height: 1.35; }
 
-/* 위젯 창: 창 전체가 패널이다. 위쪽 띠를 끌어 옮긴다. */
+/* 위젯 창: 창 전체가 패널이고 창 크기를 따라간다. 위쪽 띠를 끌어 옮긴다. */
 .widget, .widget body { background: transparent; }
-.widget body { width: 720px; overflow: hidden; }
-.widget main { display: block; height: auto; padding: 0; background: #f2f5ebcc; }
-.widget .panel { width: 100%; max-height: var(--avail); background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
+.widget body { overflow: hidden; }
+.widget main { display: block; padding: 0; background: #f2f5ebcc; }
+.widget .panel { width: 100%; height: 100%; scrollbar-width: thin; background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
+.widget :is(.content, .opened, .works, .handover) { height: 100%; }
 .widget .strip { position: absolute; z-index: 1; inset: 0 0 auto; height: 38px; pointer-events: none; app-region: drag; }
 .widget :is(.controls button, .back, .tabs button, #create-work) { app-region: no-drag; }
 
 /* 접은 위젯 */
-.widget body:has(.folded) { width: 340px; }
 .widget .folded { display: flex; align-items: center; padding: 8px 8px 8px 16px; app-region: drag; }
 .folded .brand { color: var(--go); font-size: 1.05rem; font-weight: 600; }
-.folded .panel { flex: 1; min-width: 0; overflow: visible; }
+.widget .folded .panel { flex: 1; min-width: 0; height: auto; overflow: visible; }
 .folded .strip { display: none; }
 .folded .controls { position: static; background: none; }
 .pill { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; margin-left: 12px; padding: 4px 10px; background: transparent; border-color: transparent; text-align: left; }
@@ -121,7 +121,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 [data-tone="0"] {
   --on: #fff;
   --on-soft: #e3ece4;
-  background: linear-gradient(160deg, #132b23e6, #1a35288f 50%, #102921eb), var(--coast) 30% center / max(100%, 800px) auto, #213f35;
+  background: linear-gradient(160deg, #132b23e6, #1a35288f 50%, #102921eb), var(--coast) 30% center / max(100%, 800px, 180vh) auto, #213f35;
 }
 [data-tone="1"] { background: var(--pick); }
 [data-tone="2"] { background: #f8f7ef; }
@@ -153,8 +153,8 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 .works:not(:has(.work:hover, :focus-visible)) .current {
   --shown: visible;
   --fade: 1;
-  flex-grow: 2.4;
-  min-width: 300px;
+  flex-grow: var(--grow, 2.4);
+  min-width: var(--wide, 300px);
 }
 .work-open { display: block; padding: 0; background: none; border: 0; text-align: left; }
 .work-open::after { content: ""; position: absolute; inset: 0; }
@@ -175,7 +175,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 .work small { display: block; min-height: 1.5em; margin-top: 3px; color: var(--on-soft); font-size: .78rem; }
 /* 너비가 변하는 동안 줄이 다시 나뉘지 않도록 글의 너비를 넓어진 섹션에 맞춰 고정한다. */
 .about {
-  width: clamp(268px, (100cqw - 32px * var(--count)) * 2.4 / (1.4 + var(--count)), 430px);
+  width: clamp(268px, (100cqw - 32px * var(--count)) * 2.4 / (1.4 + var(--count)), 560px);
   visibility: var(--shown, hidden);
   opacity: var(--fade, 0);
   transition: opacity 200ms ease, visibility 200ms;
@@ -206,8 +206,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 }
 
 /* 연 작업: 왼쪽은 작업과 먼저 할 일, 오른쪽은 자세한 내용 */
-.handover { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 470px; }
-.widget .handover { height: min(470px, var(--avail)); }
+.handover { display: grid; grid-template-columns: clamp(232px, 26vw, 340px) minmax(0, 1fr); height: 470px; }
 .side { display: flex; flex-direction: column; min-width: 0; padding: 9px 16px 14px; overflow: auto; scrollbar-width: thin; }
 .side[data-tone="0"] { background-size: auto, auto 100%, auto; }
 .back { align-self: flex-start; margin: 0 0 18px -6px; padding: 3px 9px; background: transparent; border-color: transparent; color: var(--on-soft); font-size: .84rem; }
@@ -227,7 +226,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 .tabs button { padding: 4px 9px; background: transparent; border-color: transparent; font-size: .84rem; }
 .tabs button:hover { background: #fff9; }
 .tabs [aria-current] { background: #fff; border-color: var(--line); font-weight: 600; }
-.detail .body { flex: 1; min-height: 0; padding: 16px 20px 18px; overflow: auto; scrollbar-width: thin; scrollbar-color: #9daea2 transparent; }
+.detail .body { flex: 1; min-height: 0; padding: 16px max(20px, 100% - 800px) 18px 20px; overflow: auto; scrollbar-width: thin; scrollbar-color: #9daea2 transparent; }
 h1, h2 { margin-bottom: 10px; font-size: 1.6rem; font-weight: 500; line-height: 1.2; letter-spacing: -.07em; }
 h3 { margin-bottom: 4px; color: var(--soft); font-size: .85rem; font-weight: 600; }
 .start { min-height: 300px; padding: 52px 30px 30px; }
@@ -298,12 +297,19 @@ dt { color: var(--soft); }
 
 @media (max-width: 620px) {
   main { padding: 14px; gap: 10px; }
-  .works { flex-direction: column; height: auto; }
-  .work { flex: none; flex-direction: column; gap: 9px; padding: 15px 16px; }
+  .works { --grow: 1; --wide: 0; flex-direction: column; height: auto; overflow: hidden auto; }
+  .work { flex: 1 0 auto; flex-direction: column; gap: 9px; padding: 15px 16px; }
   .work:first-child { padding-right: 110px; }
-  .work, .work:hover { min-width: 0; --shown: visible; --fade: 1; }
+  .work { min-width: 0; --shown: visible; --fade: 1; }
   .about { width: auto; }
-  .handover { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; }
+  .widget .handover { height: auto; min-height: 100%; }
+  .side[data-tone="0"] { background-size: cover; }
+  .widget .tabs { padding-right: 12px; }
+}
+@media (min-width: 621px) and (min-height: 560px) {
+  .widget .work-name { font-size: 1.8rem; }
+  .widget .about p { -webkit-line-clamp: 6; font-size: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
