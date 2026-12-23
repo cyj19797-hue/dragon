@@ -155,10 +155,14 @@ export async function checkActivity(base: string) {
 
   // 같은 작업에 이어 붙이고, 열어 둔 글 파일은 자료로 등록한다.
   const id = state.workId!
+  assert(popupOf(store.getWork(id)).recent?.labels.join() === '숙소 비교,비교표.md', 'Failed analysis lost local activity')
   const note = join(dir, '메모.md')
   writeFileSync(note, '- [ ] 예약 확인')
-  store.addActivity(id, '', { windows: [window('예약 조건'), window('숙소 비교')], paths: [note, join(dir, '없음.md')], lastActiveAt: new Date().toISOString() })
+  store.addActivity(id, '', { windows: [window('예약 조건'), window('숙소 비교')],
+    recent: ['예약 조건', '숙소 비교', '숙소 비교', '예약 조건', '숙소 비교'].map(title => window(title)), paths: [note, join(dir, '없음.md')], lastActiveAt: new Date().toISOString() })
   state = store.getState()
+  const restored = openStore(join(dir, 'store')).getWork(id)
+  assert(popupOf(restored).recent?.labels.join() === '숙소 비교,예약 조건,숙소 비교', 'Return to same window lost')
   assert(state.sources.length === 3 && state.sources[0].evidence === '예약 조건\n숙소 비교' && state.sources[2].kind === 'file', 'Activity was not merged')
   store.addActivity(id, '', {
     windows: Array.from({ length: 30 }, (_, at) => window('가'.repeat(100) + at, `test.app${at}`)), paths: [note], lastActiveAt: new Date().toISOString()

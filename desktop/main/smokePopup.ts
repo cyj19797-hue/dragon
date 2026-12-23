@@ -15,14 +15,16 @@ export async function checkPopup(win: BrowserWindow, menu: Menu) {
   try {
     win.showInactive()
     await showPopup({
-      title: '<img src=x> 팀플 발표', summary: '서론 슬라이드를 채웠어요.', stoppedAt: '12번 슬라이드를 편집하고 있었어요', next: '그래프 완성하기'
+      title: '<img src=x> 팀플 발표', summary: '서론 슬라이드를 채웠어요.',
+      recent: { text: '논문을 보고 발표로 돌아왔어요.', labels: ['발표', '논문', '발표'] },
+      stoppedAt: '12번 슬라이드를 편집하고 있었어요', next: '그래프 완성하기'
     })
     const [popup] = popups()
     assert(!!popup && popup.isVisible() && !win.isVisible(), 'Popup did not replace the window')
     assert(!popup.isFocused() && !popup.isFocusable() && popup.isAlwaysOnTop(), 'Popup can take the focus')
     const { text, images, fits } = await popup.webContents.executeJavaScript(`({ text: document.body.innerText,
       images: document.images.length, fits: document.body.getBoundingClientRect().height <= innerHeight + 1 })`)
-    assert(images === 0 && fits && ['<img src=x> 팀플 발표', '서론 슬라이드', '12번 슬라이드', '그래프 완성하기'].every(part => text.includes(part)), 'Unexpected popup content')
+    assert(images === 0 && fits && ['<img src=x> 팀플 발표', '서론 슬라이드', '논문을 보고', '발표 → 논문 → 발표', '12번 슬라이드', '그래프 완성하기'].every(part => text.includes(part)), 'Unexpected popup content')
 
     // 연달아 열어도 마지막 하나만 남는다. 요약이 없으면 그 줄을 빼고 보여 준다.
     await Promise.all([showPopup({ title: '하나' }), showPopup({ title: '둘', summary: null, next: ' ' })])

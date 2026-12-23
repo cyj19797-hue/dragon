@@ -102,6 +102,16 @@ SCHEMA = object_schema(
 )
 
 
+RECENT_SCHEMA = object_schema(
+    **SCHEMA["properties"],
+    recent={"anyOf": [object_schema(evidence=_REFS, text=_STRING), {"type": "null"}]},
+)
+RECENT_RULE = """
+최근 흐름이 있으면 summary에서는 멈춘 곳을 따로 쓰지 않는다.
+recent: 최근 흐름에 표시된 줄만 시간순으로 연결해 마지막에 보던 자료를 한 문장으로 쓴다.
+마지막 줄을 반드시 근거에 넣는다. 편집 여부, 의도, 완료를 추측하지 않는다. 근거가 부족하거나 요약과 중복되면 null이다."""
+
+
 KINDS = {"file": "파일", "web": "웹페이지", "app": "앱에서 본 창 제목, 최근 것이 마지막",
          "doc": "쓰던 문서, 이름과 마지막 위치만 앎"}
 
@@ -165,6 +175,18 @@ class Prompt:
             for index, text in enumerate([_clean(source.title), *_split(source.evidence)]):
                 self.lines[f"{alias}.{index}"] = Line(source.id, text, index == 0)
                 out.append(f"{alias}.{index} | {text}")
+
+        # 자료 원문을 반복하지 않고 기존 줄 번호만 시간순으로 보낸다.
+        aliases = {source.id: alias for alias, source in self.sources.items()}
+        self.recent: list[str] = []
+        if all(step.sourceId in aliases for step in context.recent):
+            for step in context.recent:
+                alias = aliases[step.sourceId]
+                lines = self.sources[alias].evidence.split("\n")
+                start = 1 + len(_split("\n".join(lines[:step.line - 1])))
+                self.recent.extend(f"{alias}.{i}" for i in range(start, start + len(_split(lines[step.line - 1]))))
+        if self.recent:
+            out += ["", "최근 흐름 (과거 → 마지막): " + " → ".join(self.recent)]
 
         if context.tasks:
             out += ["", "기존 할 일"]
@@ -238,7 +260,16 @@ def to_result(output: dict, prompt: Prompt, context: BriefingContext) -> Briefin
     if not summary:
         raise InvalidModelOutput
     question = _question(output["question"], prompt, {answer.questionId for answer in context.answers})
+    recent_text = None
+    item = output.get("recent")
+    if prompt.recent and isinstance(item, dict):
+        refs, text = item.get("evidence"), item.get("text")
+        if (isinstance(refs, list) and prompt.recent[-1] in refs and all(ref in prompt.recent for ref in refs)
+                and isinstance(text, str) and 0 < len(text.strip()) <= 80
+                and all(text.strip() != entry.text for entry in summary)):
+            recent_text = text.strip()
     return BriefingResult(
+        recentText=recent_text,
         summary=summary,
         suggestions=[] if question else _suggestions(output["suggestions"], prompt),
         question=question,
@@ -299,7 +330,10 @@ async def call_model(system: str, text: str, schema: dict) -> dict:
 
 async def generate_briefing(context: BriefingContext) -> BriefingResult:
     prompt = Prompt(context)
-    output = await call_model(SYSTEM, prompt.text, SCHEMA)
+    if prompt.recent:
+        output = await call_model(SYSTEM + RECENT_RULE, prompt.text, RECENT_SCHEMA)
+    else:
+        output = await call_model(SYSTEM, prompt.text, SCHEMA)
     try:
         return to_result(output, prompt, context)
     except (KeyError, TypeError, AttributeError):

@@ -249,6 +249,10 @@ h3 { margin-bottom: 4px; color: var(--soft); font-size: .85rem; font-weight: 600
 .block { margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--line); }
 .note { margin-bottom: 14px; padding: 10px 13px; border-radius: 9px; background: var(--warnbg); }
 .note .row { margin-top: 8px; }
+.recent .trail { margin: 8px 0 12px; display: flex; align-items: center; gap: 6px; }
+.recent .trail span { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.recent .trail span + span::before { content: '→ '; color: var(--soft); }
+.recent .trail span:last-child { font-weight: 700; }
 .summary li + li { margin-top: 10px; }
 
 .kind { display: inline-block; margin-right: 7px; padding: 0 6px; border: 1px solid var(--edge-line); border-radius: 5px; color: var(--soft); font-size: .72rem; font-weight: 500; }

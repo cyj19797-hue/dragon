@@ -32,7 +32,13 @@ class Answer(ContractModel):
     sourceId: Identifier
 
 
+class RecentStep(ContractModel):
+    sourceId: Identifier
+    line: int = Field(ge=1, le=500)
+
+
 class BriefingContext(ContractModel):
+    recent: list[RecentStep] = Field(default_factory=list, max_length=3)
     title: Text
     sources: list[Source] = Field(min_length=1, max_length=20)
     tasks: list[Task]
@@ -41,6 +47,14 @@ class BriefingContext(ContractModel):
     @model_validator(mode="after")
     def validate_references(self):
         source_ids = {source.id for source in self.sources}
+        sources = {source.id: source for source in self.sources}
+        for step in self.recent:
+            source = sources.get(step.sourceId)
+            if not source or source.kind not in ("app", "doc"):
+                raise ValueError("Unknown recent activity")
+            lines = source.evidence.split("\n")
+            if step.line > len(lines) or not lines[step.line - 1].strip() or (source.kind == "doc" and step.line != 1):
+                raise ValueError("Unknown activity line")
         if len(source_ids) != len(self.sources):
             raise ValueError("Duplicate source ID")
         if len({task.key for task in self.tasks}) != len(self.tasks):
@@ -85,6 +99,7 @@ class Question(ContractModel):
 
 
 class BriefingResult(ContractModel):
+    recentText: Annotated[str, StringConstraints(min_length=1, max_length=80, strip_whitespace=True)] | None = None
     summary: list[Summary] = Field(min_length=1, max_length=3)
     suggestions: list[Suggestion] = Field(max_length=3)
     question: Question | None
