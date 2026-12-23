@@ -3,8 +3,10 @@ import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
 import { listItems } from './briefing'
+import AllWorks from './AllWorks'
 import Activity from './flows/Activity'
 import Handover from './Handover'
+import { MAX_SECTIONS } from './workList'
 import Works, { toneOf } from './Works'
 
 export default function App({ api, missing, widget }: { api: IeoonApi; missing: string[]; widget: boolean }) {
@@ -21,6 +23,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const createPopover = useRef<HTMLDivElement>(null)
   const [all, setAll] = useState<WorkState[] | null>(null)
   const [opened, setOpened] = useState(false)
+  const [listing, setListing] = useState(false)
   const [resume, setResume] = useState(false)
   const wasOpened = useRef(false)
   const [folded, setFolded] = useState(false)
@@ -144,14 +147,22 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const selectError = error?.from === 'select' ? error.message : ''
   const work = state?.works.find(({ id }) => id === state.workId)
   const inside = opened && !!work
+  // 작업을 지워 섹션에 모두 들어가면 목록을 닫는다.
+  if (listing && state && state.works.length <= MAX_SECTIONS) setListing(false)
 
-  // 작업을 열면 돌아가기 버튼으로, 섹션으로 돌아오면 보던 섹션으로, 작업이 없으면 작업명 입력으로 포커스를 옮긴다.
+  // 작업을 열면 돌아가기 버튼으로, 첫 화면으로 돌아오면 보던 작업으로, 작업이 없으면 작업명 입력으로 포커스를 옮긴다.
   useEffect(() => {
     if (inside === wasOpened.current) return
     wasOpened.current = inside
     const target = inside ? '.back' : '[data-work][aria-current]'
     ;(document.querySelector<HTMLElement>(target) ?? document.getElementById('work-title'))?.focus()
   }, [inside])
+
+  function showList(next: boolean) {
+    // 누른 버튼이 사라지므로 화면을 먼저 바꾼 뒤 포커스를 옮긴다.
+    flushSync(() => setListing(next))
+    document.querySelector<HTMLElement>(next ? '.all .back' : '.show-all')?.focus()
+  }
 
   const createForm = <form className="create" onSubmit={handleCreate}>
     <label htmlFor="work-title">작업명</label>
@@ -185,8 +196,11 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
         <Handover key={work.id} api={api} missing={missing} state={state} title={work.title} tone={toneOf(state, work.id)}
           apply={apply} onHome={() => setOpened(false)} resume={resume && inside} onResumed={() => setResume(false)} />
       </div>}
-      {!inside && <>
-        <Works state={state} all={all} openingId={selectingId} disabled={pending} onOpen={(id, resume) => void handleOpen(id, resume)} />
+      {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError}
+        onOpen={id => void handleOpen(id)} onBack={() => showList(false)} />}
+      {!inside && !listing && <>
+        <Works state={state} all={all} openingId={selectingId} disabled={pending}
+          onOpen={(id, resume) => void handleOpen(id, resume)} onShowAll={() => showList(true)} />
         {selectError && <p className="toast error" role="alert">{selectError}</p>}
       </>}
     </>
@@ -202,7 +216,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
       <div className="controls">
         {!failed && <Activity hidden={inside || folded} />}
         {!failed && !!state?.works.length && <>
-          <button className="quiet" popoverTarget="create-work" hidden={inside || folded}>+ 새 작업</button>
+          <button className="quiet" popoverTarget="create-work" hidden={inside || listing || folded}>+ 새 작업</button>
           <div id="create-work" className="sheet" ref={createPopover} popover="auto"
             onToggle={event => { if (event.newState === 'open') event.currentTarget.querySelector('input')?.focus() }}>
             {createForm}

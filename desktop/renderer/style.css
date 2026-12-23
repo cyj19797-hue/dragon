@@ -53,7 +53,7 @@
 [hidden] { display: none !important; }
 h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 small { font-size: var(--text-small); }
 button, summary { cursor: pointer; }
 
@@ -108,7 +108,7 @@ main {
 .widget body { overflow: hidden; }
 .widget main { display: block; padding: 0; background: #f2f5ebcc; }
 .widget .panel { width: 100%; height: 100%; scrollbar-width: thin; background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
-.widget :is(.content, .opened, .works, .handover) { height: 100%; }
+.widget :is(.content, .opened, .works, .all, .handover) { height: 100%; }
 .widget .strip { position: absolute; z-index: 1; inset: 0 0 auto; height: 38px; pointer-events: none; app-region: drag; }
 .widget :is(.controls button, .back, .tabs button, .sheet) { app-region: no-drag; }
 
@@ -142,7 +142,7 @@ button:disabled { opacity: .5; cursor: default; }
 .text, .ops button { padding: 2px 0; background: none; border: 0; color: var(--go); text-decoration: underline; text-underline-offset: 3px; }
 :is(.text, .ops button):hover { color: var(--ink); }
 .row { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin-top: var(--gap-block); }
-input:not([type="checkbox"]) { min-width: 0; padding: 4px 11px; background: #fff; border: 1px solid var(--edge-line); border-radius: 8px; }
+input:not([type="checkbox"]), select { min-width: 0; padding: 4px 11px; background: #fff; border: 1px solid var(--edge-line); border-radius: 8px; }
 input[aria-invalid="true"] { border-color: var(--warn); }
 /* 기본 체크박스는 모서리를 바꿀 수 없어 직접 그린다. */
 input[type="checkbox"] { appearance: none; display: grid; flex: none; width: 19px; height: 19px; margin: 2px 0 0; background: #fff; border: 1px solid var(--soft); border-radius: 6px; cursor: pointer; }
@@ -192,6 +192,9 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   flex-grow: var(--grow, 2.4);
   min-width: var(--wide, 300px);
 }
+/* 최근순으로 고르면 같은 색이 이웃할 수 있어 경계를 긋는다. */
+.work[data-tone="0"] + .work[data-tone="0"], .work[data-tone="1"] + .work[data-tone="1"],
+.work[data-tone="2"] + .work[data-tone="2"], .work[data-tone="3"] + .work[data-tone="3"] { box-shadow: inset 1px 1px var(--edge-line); }
 .work-open { display: block; padding: 0; background: none; border: 0; text-align: left; }
 .work-open::after { content: ""; position: absolute; inset: 0; }
 .work-open:focus-visible { outline: 0; }
@@ -223,6 +226,26 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 [data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: #fff; }
 .about small { margin-top: 7px; }
 .toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 290px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
+
+/* 전체 작업 목록. 제목과 검색, 정렬은 그대로 두고 줄만 스크롤한다. 줄은 자료 카드와 같은 모양이다. */
+.all { display: flex; flex-direction: column; height: 470px; padding: 8px var(--pad-x) 0; }
+.all .back { margin-bottom: var(--gap-item); }
+.all h2 { margin: 0; }
+.all .row { flex: none; flex-wrap: nowrap; }
+.all .row, .all label { align-items: center; }
+.all input { flex: 1; }
+.all label { display: flex; flex: none; gap: var(--gap-item); color: var(--soft); font-size: var(--text-sub); }
+.all :is(input, select) { height: 32px; font-size: var(--text-sub); }
+.all select { color: var(--ink); cursor: pointer; }
+.all :is(.error, .none) { margin-top: var(--gap-block); }
+.all ul { flex: 1; min-height: 0; margin: var(--gap-block) calc(-1 * var(--pad-x)) 0; padding: 0 var(--pad-x) var(--pad-bottom); overflow: auto; scrollbar-width: thin; }
+.all li + li { margin-top: var(--gap-item); }
+.all li button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gap-title) var(--gap-block); align-items: baseline; width: 100%; padding: var(--card); background: #ffffff80; border-radius: 9px; text-align: left; }
+.all li button:hover { background: #fff; }
+.all li [aria-current] { background: #fff; border-color: var(--soft); }
+.all li [aria-disabled="true"] { cursor: progress; }
+.all li > button > span { color: var(--soft); }
+.all li small { color: var(--soft); text-align: right; white-space: nowrap; }
 
 .sheet h3 { margin: 0; font-size: var(--text-body); }
 .sheet p { color: var(--soft); font-size: var(--text-sub); }
