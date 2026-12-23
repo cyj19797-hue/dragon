@@ -208,7 +208,7 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
         const shown = page ? pages.get(page) : undefined
         if (shown && excerpt) {
           byWindow.set(key, { page, bundle, title })
-          web.push({ page: shown.id, title, origin: shown.origin, bundle, url: url ?? shown.url, excerpt })
+          web.push({ page: shown.id, title, origin: shown.origin, bundle, url: url ?? shown.url, scroll: shown.scroll, excerpt })
           return false
         }
         const real = documentPath(home, path)

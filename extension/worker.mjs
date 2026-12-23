@@ -1,4 +1,4 @@
-import { captureVisible } from "./capture.mjs";
+import { captureVisible, restoreScroll, watchScroll } from "./capture.mjs";
 import { allowedOrigins, errorState, originPatterns, pageUrl, sensitiveHost, sensitivePath, trimText } from "./rules.mjs";
 
 const local = "http://127.0.0.1:43127";
@@ -12,6 +12,8 @@ let queue = Promise.resolve();
 let permissionTimer;
 let settling;
 let settleTimer;
+let restores = [];
+const restored = new Set();
 
 function enqueue(task) {
   const result = queue.then(task);
@@ -69,6 +71,7 @@ async function refresh(view, token, capturing = false) {
     return false;
   }
 
+  restores = Array.isArray(data.restores) ? data.restores : [];
   const session = {
     workId: data.workId ?? null,
     title: typeof data.title === "string" ? data.title : "",
@@ -125,6 +128,17 @@ async function capture(view, token, tabId) {
     await fail(view, "permission", "activity");
     return;
   }
+  const pageKey = await digest(tab.url.split("#")[0]);
+  const restore = restores.find(item => item.pageKey === pageKey && !restored.has(item.id));
+  if (restore) {
+    restored.add(restore.id);
+    // 맨 위의 화면을 마지막 위치로 덮어쓰지 않게 이번에는 읽지 않는다. 이동이 끝나면 스크롤 알림으로 읽는다.
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: watchScroll });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: restoreScroll, args: [tab.url, restore] });
+    } catch { /* 그사이 닫혔거나 이동했다. */ }
+    return;
+  }
   if (!chosen) {
     const seen = await digest(`${tab.id} ${tab.url}`);
     if (settling?.key !== seen) settling = { key: seen, at: Date.now() };
@@ -137,6 +151,7 @@ async function capture(view, token, tabId) {
   const active = await currentTab();
   if (active?.id !== tab.id || active.url !== tab.url) return;
   let injection;
+  chrome.scripting.executeScript({ target: { tabId: tab.id }, func: watchScroll }).catch(() => {});
   try {
     [injection] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
@@ -155,7 +170,6 @@ async function capture(view, token, tabId) {
     return;
   }
   // 스크롤하거나 문서 안에서 이동하면 같은 문서라도 보이는 글이 달라진다.
-  const pageKey = await digest(tab.url.split("#")[0]);
   const captured = await digest(JSON.stringify([injection.documentId, pageKey, excerpt]));
   if (run.captured === captured) return;
 
@@ -173,6 +187,7 @@ async function capture(view, token, tabId) {
     exact: !new URL(tab.url).search,
     title: trimText(injection.result.title, 300) || url.hostname,
     excerpt,
+    scroll: injection.result.scroll,
     capturedAt
   });
   if (error || !data?.sourceId || !Number.isInteger(data.revision)) {
@@ -301,6 +316,10 @@ async function command(message) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === "scrolled" && sender.id === chrome.runtime.id && sender.tab?.active) {
+    captureTab(sender.tab.id);
+    return;
+  }
   if (sender.url !== chrome.runtime.getURL("popup.html") || !message) return;
   enqueue(() => command(message)).then(() => respond(true), () => respond(false));
   return true;

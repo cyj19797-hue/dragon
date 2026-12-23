@@ -7,6 +7,7 @@ import type { Briefing, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
 import { mockState } from './mockState'
 import { mockWorks } from './mockWorks'
+import type { Scroll } from './place'
 import { describePlace, type Place } from './places'
 import { excerpt, hashLines, readSourceFile } from './sourceFile'
 import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
@@ -253,7 +254,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     windows: { app: string; bundle: string; title: string; url?: string }[]
     paths: string[]
     docs?: { path: string; bundle: string; place?: Place; excerpt?: string[] }[]
-    web?: { page: string; title: string; origin: string; bundle: string; url?: string; excerpt: string[] }[]
+    web?: { page: string; title: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerpt: string[] }[]
     recent?: { path?: string; page?: string; bundle: string; title: string }[]
     lastActiveAt: string
   }): string {
@@ -281,7 +282,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
         docs.push({ id: sourceId, path, bundle, ...(last && { place: last }), ...(found && { excerptAt }) })
       }
     }
-    for (const { page, title, origin, bundle, url, excerpt: found } of seen.slice(-maxWeb)) {
+    for (const { page, title, origin, bundle, url, scroll, excerpt: found } of seen.slice(-maxWeb)) {
       const known = web.find(item => item.page === page && sources.some(({ id }) => id === item.id))
       // 오래된 페이지부터 새 페이지로 바꾼다.
       if (!known && web.length >= maxWeb) {
@@ -293,7 +294,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       const sourceId = known?.id ?? randomUUID()
       const source = { id: sourceId, kind: 'web' as const, title, evidence: clipEvidence([title, ...found]), canOpen: true }
       sources = known ? sources.map(item => item.id === sourceId ? source : item) : [...sources, source]
-      web = [...web.filter(item => item.id !== sourceId), { id: sourceId, page, origin, bundle, ...(url && { url }), excerptAt }]
+      web = [...web.filter(item => item.id !== sourceId), { id: sourceId, page, origin, bundle, ...(url && { url }), ...(scroll && { scroll }), excerptAt }]
     }
     for (const bundle of new Set(windows.map(item => item.bundle))) {
       const used = windows.filter(item => item.bundle === bundle)

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { findImported, isPlace, readPlace, splitPlace, type Place } from './places'
+import { isScroll, type Scroll } from './place'
 import { redact } from './redact'
 import { readChromeAddress } from './webAddress'
 import { readWindowsFront } from './windows'
@@ -36,6 +37,8 @@ export interface Page {
   origin: string
   title: string
   excerpt: string
+  /** 마지막으로 보던 스크롤 위치와 그때의 페이지 길이. */
+  scroll?: Scroll
   /** 물음표 뒤가 없어 그대로 다시 열 수 있는 주소. */
   url?: string
   at: number
@@ -140,7 +143,7 @@ const isEntry = (value: unknown): value is Entry => {
 const isPage = (value: unknown): value is Page => {
   const page = value as Page | null
   return typeof page === 'object' && page !== null && [page.id, page.origin, page.title, page.excerpt].every(text => typeof text === 'string') &&
-    (page.url === undefined || typeof page.url === 'string') && Number.isFinite(page.at)
+    (page.url === undefined || typeof page.url === 'string') && (page.scroll === undefined || isScroll(page.scroll)) && Number.isFinite(page.at)
 }
 
 interface Options {

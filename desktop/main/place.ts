@@ -21,3 +21,13 @@ export function describePlace({ unit, at, of, name }: Place) {
   const total = of && of >= at ? ` (전체 ${of}${unit === 'slide' ? '장' : '쪽'})` : ''
   return unit === 'slide' ? `${at}번 슬라이드${total}` : `${at}쪽${total}`
 }
+
+/** 웹페이지에서 보던 스크롤 위치와 그때의 페이지 길이. */
+export interface Scroll {
+  y: number
+  height: number
+}
+export const isScroll = (value: unknown): value is Scroll => {
+  const { y, height } = (value ?? {}) as Scroll
+  return [y, height].every(size => Number.isSafeInteger(size) && size >= 0 && size < 1e8) && height > 0
+}

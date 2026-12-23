@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
@@ -31,6 +32,9 @@ export function safeAddress(value: unknown) {
     return undefined
   }
 }
+
+/** 확장(extension/worker.mjs)이 페이지를 구분하는 값과 같다. */
+export const pageKeyOf = (address: string) => createHash('sha256').update(address.split('#')[0]).digest('hex').slice(0, 32)
 
 const readable = 'com.google.Chrome'
 let refused = false

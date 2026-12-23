@@ -18,6 +18,7 @@ async function worker(t) {
   let alarmListener;
   let tabs = [];
   let injection;
+  const injected = [];
   const event = { addListener() {} };
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const chrome = {
@@ -35,13 +36,14 @@ async function worker(t) {
       onAdded: { addListener(listener) { permissionListener = listener; } }
     },
     runtime: {
+      id: "test",
       getURL(path) { return extensionUrl + path; },
       onMessage: { addListener(listener) { messageListener = listener; } }
     },
     tabs: { async query() { return tabs; }, onActivated: event, onUpdated: event },
     windows: { onFocusChanged: event },
     alarms: { create() {}, onAlarm: { addListener(listener) { alarmListener = listener; } } },
-    scripting: { async executeScript() { return [injection]; } }
+    scripting: { async executeScript({ func, args }) { injected.push([func.name, args]); return [injection]; } }
   };
   const previousChrome = Object.getOwnPropertyDescriptor(globalThis, "chrome");
   Object.defineProperty(globalThis, "chrome", { configurable: true, value: chrome });
@@ -64,7 +66,7 @@ async function worker(t) {
     assert.equal(accepted, true);
   };
   return {
-    send, saved, requests,
+    send, saved, requests, injected,
     grant(origins = [pattern]) {
       for (const origin of origins) granted.add(origin);
       permissionListener({ origins });
@@ -74,6 +76,7 @@ async function worker(t) {
       tabs = [{ id: 1, url, status: "complete", incognito: false }];
       injection = { documentId, result: { title: "예제", excerpt } };
     },
+    scrolled() { messageListener({ type: "scrolled" }, { id: "test", tab: { id: 1, active: true } }, () => {}); },
     alarm() { alarmListener({ name: "visible" }); },
     flush: () => send({ type: "test-barrier" })
   };
@@ -223,4 +226,28 @@ test("모든 사이트를 골라도 스친 페이지와 민감한 사이트는 �
     await visit(url);
   }
   assert.equal(sent().length, 1);
+});
+
+test("다시 연 페이지는 마지막 위치로 한 번만 내리고 맨 위 화면으로 덮어쓰지 않는다", async t => {
+  const app = await worker(t);
+  app.grant();
+  const running = { ...session, sessionId: "kept", recording: true, run: { origins: [site], all: false } };
+  app.show(`${site}/lesson`, "보던 곳");
+  app.setSession(running);
+  app.scrolled();
+  await app.flush();
+  const sent = () => app.requests.filter(({ path }) => path === "/activity");
+  const { pageKey } = sent()[0].body;
+  app.show(`${site}/lesson`, "맨 위", "doc2");
+  app.setSession({ ...running, restores: [{ id: "r1", pageKey, y: 900, height: 4000 }] });
+  app.alarm();
+  await app.flush();
+  const moves = () => app.injected.filter(([name]) => name === "restoreScroll");
+  assert.deepEqual(moves()[0][1][1], { id: "r1", pageKey, y: 900, height: 4000 });
+  assert.equal(sent().length, 1);
+  app.show(`${site}/lesson`, "보던 곳", "doc2");
+  app.scrolled();
+  await app.flush();
+  assert.equal(moves().length, 1);
+  assert.equal(sent().length, 2);
 });

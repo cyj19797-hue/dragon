@@ -72,5 +72,40 @@ export function captureVisible(expectedUrl) {
 
   visit(document.body, viewport, false);
   if (!excerpt) visit(document.body, viewport, true);
-  return excerpt ? { title: document.title.slice(0, 300), excerpt: excerpt.slice(0, 500) } : null;
+  return excerpt ? {
+    title: document.title.slice(0, 300), excerpt: excerpt.slice(0, 500),
+    scroll: { y: Math.max(0, Math.round(scrollY)), height: document.documentElement.scrollHeight }
+  } : null;
+}
+
+// 스크롤이 멈추면 워커에 알린다. 위치나 글은 여기서 보내지 않는다.
+export function watchScroll() {
+  if (globalThis.ieoonWatching) return;
+  globalThis.ieoonWatching = true;
+  let timer;
+  addEventListener("scroll", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      // 확장을 새로 불러오면 이전 연결은 끊긴다.
+      try { chrome.runtime.sendMessage({ type: "scrolled" }).catch(() => {}); } catch { /* 무시한다. */ }
+    }, 700);
+  }, { passive: true });
+}
+
+// 마지막으로 보던 위치로 내려간다. 늦게 그려지는 페이지를 기다리되 사용자가 움직이면 바로 그만둔다.
+export function restoreScroll(expectedUrl, { y, height }) {
+  if (location.href !== expectedUrl) return;
+  const until = Date.now() + 6000;
+  let stopped = false;
+  const stop = () => { stopped = true; };
+  for (const name of ["wheel", "touchstart", "keydown", "mousedown"]) addEventListener(name, stop, { once: true, passive: true });
+  const move = () => {
+    if (stopped) return;
+    const now = document.documentElement.scrollHeight;
+    // 창 너비가 달라 길이가 바뀌었으면 같은 비율의 위치로 간다.
+    const target = Math.round(Math.abs(now - height) < 50 ? y : y * now / height);
+    if (Math.abs(scrollY - target) > 4) scrollTo({ top: target, behavior: "instant" });
+    if (Date.now() < until) setTimeout(move, 300);
+  };
+  move();
 }

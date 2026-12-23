@@ -1,4 +1,5 @@
 import type { Briefing, TaskPatch, WorkState } from '../shared/state'
+import { isScroll, type Scroll } from './place'
 import { isPlace, type Place } from './places'
 
 export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
@@ -9,7 +10,7 @@ export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   /** 내용을 읽지 않는 문서의 실제 경로, 쓰던 앱, 마지막 위치. */
   docs?: { id: string; path: string; bundle: string; place?: Place; excerptAt?: number }[]
   /** 확장이 읽은 웹페이지의 식별값과 주소. 화면에는 보내지 않는다. */
-  web?: { id: string; page: string; origin: string; bundle: string; url?: string; excerptAt?: number }[]
+  web?: { id: string; page: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerptAt?: number }[]
 }
 export interface WorkIndex extends Pick<WorkState, 'works' | 'workId'> {
   version: 1
@@ -54,7 +55,7 @@ const checkData = shape({
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
   apps: optional(list(shape({ id: isText, bundle: isText, url: optional(isText) }))),
   docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace), excerptAt: optional(isCount) }))),
-  web: optional(list(shape({ id: isText, page: isText, origin: isText, bundle: isText, url: optional(isText), excerptAt: optional(isCount) }))), lastActiveAt: optional(isText),
+  web: optional(list(shape({ id: isText, page: isText, origin: isText, bundle: isText, url: optional(isText), scroll: optional(isScroll), excerptAt: optional(isCount) }))), lastActiveAt: optional(isText),
   tasks: list(shape({
     key: isText, action: isText, evidenceHash: isText,
     status: oneOf('open', 'done', 'dismissed'), userEdited: isFlag

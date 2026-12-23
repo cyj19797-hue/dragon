@@ -3,6 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { redactBody } from './excerpts'
 import type { Activity } from './activity'
+import { isScroll, type Scroll } from './place'
 import { isSensitiveHost, isSensitivePath } from './webAddress'
 import { writeJson } from './workStore'
 
@@ -12,6 +13,7 @@ const codeMs = 60_000
 const maxTries = 5
 const maxBody = 16_384
 const maxReceipts = 200
+const maxRestores = 20
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex')
 
@@ -58,12 +60,14 @@ export function createWebReceiver({ activity, file, port = 43127, notify = () =>
     }
   }
   let revision = 0
+  let restores: (Scroll & { id: string; pageKey: string; until: number })[] = []
 
   function handle(method: string, path: string, body: Record<string, unknown>): [number, object?] {
     if (path === '/session' && method === 'GET') {
       const recording = !!run && activity.reads()
       return [200, {
         workId: 'auto', title: '자동 기록', origins: activity.origins(), all: activity.allSites(), sessionId: run?.id ?? null, recording,
+        restores: restores.filter(({ until }) => until > Date.now()).map(({ id, pageKey, y, height }) => ({ id, pageKey, y, height })),
         run: run ? { origins: run.origins, all: run.all } : null
       }]
     }
@@ -89,7 +93,7 @@ export function createWebReceiver({ activity, file, port = 43127, notify = () =>
       return [200, { recording: false }]
     }
     if (body.workId !== 'auto') return [409]
-    const { eventId, url: address, pageKey, exact, title, excerpt, capturedAt } = body
+    const { eventId, url: address, pageKey, exact, title, excerpt, scroll, capturedAt } = body
     let url: URL
     try {
       url = new URL(address as string)
@@ -106,7 +110,7 @@ export function createWebReceiver({ activity, file, port = 43127, notify = () =>
     const known = run.receipts.get(eventId)
     if (known) return [200, known]
     // 가린 글만 저장한다.
-    if (!activity.addPage({ id: pageKey, origin: url.origin, title, excerpt: redactBody(excerpt), ...(exact === true && { url: url.href }) })) return [422]
+    if (!activity.addPage({ id: pageKey, origin: url.origin, title, excerpt: redactBody(excerpt), ...(isScroll(scroll) && { scroll }), ...(exact === true && { url: url.href }) })) return [422]
     const receipt = { sourceId: pageKey, revision: ++revision }
     run.receipts.set(eventId, receipt)
     if (run.receipts.size > maxReceipts) run.receipts.delete(run.receipts.keys().next().value!)
@@ -200,6 +204,10 @@ export function createWebReceiver({ activity, file, port = 43127, notify = () =>
       code = { value: String(randomInt(0, 1_000_000)).padStart(6, '0'), until: Date.now() + codeMs, tries: 0 }
       setTimeout(notify, codeMs + 100).unref()
       return code.value
+    },
+    /** 곧 열 페이지를 마지막으로 보던 위치로 내려 달라고 확장에 부탁한다. */
+    restore(pageKey: string, { y, height }: Scroll) {
+      restores = [...restores.filter(item => item.pageKey !== pageKey), { id: randomUUID(), pageKey, y, height, until: Date.now() + 30_000 }].slice(-maxRestores)
     },
     /** 사이트 허용을 거두면 진행 중인 기록도 끝낸다. */
     endRun() {
