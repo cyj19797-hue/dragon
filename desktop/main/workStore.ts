@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { Task, WorkState } from '../shared/state'
+import type { Briefing, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
 import { mockState } from './mockState'
 import { excerpt, hashLines, readSourceFile } from './sourceFile'
@@ -219,6 +219,19 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return getState()
   }
 
+  function getWork(target: unknown) {
+    const { id, data } = requireWork(target)
+    return { id, title: works.find(work => work.id === id)?.title ?? '', data }
+  }
+
+  /** 분석 결과를 저장한다. 자료와 할 일은 바꾸지 않으므로 버전도 그대로다. */
+  function saveBriefing(briefing: Briefing, mode: 'mock' | 'live') {
+    const { id, data } = requireWork(briefing.workId)
+    const next: WorkData = { ...data, briefing, mode, briefingAt: new Date().toISOString() }
+    write(dataFile(id), next)
+    dataById.set(id, next)
+  }
+
   /** 기록 중인 모든 작업의 파일 경로. */
   function watchedPaths() {
     return [...new Set([...dataById.values()].flatMap(({ paused, files }) => paused ? [] : files ?? []).map(({ path }) => path))]
@@ -247,7 +260,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, createWork, selectWork, requireRecording, getFiles, addFiles, updateTask, watchedPaths, refreshFiles }
+  return { getState, createWork, selectWork, requireRecording, getFiles, addFiles, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

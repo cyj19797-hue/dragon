@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
+import { createAnalysis } from './analysis'
 import { startBackground } from './background'
 import { mockState } from './mockState'
 import { openSources } from './openSources'
 import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
+import { checkAnalysis } from './smokeAnalysis'
 import { checkBackground } from './smokeBackground'
 import { checkOpenSources } from './smokeOpen'
 import { checkTasks } from './smokeTasks'
@@ -55,6 +57,11 @@ function refresh(paths?: string[]) {
   if (!store.refreshFiles(paths)) return
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('state:changed', store.getState())
 }
+
+// 인증 창을 만들기 전까지는 개발용 환경 변수로만 서버를 정한다.
+const analysis = createAnalysis(getStore, () => ({
+  url: process.env.IEOON_SERVER_URL ?? 'http://127.0.0.1:8000', token: process.env.IEOON_ACCESS_TOKEN ?? ''
+}))
 
 function registerFiles(id: unknown, paths: string[]) {
   const state = getStore().addFiles(id, paths)
@@ -237,8 +244,9 @@ async function openWindow() {
       await loaded
     }
     await checkTasks(win, dataDir, reopen)
+    await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, onChange, background, updateTask, storage, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, onChange, background, updateTask, analyze, storage, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -294,6 +302,14 @@ async function main() {
   ipcMain.handle('task:update', (event, id: unknown, key: unknown, patch: unknown) => {
     assertMainFrame(event)
     return getStore().updateTask(id, key, patch)
+  })
+  ipcMain.handle('analysis:preview', (event, id: unknown, sourceIds: unknown) => {
+    assertMainFrame(event)
+    return analysis.preview(id, sourceIds)
+  })
+  ipcMain.handle('analysis:run', (event, previewId: unknown) => {
+    assertMainFrame(event)
+    return analysis.analyze(previewId)
   })
   ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)

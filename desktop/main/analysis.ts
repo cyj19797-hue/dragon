@@ -1,0 +1,144 @@
+import { net } from 'electron'
+import { randomUUID } from 'node:crypto'
+import type { AnalysisError, AnalysisPayload, Briefing, Preview } from '../shared/state'
+import { redact } from './redact'
+import { isBriefing } from './workSchema'
+import type { WorkStore } from './workStore'
+
+const maxText = 500
+const maxBody = 64 * 1024
+const timeoutMs = 25_000
+const messages = {
+  UNAUTHORIZED: '인증을 갱신해 주세요.',
+  INVALID_INPUT: '자료를 다시 선택해 주세요.',
+  RATE_LIMITED: '잠시 기다린 뒤 다시 시도해 주세요.',
+  INVALID_MODEL_OUTPUT: '다시 분석해 주세요.',
+  AI_UNAVAILABLE: 'AI를 사용할 수 없어요. 잠시 후 다시 시도해 주세요.',
+  TIMEOUT: '분석 시간이 초과됐어요. 나중에 다시 시도해 주세요.',
+  OUTDATED: '기록이 바뀌었어요. 보낼 내용을 다시 확인해 주세요.',
+  SAVE_FAILED: '분석 결과를 저장하지 못했어요. 저장 공간을 확인해 주세요.'
+}
+type Code = keyof typeof messages
+const codeByStatus: Record<number, Code> = {
+  401: 'UNAUTHORIZED', 422: 'INVALID_INPUT', 429: 'RATE_LIMITED', 502: 'INVALID_MODEL_OUTPUT', 504: 'TIMEOUT'
+}
+const fail = (code: Code): AnalysisError => ({ error: { code, message: messages[code] } })
+const clip = (text: string) => Array.from(redact(text).trim()).slice(0, maxText).join('')
+
+export interface ServerConfig {
+  url: string
+  token: string
+}
+
+/** 토큰과 자료를 보내므로 HTTPS만 쓴다. 개발용으로 이 PC의 서버만 예외로 둔다. */
+function endpoint(base: string) {
+  const url = new URL('/api/briefing', base)
+  const local = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+  if (url.protocol !== 'https:' && !local) throw new Error('HTTPS 주소가 필요해요.')
+  return url.href
+}
+
+/** 형식이 맞아도 보내지 않은 자료를 근거로 들거나 버전이 다르면 쓰지 않는다. */
+function checkBriefing(value: unknown, payload: AnalysisPayload): Briefing | null {
+  if (!isBriefing(value)) return null
+  const { workId, revision, tasksRevision, summary, suggestions, question } = value
+  if (workId !== payload.workId || revision !== payload.revision || tasksRevision !== payload.tasksRevision) return null
+  const sent = new Set(payload.sources.map(({ id }) => id))
+  const grounded = (ids: string[]) => ids.length > 0 && new Set(ids).size === ids.length && ids.every(id => sent.has(id))
+  const filled = (...texts: string[]) => texts.every(text => text.trim() && Array.from(text).length <= maxText)
+  if (summary.length < 1 || summary.length > 3 || suggestions.length > 3) return null
+  if (!summary.every(item => grounded(item.sourceIds) && filled(item.text))) return null
+  if (!suggestions.every(item => grounded(item.sourceIds) && filled(item.key, item.evidenceHash, item.action, item.reason))) return null
+  if (new Set(suggestions.map(({ key }) => key)).size !== suggestions.length) return null
+  if (question && (suggestions.length || !filled(question.id, question.text) ||
+    !grounded(question.options.map(({ sourceId }) => sourceId)) || !question.options.every(({ label }) => filled(label)))) return null
+  // 약속하지 않은 필드는 저장하지 않는다.
+  return {
+    workId, revision, tasksRevision,
+    summary: summary.map(({ text, sourceIds }) => ({ text, sourceIds })),
+    suggestions: suggestions.map(({ key, evidenceHash, action, reason, sourceIds }) => ({ key, evidenceHash, action, reason, sourceIds })),
+    question: question && {
+      id: question.id, text: question.text, options: question.options.map(({ sourceId, label }) => ({ sourceId, label }))
+    }
+  }
+}
+
+export function createAnalysis(getStore: () => WorkStore, getConfig: () => ServerConfig) {
+  // 마지막 미리보기만 보낼 수 있다. 보여 준 내용과 보내는 내용이 같도록 payload를 Main에 둔다.
+  let pending: Preview | undefined
+
+  function preview(target: unknown, sourceIds: unknown): Preview {
+    pending = undefined
+    const { id, title, data } = getStore().getWork(target)
+    if (!Array.isArray(sourceIds) || !sourceIds.length) throw new Error('보낼 자료를 골라 주세요.')
+    const sources = data.sources.filter(source => sourceIds.includes(source.id))
+    if (sources.length !== new Set(sourceIds).size) throw new Error('등록된 자료가 아니에요.')
+    const picked = new Set(sources.map(source => source.id))
+    const payload: AnalysisPayload = {
+      workId: id, revision: data.revision, tasksRevision: data.tasksRevision, title: clip(title) || '제목 없음',
+      sources: sources.map(source => ({
+        id: source.id, kind: source.kind, title: clip(source.title) || '제목 없음', evidence: clip(source.evidence)
+      })),
+      tasks: data.tasks.map(({ key, action, evidenceHash, status, userEdited }) =>
+        ({ key, action: clip(action), evidenceHash, status, userEdited })),
+      answers: data.answers.filter(({ sourceId }) => picked.has(sourceId))
+        .map(({ questionId, sourceId }) => ({ questionId, sourceId }))
+    }
+    if (Buffer.byteLength(JSON.stringify(payload)) > maxBody) throw new Error('보낼 내용이 너무 많아요. 자료를 줄여 주세요.')
+    pending = { previewId: randomUUID(), payload }
+    return pending
+  }
+
+  const isCurrent = ({ workId, revision, tasksRevision }: AnalysisPayload) => {
+    try {
+      const { data } = getStore().getWork(workId)
+      return data.revision === revision && data.tasksRevision === tasksRevision
+    } catch {
+      return false
+    }
+  }
+
+  /** 사용자가 승인한 미리보기를 한 번만 보낸다. 실패하면 이전 요약을 그대로 둔다. */
+  async function analyze(previewId: unknown): Promise<Briefing | AnalysisError> {
+    if (!pending || pending.previewId !== previewId) return fail('OUTDATED')
+    const { payload } = pending
+    pending = undefined
+    if (!isCurrent(payload)) return fail('OUTDATED')
+    const { url, token } = getConfig()
+    if (!token) return fail('UNAUTHORIZED')
+
+    let mode: string | null
+    let body: unknown
+    try {
+      const response = await net.fetch(endpoint(url), {
+        method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs)
+      })
+      if (response.status !== 200) return fail(codeByStatus[response.status] ?? 'AI_UNAVAILABLE')
+      mode = response.headers.get('X-Briefing-Mode')
+      const text = await response.text()
+      try {
+        body = JSON.parse(text)
+      } catch {
+        return fail('INVALID_MODEL_OUTPUT')
+      }
+    } catch (error) {
+      // 오류 객체에는 서버 주소가 들어 있을 수 있어 종류만 구분한다.
+      return fail(error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'AI_UNAVAILABLE')
+    }
+    const briefing = checkBriefing(body, payload)
+    // 고정 응답인지 실제 AI인지 모르면 구분해 표시할 수 없으므로 쓰지 않는다.
+    if (!briefing || (mode !== 'mock' && mode !== 'live')) return fail('INVALID_MODEL_OUTPUT')
+    // 기다리는 동안 자료나 할 일이 바뀌었거나 작업이 지워졌으면 늦은 응답이다.
+    if (!isCurrent(payload)) return fail('OUTDATED')
+    try {
+      getStore().saveBriefing(briefing, mode)
+    } catch {
+      return fail('SAVE_FAILED')
+    }
+    return briefing
+  }
+
+  return { preview, analyze }
+}

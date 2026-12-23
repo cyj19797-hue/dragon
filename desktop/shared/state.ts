@@ -57,3 +57,17 @@ export interface OpenResult {
   opened: string[]
   failed: string[]
 }
+
+/** 외부 서버로 보내는 내용 전체. 경로, 주소, 인증정보는 넣지 않는다. */
+export interface AnalysisPayload extends Version, Pick<WorkState, 'sources' | 'tasks' | 'answers'> {
+  title: string
+}
+
+export interface Preview {
+  previewId: string
+  payload: AnalysisPayload
+}
+
+export interface AnalysisError {
+  error: { code: string; message: string }
+}

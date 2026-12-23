@@ -1,4 +1,4 @@
-import type { TaskPatch, WorkState } from '../shared/state'
+import type { Briefing, TaskPatch, WorkState } from '../shared/state'
 
 export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   /** 파일 자료의 실제 경로와 줄별 지문. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
@@ -28,6 +28,17 @@ const checkIndex = shape({
   version: oneOf(1), works: list(shape({ id: isId, title: isText })), workId: nullable(isText)
 })
 
+const checkBriefing = shape({
+  ...version, workId: isText,
+  summary: list(shape({ text: isText, sourceIds: list(isText) })),
+  suggestions: list(shape({
+    key: isText, action: isText, evidenceHash: isText, reason: isText, sourceIds: list(isText)
+  })),
+  question: nullable(shape({
+    id: isText, text: isText, options: list(shape({ sourceId: isText, label: isText }))
+  }))
+})
+
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
   sources: list(shape({ id: isText, kind: oneOf('file', 'web'), title: isText, evidence: isText })),
@@ -38,17 +49,12 @@ const checkData = shape({
   })),
   answers: list(shape({ questionId: isText, sourceId: isText })),
   briefingAt: nullable(isText), mode: oneOf('mock', 'live', null),
-  briefing: nullable(shape({
-    ...version, workId: isText,
-    summary: list(shape({ text: isText, sourceIds: list(isText) })),
-    suggestions: list(shape({
-      key: isText, action: isText, evidenceHash: isText, reason: isText, sourceIds: list(isText)
-    })),
-    question: nullable(shape({
-      id: isText, text: isText, options: list(shape({ sourceId: isText, label: isText }))
-    }))
-  }))
+  briefing: nullable(checkBriefing)
 })
+
+export function isBriefing(value: unknown): value is Briefing {
+  return checkBriefing(value)
+}
 
 export function isTaskPatch(value: unknown): value is TaskPatch {
   if (!shape({ action: optional(isText), status: optional(oneOf('open', 'done', 'dismissed')) })(value)) return false
