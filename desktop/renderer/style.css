@@ -34,7 +34,7 @@
   --pad-bottom: 20px;
   --card: 12px 14px;
   /* 종류 배지와 이름 묶음(.source-name)을 감싸는 상자의 여백. 라벨, 칩, 자료 카드, 동의 목록이 함께 쓴다. */
-  --source: 6px 12px;
+  --source: 5px 11px;
   /* 버튼 여백. 글씨는 모두 14px이고 크기로 순위를 나눈다. 이어하기(.main) 약 34px, 탭 같은 메뉴 약 32px, 나머지 약 30px. */
   --button-main: 5px 12px;
   --button: 3px 10px;
@@ -287,7 +287,7 @@ button.ref:hover { color: var(--ink); }
 .evidence details { background: #ffffffb8; border: 1px solid var(--line); border-radius: 8px; font-size: var(--text-sub); }
 .ref, .evidence summary, .sources li, .check { padding: var(--source); }
 .evidence li:has([open]) { flex-basis: 100%; }
-.evidence details p { padding: 0 var(--gap-block) var(--gap-item); color: var(--soft); }
+.evidence details p { padding: var(--source); padding-top: 0; color: var(--soft); }
 
 /* 펼치는 제목 줄 */
 summary { display: flex; align-items: center; gap: var(--gap-item); border-radius: 8px; list-style: none; }
