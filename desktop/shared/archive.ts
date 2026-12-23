@@ -19,21 +19,27 @@ export interface ArchiveItem {
 }
 
 export interface ArchiveGroup {
-  /** 날짜(2026-12-23)나 분류. 정해지지 않았으면 빈 글이다. */
+  /** 현지 연월(2026-12)이나 분류. 정해지지 않았으면 빈 글이다. */
   key: string
   items: ArchiveItem[]
 }
 
-function dayOf(at: string | null) {
+function monthOf(at: string | null) {
   if (!at) return ''
   const date = new Date(at)
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-')
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
 
-/** 날짜는 최근 것부터, 분류는 정해 둔 순서로 묶는다. 날짜나 분류가 없는 묶음은 마지막에 둔다. */
+/** 월은 최근 것부터, 분류는 정해 둔 순서로 묶는다. 날짜나 분류가 없는 묶음은 마지막에 둔다. */
 export function groupArchive(items: ArchiveItem[], by: 'date' | 'category'): ArchiveGroup[] {
-  const sorted = [...items].sort((a, b) => (Date.parse(b.at ?? '') || 0) - (Date.parse(a.at ?? '') || 0))
-  const keyOf = (item: ArchiveItem) => by === 'date' ? dayOf(item.at) : item.category ?? ''
-  const keys = by === 'date' ? [...new Set(sorted.map(keyOf))] : [...categories, '']
-  return keys.map(key => ({ key, items: sorted.filter(item => keyOf(item) === key) })).filter(group => group.items.length)
+  const time = (item: ArchiveItem) => item.at ? Date.parse(item.at) : -Infinity
+  const sorted = [...items].sort((a, b) => time(b) - time(a))
+  const groups = new Map<string, ArchiveItem[]>()
+  for (const item of sorted) {
+    const key = by === 'date' ? monthOf(item.at) : item.category ?? ''
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(item)
+  }
+  const keys = by === 'date' ? [...groups.keys()] : [...categories, '']
+  return keys.filter(key => groups.has(key)).map(key => ({ key, items: groups.get(key)! }))
 }

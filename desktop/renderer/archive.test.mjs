@@ -9,8 +9,14 @@ const items = [
 ]
 const shape = by => groupArchive(items, by).map(({ key, items }) => [key, items.map(({ id }) => id).join('')])
 
-test('날짜별은 최근 날짜부터, 날짜를 모르는 항목은 마지막에 둔다', () => {
-  assert.deepEqual(shape('date'), [['2026-12-23', 'c'], ['2026-12-22', 'da'], ['', 'b']])
+test('같은 달의 기록은 최신순으로 모으고 날짜가 없는 기록은 마지막에 둔다', () => {
+  assert.deepEqual(shape('date'), [['2026-12', 'cda'], ['', 'b']])
+})
+test('현지 자정에 연월을 바꾸고 다른 해의 같은 달은 구분한다', () => {
+  const dates = [new Date(2025, 11, 31, 23, 59), new Date(2026, 0, 1), new Date(2026, 11, 1)]
+  assert.deepEqual(groupArchive(dates.map(date => ({ at: date.toISOString() })), 'date').map(group => group.key),
+    ['2026-12', '2026-01', '2025-12'])
+  assert.deepEqual(groupArchive([], 'date'), [])
 })
 test('카테고리별은 정해 둔 순서로 묶고 미분류를 마지막에 둔다', () => {
   assert.deepEqual(shape('category'), [['학업', 'cd'], ['여행', 'a'], ['', 'b']])
