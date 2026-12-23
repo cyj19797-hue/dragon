@@ -10,16 +10,19 @@ export default function Tasks({ state, run, open, go }: FlowProps) {
   const update = (key: string, patch: { action?: string; status?: Item['status'] }) =>
     run((api, id) => api.updateTask(id, key, patch))
 
-  // 누른 항목이 사라져도 키보드 위치를 잃지 않게 목록으로 돌아온다.
-  async function setStatus(key: string, status: Item['status']) {
-    if (await update(key, { status })) list.current?.focus()
+  const setStatus = (key: string, status: Item['status']) => update(key, { status })
+
+  // 수정을 마치면 누르던 '수정' 버튼으로 돌아간다.
+  function closeEdit(key: string) {
+    setEditing(null)
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-edit="${CSS.escape(key)}"]`)?.focus())
   }
 
   async function save(event: FormEvent<HTMLFormElement>, item: Item) {
     event.preventDefault()
     const action = String(new FormData(event.currentTarget).get('action') ?? '').trim()
     if (!action) return
-    if (action === item.action || await update(item.key, { action })) setEditing(null)
+    if (action === item.action || await update(item.key, { action })) closeEdit(item.key)
   }
 
   const row = (item: Item, index: number) => <li key={item.key} className={index ? 'task' : 'task lead'}>
@@ -27,23 +30,23 @@ export default function Tasks({ state, run, open, go }: FlowProps) {
     <div>
       {editing === item.key
         ? <form className="edit" onSubmit={event => void save(event, item)}
-            onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setEditing(null) } }}>
+            onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeEdit(item.key) } }}>
             <input name="action" defaultValue={item.action} maxLength={500} required autoFocus aria-label="할 일 수정" />
             <button className="primary">저장</button>
-            <button type="button" onClick={() => setEditing(null)}>취소</button>
+            <button type="button" onClick={() => closeEdit(item.key)}>취소</button>
           </form>
         : <p className={index ? undefined : 'first'}>{item.action}</p>}
       {item.reason && <p className="why">{item.reason}</p>}
       <Evidence ids={item.sourceIds} sources={state.sources} />
       <div className="ops">
         {item.sourceIds.length > 0 && <button onClick={() => open(item.sourceIds)} aria-label={`${item.action} 자료 열기`}>자료 열기</button>}
-        <button onClick={() => setEditing(item.key)} aria-label={`${item.action} 수정`}>수정</button>
+        <button data-edit={item.key} onClick={() => setEditing(item.key)} aria-label={`${item.action} 수정`}>수정</button>
         <button onClick={() => void setStatus(item.key, 'dismissed')} aria-label={`${item.action} 삭제`}>삭제</button>
       </div>
     </div>
   </li>
 
-  return <div ref={list} tabIndex={-1}>
+  return <div ref={list}>
     {items.length > 0 ? <>
       <h3>먼저 할 일</h3>
       <ul>{row(items[0], 0)}</ul>

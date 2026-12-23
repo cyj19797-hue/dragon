@@ -13,6 +13,7 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
   // state는 다음 렌더링부터 반영되므로 연속 입력은 ref로 막는다.
   const busy = useRef(false)
   const shownId = useRef<string | null>(null)
+  const missedEvent = useRef(false)
   const createPopover = useRef<HTMLDivElement>(null)
 
   const show = useCallback((next: WorkState) => {
@@ -21,8 +22,10 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
   }, [])
 
   // forWork에서 시작한 요청의 응답은 그 작업을 보고 있을 때만, 더 오래된 상태가 아닐 때만 반영한다.
+  // 다른 작업의 상태가 오면 늦은 응답이다. 단, 그 작업을 지운 경우에는 다음 작업으로 넘어간다.
   const apply = useCallback((next: WorkState, forWork: string) => {
     if (shownId.current !== forWork) return
+    if (next.workId !== forWork && next.works.some(({ id }) => id === forWork)) return
     shownId.current = next.workId
     setState(now => now?.workId === next.workId &&
       (next.revision < now.revision || next.tasksRevision < now.tasksRevision) ? now : next)
@@ -41,8 +44,19 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
 
   useEffect(() => {
     void load()
-    return api.onChange(next => { if (!busy.current) show(next) })
+    return api.onChange(next => {
+      if (busy.current) missedEvent.current = true
+      else show(next)
+    })
   }, [api, load, show])
+
+  // 생성이나 전환 중에 온 변경 알림은 버리지 않고, 끝난 뒤 최신 상태를 다시 읽는다.
+  function release() {
+    busy.current = false
+    if (!missedEvent.current) return
+    missedEvent.current = false
+    api.getState().then(next => { if (!busy.current) show(next) }, () => {})
+  }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -61,9 +75,9 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
       form.reset()
       createPopover.current?.hidePopover()
     } catch {
-      setError({ from: 'create', message: '작업을 만들지 못했어요. 다시 시도해 주세요.' })
+      setError({ from: 'create', message: '작업을 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.' })
     } finally {
-      busy.current = false
+      release()
       setCreating(false)
     }
   }
@@ -79,9 +93,9 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
       show(await api.selectWork(id))
     } catch {
       shownId.current = previous
-      setError({ from: 'select', message: '작업을 바꾸지 못했어요. 다시 시도해 주세요.' })
+      setError({ from: 'select', message: '작업을 바꾸지 못했어요. 저장 파일이 손상됐거나 저장 공간이 부족할 수 있어요.' })
     } finally {
-      busy.current = false
+      release()
       setSelectingId(null)
     }
   }
@@ -105,38 +119,41 @@ export default function App({ api, missing }: { api: IeoonApi; missing: string[]
   let content
   if (failed) {
     content = <div className="body">
-      <h1>작업을 불러오지 못했어요</h1>
-      <p role="alert">이어온을 다시 연결해 주세요.</p>
+      <h1>저장된 작업을 불러오지 못했어요</h1>
+      <p role="alert">기존 파일은 그대로 두었어요. 저장 폴더를 확인한 뒤 다시 불러와 주세요.</p>
       <div className="row"><button className="primary" onClick={() => void load()}>다시 불러오기</button></div>
     </div>
   } else if (!state) {
     content = <p className="body" role="status">작업을 불러오는 중이에요.</p>
-  } else if (!work) {
-    content = <div className="body start">
-      <h1>어제의 나에게<br />인수인계받다.</h1>
-      <p>이어 갈 작업의 이름을 정하고 자료를 고르면 기록을 시작해요.</p>
-      {createForm}
-    </div>
   } else {
     content = <>
-      <header className="top">
-        <h1 className="hidden-text">{work.title}</h1>
+      {state.works.length > 0 && <header className="top">
+        {work && <h1 className="hidden-text">{work.title}</h1>}
         <div className="picker">
           <select id="work-select" aria-label="작업 선택" value={selectedId} aria-disabled={pending}
             aria-invalid={!!selectError} aria-describedby={selectError ? 'select-error' : undefined}
             onChange={event => void handleSelect(event.target.value)}>
+            {!selectedId && <option value="">작업을 선택하세요</option>}
             {state.works.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
           </select>
-          <button className="quiet" popoverTarget="create-work">+ 새 작업</button>
-          <div id="create-work" ref={createPopover} popover="auto"
-            onToggle={event => { if (event.newState === 'open') event.currentTarget.querySelector('input')?.focus() }}>
-            {createForm}
-          </div>
+          {work && <>
+            <button className="quiet" popoverTarget="create-work">+ 새 작업</button>
+            <div id="create-work" ref={createPopover} popover="auto"
+              onToggle={event => { if (event.newState === 'open') event.currentTarget.querySelector('input')?.focus() }}>
+              {createForm}
+            </div>
+          </>}
         </div>
         {selectError && <p id="select-error" className="error" role="alert">{selectError}</p>}
-      </header>
+      </header>}
       {selectingId ? <p className="body" role="status">작업을 불러오는 중이에요.</p>
-        : <Handover key={work.id} api={api} state={state} title={work.title} apply={apply} />}
+        : work ? <Handover key={work.id} api={api} missing={missing} state={state} title={work.title} apply={apply} />
+        : <div className="body start">
+          <h1>어제의 나에게<br />인수인계받다.</h1>
+          <p>{state.works.length > 0 ? '열 수 있는 작업이 없어요. 새 작업을 만들어 주세요.'
+            : '이어 갈 작업의 이름을 정하고 자료를 고르면 기록을 시작해요.'}</p>
+          {createForm}
+        </div>}
     </>
   }
 

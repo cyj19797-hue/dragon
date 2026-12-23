@@ -30,19 +30,18 @@ const isState = (value: unknown): value is WorkState =>
   typeof value === 'object' && value !== null && 'works' in value
 
 // preload에 있는 함수는 그대로 쓰고, 아직 없는 함수만 예시로 채운다.
-// 예시로 바꾼 할 일이나 답변은 Main이 모르므로, 작업을 오갈 때 사라지지 않게 예시 쪽 값을 덧씌운다.
+// 예시로 바꾼 할 일이나 요약은 Main이 모르므로, Main이 준 상태 위에 예시로 바꾼 항목만 덧씌운다.
 export function connect(native: Partial<IeoonApi> = {}, scene: string | null = null) {
   const example = createExample(scene)
   const names = Object.keys(example.api) as (keyof IeoonApi)[]
   const missing = names.filter(name => typeof native[name] !== 'function')
   if (!missing.length) return { api: native as IeoonApi, missing }
 
-  const switches = new Set<keyof IeoonApi>(['getState', 'selectWork', 'createWork'])
   const wrapped = names.filter(name => !missing.includes(name) && name !== 'onChange').map(name => {
     const call = native[name] as (...args: unknown[]) => Promise<unknown>
     return [name, async (...args: unknown[]) => {
       const result = await call(...args)
-      return isState(result) ? example.sync(result, switches.has(name)) : result
+      return isState(result) ? example.sync(result) : result
     }]
   })
   const api: IeoonApi = {
@@ -51,7 +50,7 @@ export function connect(native: Partial<IeoonApi> = {}, scene: string | null = n
     onChange(listener) {
       const stops = [
         example.api.onChange(listener),
-        native.onChange?.(state => listener(example.sync(state, false)))
+        native.onChange?.(state => listener(example.sync(state)))
       ]
       return () => stops.forEach(stop => stop?.())
     }

@@ -6,13 +6,14 @@ import { Kind } from './Evidence'
 interface Props {
   api: IeoonApi
   state: WorkState
+  refresh: () => Promise<void>
   onCancel: () => void
   onApprove: (previewId: string) => void
 }
 
 const STATUS = { open: '남음', done: '완료', dismissed: '삭제함' }
 
-export default function Consent({ api, state, onCancel, onApprove }: Props) {
+export default function Consent({ api, state, refresh, onCancel, onApprove }: Props) {
   const workId = state.workId!
   const [excluded, setExcluded] = useState<string[]>([])
   const [ready, setReady] = useState<{ key: string; previewId?: string; payload?: Payload } | null>(null)
@@ -22,28 +23,39 @@ export default function Consent({ api, state, onCancel, onApprove }: Props) {
   const key = JSON.stringify([workId, state.revision, state.tasksRevision, picked, attempt])
 
   useEffect(() => {
-    const [id, , , sourceIds] = JSON.parse(key) as [string, number, number, string[], number]
+    const [id, revision, tasksRevision, sourceIds] = JSON.parse(key) as [string, number, number, string[], number]
     if (!sourceIds.length) return
     let current = true
-    api.preview(id, sourceIds).then(
-      result => { if (current) setReady({ key, ...result }) },
-      () => { if (current) setReady({ key }) }
-    )
+    async function prepare() {
+      const result = await api.preview(id, sourceIds)
+      if (!current) return
+      const { payload } = result
+      const sent = payload.sources.map(source => source.id)
+      if (payload.workId === id && payload.revision === revision && payload.tasksRevision === tasksRevision &&
+        sent.length === sourceIds.length && sent.every(item => sourceIds.includes(item))) setReady({ key, ...result })
+      else {
+        // 그사이 기록이 바뀌었다. 최신 상태를 받으면 key가 바뀌어 미리보기를 다시 만든다.
+        await refresh()
+        if (current) setReady({ key })
+      }
+    }
+    prepare().catch(() => { if (current) setReady({ key }) })
     return () => { current = false }
-  }, [api, key])
+  }, [api, key, refresh])
 
   const preview = ready?.key === key ? ready : null
   const { payload, previewId } = preview ?? {}
-  const names = new Map(state.sources.map(({ id, title }) => [id, title]))
+  // 보낼 자료의 이름과 내용은 화면 상태가 아니라 실제로 전송할 payload에서 읽는다.
+  const sending = new Map(payload?.sources.map(source => [source.id, source]))
   return <>
     <p>동의하면 아래 내용만 AI 서버로 보내요. 파일 원본, 경로, 웹 주소는 보내지 않아요.</p>
     <fieldset>
       <legend>보낼 자료</legend>
-      {state.sources.map(({ id, kind, title, evidence }) => <label key={id} className="check">
+      {state.sources.map(source => sending.get(source.id) ?? source).map(({ id, kind, title, evidence }) => <label key={id} className="check">
         <input type="checkbox" checked={!excluded.includes(id)}
           onChange={({ target }) => setExcluded(ids => target.checked ? ids.filter(item => item !== id) : [...ids, id])} />
         <span><Kind kind={kind} /><b>{title}</b>
-          <span className="why">{payload?.sources.find(source => source.id === id)?.evidence ?? evidence}</span></span>
+          <span className="why">{evidence || '내용이 비어 있어요.'}</span></span>
       </label>)}
     </fieldset>
     {payload && <div className="sending">
@@ -52,7 +64,7 @@ export default function Consent({ api, state, onCancel, onApprove }: Props) {
         <dt>작업명</dt><dd>{payload.title}</dd>
         {payload.tasks.length > 0 && <><dt>할 일</dt><dd><ul>{payload.tasks.map(task =>
           <li key={task.key}>{task.action} ({STATUS[task.status]})</li>)}</ul></dd></>}
-        {payload.answers.length > 0 && <><dt>고른 답</dt><dd>{payload.answers.map(({ sourceId }) => names.get(sourceId) ?? sourceId).join(', ')}</dd></>}
+        {payload.answers.length > 0 && <><dt>고른 답</dt><dd>{payload.answers.map(({ sourceId }) => sending.get(sourceId)?.title ?? sourceId).join(', ')}</dd></>}
       </dl>
     </div>}
     <p className="why" role="status">{!picked.length ? '자료를 하나 이상 골라 주세요.' : !preview ? '보낼 내용을 준비하고 있어요.' : ''}</p>

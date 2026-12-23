@@ -2,12 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { IeoonApi } from '../bridge'
 import type { FlowProps } from '../Handover'
 import { toOrigin } from '../briefing'
+import FileButton from './FileButton'
 
-export default function Capture({ state, run, api, title }: FlowProps & { api: IeoonApi; title: string }) {
+export default function Capture({ state, run, files, api, title }: FlowProps & { api: IeoonApi; title: string }) {
   const [siteError, setSiteError] = useState('')
   const [pair, setPair] = useState<{ code: string; expiresAt: string } | 'failed' | null>(null)
   const [expired, setExpired] = useState(false)
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState<boolean | null>(null)
 
   useEffect(() => {
     if (!pair || pair === 'failed') return
@@ -21,7 +22,7 @@ export default function Capture({ state, run, api, title }: FlowProps & { api: I
     const origin = toOrigin(String(new FormData(form).get('site') ?? ''))
     if (!origin) return setSiteError('https로 시작하는 사이트 주소를 입력해 주세요.')
     setSiteError('')
-    if (state.origins.includes(origin) || await run((api, id) => api.setOrigins(id, [...state.origins, origin]))) form.reset()
+    if (state.origins.includes(origin) || await run((api, id, now) => api.setOrigins(id, [...now.origins, origin]))) form.reset()
   }
 
   async function requestCode() {
@@ -41,14 +42,14 @@ export default function Capture({ state, run, api, title }: FlowProps & { api: I
     </div>
     <div className="setting">
       <div><h3>파일</h3><p>{state.sources.filter(({ kind }) => kind === 'file').map(source => source.title).join(', ') || '고른 파일이 없어요.'}</p></div>
-      <button onClick={() => void run((api, id) => api.selectFiles(id))}>파일 선택</button>
+      <FileButton {...files} />
     </div>
     <div className="setting stack">
       <h3>허용 사이트</h3>
       {state.origins.length > 0 ? <ul className="sites">{state.origins.map(origin => <li key={origin}>
         {origin.replace('https://', '')}
         <button className="text" aria-label={`${origin} 허용 취소`}
-          onClick={() => void run((api, id) => api.setOrigins(id, state.origins.filter(item => item !== origin)))}>허용 취소</button>
+          onClick={() => void run((api, id, now) => api.setOrigins(id, now.origins.filter(item => item !== origin)))}>허용 취소</button>
       </li>)}</ul> : <p>아직 허용한 사이트가 없어요.</p>}
       <form className="edit" onSubmit={event => void addSite(event)} noValidate>
         <input name="site" autoComplete="off" placeholder="예: example.org" aria-label="허용할 사이트 주소"
@@ -79,7 +80,7 @@ export default function Capture({ state, run, api, title }: FlowProps & { api: I
         </div>
       </div> : <>
         <div><h3>작업 삭제</h3><p>이 작업의 기록과 요약을 지워요.</p></div>
-        <button onClick={() => setConfirming(true)}>작업 삭제</button>
+        <button autoFocus={confirming === false} onClick={() => setConfirming(true)}>작업 삭제</button>
       </>}
     </div>
   </>

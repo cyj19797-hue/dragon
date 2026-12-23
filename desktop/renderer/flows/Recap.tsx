@@ -2,11 +2,11 @@ import type { FlowProps } from '../Handover'
 import { briefingOf, listItems } from '../briefing'
 import Evidence from './Evidence'
 
-export default function Recap({ state, run, go, ask }: FlowProps) {
+export default function Recap({ state, run, go, ask, running }: FlowProps) {
   const briefing = briefingOf(state)
   if (!briefing) return <>
     <p>아직 이 작업의 요약이 없어요. 자료를 확인하고 보내면 어디까지 했는지 정리해 드려요.</p>
-    <div className="row"><button className="primary" onClick={ask}>요약 만들기</button></div>
+    <div className="row"><button className="primary" onClick={ask} disabled={running}>요약 만들기</button></div>
   </>
 
   const { question } = briefing
@@ -34,7 +34,7 @@ export default function Recap({ state, run, go, ask }: FlowProps) {
     </div>}
     {question && answer && <div className="block">
       <p>‘{question.options.find(({ sourceId }) => sourceId === answer.sourceId)?.label}’에서 이어 갈게요. 고른 내용으로 요약을 새로 만들 수 있어요.</p>
-      <div className="row"><button className="primary" onClick={ask}>다시 분석</button></div>
+      <div className="row"><button className="primary" onClick={ask} disabled={running}>다시 분석</button></div>
     </div>}
 
     {first && <div className="block">

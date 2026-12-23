@@ -1,0 +1,61 @@
+import type { WorkState } from '../shared/state'
+
+export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
+  /** 파일 자료의 실제 경로. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
+  files?: { id: string; path: string }[]
+}
+export interface WorkIndex extends Pick<WorkState, 'works' | 'workId'> {
+  version: 1
+}
+
+type Check = (value: unknown) => boolean
+const isText: Check = value => typeof value === 'string'
+const isFlag: Check = value => typeof value === 'boolean'
+const isCount: Check = value => Number.isSafeInteger(value) && (value as number) >= 0
+const oneOf = (...allowed: unknown[]): Check => value => allowed.includes(value)
+const nullable = (check: Check): Check => value => value === null || check(value)
+const optional = (check: Check): Check => value => value === undefined || check(value)
+const list = (check: Check): Check => value => Array.isArray(value) && value.every(check)
+const shape = (fields: Record<string, Check>): Check => value =>
+  typeof value === 'object' && value !== null &&
+  Object.entries(fields).every(([key, check]) => check((value as Record<string, unknown>)[key]))
+
+// 파일 이름으로 쓰므로 경로 문자와 대문자를 허용하지 않는다.
+const isId: Check = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value)
+const version = { revision: isCount, tasksRevision: isCount }
+
+const checkIndex = shape({
+  version: oneOf(1), works: list(shape({ id: isId, title: isText })), workId: nullable(isText)
+})
+
+const checkData = shape({
+  ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
+  sources: list(shape({ id: isText, kind: oneOf('file', 'web'), title: isText, evidence: isText })),
+  files: optional(list(shape({ id: isText, path: isText }))),
+  tasks: list(shape({
+    key: isText, action: isText, evidenceHash: isText,
+    status: oneOf('open', 'done', 'dismissed'), userEdited: isFlag
+  })),
+  answers: list(shape({ questionId: isText, sourceId: isText })),
+  briefingAt: nullable(isText), mode: oneOf('mock', 'live', null),
+  briefing: nullable(shape({
+    ...version, workId: isText,
+    summary: list(shape({ text: isText, sourceIds: list(isText) })),
+    suggestions: list(shape({
+      key: isText, action: isText, evidenceHash: isText, reason: isText, sourceIds: list(isText)
+    })),
+    question: nullable(shape({
+      id: isText, text: isText, options: list(shape({ sourceId: isText, label: isText }))
+    }))
+  }))
+})
+
+export function isWorkIndex(value: unknown): value is WorkIndex {
+  if (!checkIndex(value)) return false
+  const { works } = value as WorkIndex
+  return new Set(works.map(({ id }) => id)).size === works.length
+}
+
+export function isWorkData(value: unknown): value is WorkData {
+  return checkData(value)
+}

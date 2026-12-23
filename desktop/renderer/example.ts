@@ -63,6 +63,9 @@ export function createExample(scene: string | null) {
   let works = scene === 'empty' ? [] : [{ id: 'trip', title: '부산 여행 준비' }, { id: 'report', title: '보고서 작성' }]
   let workId: string | null = scene === 'question' ? 'report' : works[0]?.id ?? null
   const removed = new Set<string>()
+  const changes = new Map<string, Partial<Data>>()
+  // Main과 연결된 동안에는 Main만 버전을 올린다. 예시가 따로 올리면 Main의 미리보기와 어긋난다.
+  let step = 1
   const previews = new Map<string, Payload>()
   const listeners = new Set<(state: WorkState) => void>()
 
@@ -74,12 +77,13 @@ export function createExample(scene: string | null) {
   const current = (): WorkState => ({ ...((workId && saved.get(workId)) || empty()), works: [...works], workId })
   const patch = (id: string, change: Partial<Data>) => {
     saved.set(id, { ...read(id), ...change })
+    changes.set(id, { ...changes.get(id), ...change })
     return current()
   }
   const record = (id: string, change: Partial<Data>) =>
-    patch(id, { ...change, revision: read(id).revision + 1, updatedAt: new Date().toISOString() })
+    patch(id, { ...change, revision: read(id).revision + step, updatedAt: new Date().toISOString() })
   const decide = (id: string, change: Partial<Data>) =>
-    patch(id, { ...change, tasksRevision: read(id).tasksRevision + 1 })
+    patch(id, { ...change, tasksRevision: read(id).tasksRevision + step })
 
   const api: IeoonApi = {
     async getState() {
@@ -145,9 +149,11 @@ export function createExample(scene: string | null) {
       const previous = tasks.find(task => task.key === key)
       const base = previous ?? suggestion
       if (!base) throw new Error('할 일을 찾을 수 없어요.')
+      const evidenceHash = suggestion?.evidenceHash ?? base.evidenceHash
+      // 근거가 바뀌어 다시 열린 일은 문구만 고쳐도 이전 완료 상태로 돌아가지 않는다.
+      const status = previous?.evidenceHash === evidenceHash ? previous.status : 'open'
       const next = {
-        key, action: change.action ?? base.action, status: change.status ?? previous?.status ?? 'open',
-        evidenceHash: suggestion?.evidenceHash ?? base.evidenceHash,
+        key, evidenceHash, action: change.action ?? base.action, status: change.status ?? status,
         userEdited: change.action !== undefined || !!previous?.userEdited
       }
       return decide(id, { tasks: previous ? tasks.map(task => task === previous ? next : task) : [...tasks, next] })
@@ -175,12 +181,14 @@ export function createExample(scene: string | null) {
     }
   }
 
-  // Main이 준 상태를 받아들인다. keep이면 이미 예시 쪽에서 바꾼 작업 내용은 유지한다.
-  function sync({ works: nextWorks, workId: nextId, ...data }: WorkState, keep: boolean) {
+  // Main이 준 상태를 받아들이고, 예시로 바꾼 항목만 다시 덧씌운다.
+  function sync({ works: nextWorks, workId: nextId, ...data }: WorkState) {
+    step = 0
     works = nextWorks.filter(work => !removed.has(work.id))
     workId = nextId && !removed.has(nextId) ? nextId : works[0]?.id ?? null
-    if (nextId && nextId === workId && !(keep && saved.has(nextId))) saved.set(nextId, data)
-    if (workId && !saved.has(workId)) saved.set(workId, empty())
+    const { revision, tasksRevision } = data
+    if (nextId && nextId === workId) saved.set(nextId, { ...data, ...changes.get(nextId), revision, tasksRevision })
+    else if (workId && !saved.has(workId)) saved.set(workId, empty())
     return current()
   }
   return { api, sync }

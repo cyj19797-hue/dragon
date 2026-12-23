@@ -1,12 +1,35 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
 import { mockState } from './mockState'
-import { createWork, getState, selectWork } from './workStore'
+import { checkSelectFiles } from './smokeFiles'
+import { checkStorage } from './smokeStorage'
+import { fileExtensions } from './sourceFile'
+import { openStore, type WorkStore } from './workStore'
 
 const smoke = process.argv.includes('--ieoon-smoke')
 app.setName('이어온')
+if (smoke) {
+  // 테스트가 실제 사용자 데이터를 읽거나 바꾸지 않도록 매번 새 임시 폴더를 쓴다.
+  const tempDir = mkdtempSync(join(tmpdir(), 'ieoon-smoke-'))
+  app.setPath('userData', tempDir)
+  app.on('quit', () => {
+    try {
+      rmSync(tempDir, { recursive: true, force: true, maxRetries: 3 })
+    } catch (error) {
+      console.warn('임시 폴더를 지우지 못했어요.', error)
+    }
+  })
+}
+const dataDir = join(app.getPath('userData'), 'ieoon-data')
+let store: WorkStore | undefined
+// 열지 못하면 IPC가 거절되고 화면이 오류를 안내한다. 다음 요청 때 다시 시도한다.
+function getStore() {
+  return store ??= openStore(dataDir)
+}
 
 async function checkCreateWork(win: BrowserWindow) {
   const run = (code: string) => win.webContents.executeJavaScript(code)
@@ -167,39 +190,74 @@ async function openWindow() {
     if (!isDeepStrictEqual(state, mockState)) throw new Error('Unexpected IPC state')
     await checkCreateWork(win)
     await checkSelectWork(win)
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, React')
+    await checkSelectFiles(win, dataDir)
+    await checkStorage(win, dataDir, async () => {
+      store = undefined
+      const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
+      win.webContents.reload()
+      await loaded
+    })
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, storage, React')
     app.exit(0)
   }
 }
 
-if (smoke) setTimeout(() => app.exit(1), 15000)
 function start() {
-  openWindow().catch(error => {
-    console.error(error)
-    app.exit(1)
-  })
+  openWindow().catch(fail)
+}
+function fail(error: unknown) {
+  console.error(error)
+  app.exit(1)
 }
 function assertMainFrame(event: IpcMainInvokeEvent) {
   if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid frame')
 }
-app.whenReady().then(() => {
+
+async function main() {
+  await app.whenReady()
   ipcMain.handle('state:get', event => {
     assertMainFrame(event)
-    return getState()
+    return getStore().getState()
   })
   ipcMain.handle('work:create', (event, title: unknown) => {
     assertMainFrame(event)
-    return createWork(title)
+    return getStore().createWork(title)
   })
   ipcMain.handle('work:select', (event, id: unknown) => {
     assertMainFrame(event)
-    return selectWork(id)
+    return getStore().selectWork(id)
+  })
+  ipcMain.handle('files:select', async (event, id: unknown) => {
+    assertMainFrame(event)
+    getStore().requireRecording(id)
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) throw new Error('Window is closed')
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: '이 작업의 자료 선택', buttonLabel: '등록',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Markdown, 텍스트, CSV', extensions: fileExtensions }]
+    })
+    return canceled ? getStore().getState() : getStore().addFiles(id, filePaths)
   })
   start()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) start()
   })
-})
+  app.on('second-instance', () => {
+    const [win] = BrowserWindow.getAllWindows()
+    if (!win) return start()
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  })
+}
+
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
+if (smoke) setTimeout(() => app.exit(1), 15000)
+// 잠금은 userData 폴더 단위다. 두 프로세스가 같은 파일을 서로 덮어쓰지 않게 한다.
+if (app.requestSingleInstanceLock()) main().catch(fail)
+else {
+  console.log('이어온이 이미 실행 중이에요.')
+  app.quit()
+}
