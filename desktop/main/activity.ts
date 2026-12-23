@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { findImported, isPlace, readPlace, splitPlace, type Place } from './places'
 import { redact } from './redact'
+import { readChromeAddress } from './webAddress'
 import { readWindowsFront } from './windows'
 import { writeJson } from './workStore'
 
@@ -26,6 +27,8 @@ export interface Sample {
   place?: Place
   /** 확장이 읽은 웹페이지의 식별값. */
   page?: string
+  /** 브라우저에서 보던 주소. 다시 열 때만 쓰고 Main 밖으로 보내지 않는다. */
+  url?: string
 }
 /** 확장이 허용된 사이트에서 읽은 화면. 이 PC에만 둔다. */
 export interface Page {
@@ -106,9 +109,12 @@ export async function readFrontWindow(): Promise<Sample | null> {
       path = fileURLToPath(value.doc)
     } catch { /* 다른 컴퓨터의 주소는 쓰지 않는다. */ }
   }
+  // 저장하지 않을 제목이면 주소도 읽지 않는다.
+  const url = privateTitle.test(value.title.normalize('NFC')) ? undefined : await readChromeAddress(value.bundle, value.title)
+  if (url === null) return null
   path ??= await findImported(value.bundle, value.title)
   const place = path && await readPlace(value.bundle)
-  return { app: value.app, bundle: value.bundle, title: value.title, ...(path && { path }), ...(place && { place }) }
+  return { app: value.app, bundle: value.bundle, title: value.title, ...(url && { url }), ...(path && { path }), ...(place && { place }) }
 }
 
 /** 저장해도 되는 기록만 남긴다. 알림 개수나 편집 표시처럼 자주 바뀌는 부분은 떼어 같은 창으로 센다. */
@@ -128,7 +134,7 @@ const isEntry = (value: unknown): value is Entry => {
   return typeof entry === 'object' && entry !== null &&
     [entry.app, entry.bundle, entry.title].every(text => typeof text === 'string') &&
     (entry.path === undefined || typeof entry.path === 'string') && (entry.place === undefined || isPlace(entry.place)) &&
-    (entry.page === undefined || typeof entry.page === 'string') && Number.isFinite(entry.from) && Number.isFinite(entry.to)
+    (entry.page === undefined || typeof entry.page === 'string') && (entry.url === undefined || typeof entry.url === 'string') && Number.isFinite(entry.from) && Number.isFinite(entry.to)
 }
 
 const isPage = (value: unknown): value is Page => {
@@ -202,6 +208,7 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
         if (found.path) current.path = found.path
         if (found.place) current.place = found.place
         if (found.page) current.page = found.page
+        if (found.url) current.url = found.url
         dirty = true
       } else {
         // 다음 창으로 넘어갈 때까지 앞 창을 본 것으로 센다. 그러지 않으면 잠깐 본 창이 0초가 된다.

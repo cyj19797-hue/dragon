@@ -4,8 +4,8 @@ import { isPlace, type Place } from './places'
 export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   /** 파일 자료의 실제 경로와 줄별 지문. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
   files?: { id: string; path: string; lines?: string[] }[]
-  /** 앱 자료를 다시 열 때 쓰는 앱 식별자. */
-  apps?: { id: string; bundle: string }[]
+  /** 앱 자료를 다시 열 때 쓰는 앱 식별자와 브라우저에서 마지막으로 본 주소. 화면에는 보내지 않는다. */
+  apps?: { id: string; bundle: string; url?: string }[]
   /** 내용을 읽지 않는 문서의 실제 경로, 쓰던 앱, 마지막 위치. */
   docs?: { id: string; path: string; bundle: string; place?: Place; excerptAt?: number }[]
   /** 확장이 읽은 웹페이지의 식별값과 주소. 화면에는 보내지 않는다. */
@@ -52,7 +52,7 @@ const checkData = shape({
   recent: optional(list(shape({ sourceId: isText, line: isCount }))),
   sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText })),
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
-  apps: optional(list(shape({ id: isText, bundle: isText }))),
+  apps: optional(list(shape({ id: isText, bundle: isText, url: optional(isText) }))),
   docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace), excerptAt: optional(isCount) }))),
   web: optional(list(shape({ id: isText, page: isText, origin: isText, bundle: isText, url: optional(isText), excerptAt: optional(isCount) }))), lastActiveAt: optional(isText),
   tasks: list(shape({

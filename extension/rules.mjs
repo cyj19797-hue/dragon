@@ -28,7 +28,7 @@ export function sensitivePath(path) {
 }
 
 // 모든 사이트를 골라도 본문을 읽지 않는 곳. 대화, 메일, 금융, 의료, 계정 화면이 대부분이다.
-// desktop/main/webReceiver.ts의 목록과 같아야 한다.
+// desktop/main/webAddress.ts의 목록과 같아야 한다.
 const sensitiveNames = /(?:^|[.-])(?:mail|webmail|gmail|outlook|messages?|messenger|chat|whatsapp|telegram|discord|slack|teams|zoom|bank|banking|card|pay|payments?|paypal|toss|wallet|invest|securities|stock|insurance|login|signin|auth|sso|accounts?|passwords?|1password|bitwarden|lastpass|health|hospital|clinic|hometax|porn|sex|xvideos|xnxx)(?=[.-]|$)|bank|kakao(?:talk|pay)|chatgpt|claude\.ai|gemini\.google|instagram|facebook|^(?:www\.)?gov\.kr$/i;
 
 export function sensitiveHost(host) {

@@ -3,6 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { redactBody } from './excerpts'
 import type { Activity } from './activity'
+import { isSensitiveHost, isSensitivePath } from './webAddress'
 import { writeJson } from './workStore'
 
 // extension/manifest.json의 key로 정해지는 고정 ID다.
@@ -12,20 +13,6 @@ const maxTries = 5
 const maxBody = 16_384
 const maxReceipts = 200
 
-/** 확장(extension/rules.mjs)과 같은 규칙으로 로그인, 결제, 계정 주소를 한 번 더 거른다. */
-function isSensitive(path: string) {
-  try {
-    for (let count = 0; count < 4 && path.includes('%'); count++) path = decodeURIComponent(path)
-  } catch {
-    return true
-  }
-  return path.includes('%') ||
-    /(?:^|[^a-z0-9])(?:log[-_ ]?(?:in|on)|sign[-_ ]?(?:in|up|on)|sso|oauth2?|auth(?:enticate|orize)?|(?:my[-_ ]?)?accounts?|check[-_ ]?out|payments?|billing|passwords?|reset)(?:$|[^a-z0-9])/i.test(path)
-}
-
-// extension/rules.mjs의 목록과 같아야 한다.
-const sensitiveNames = /(?:^|[.-])(?:mail|webmail|gmail|outlook|messages?|messenger|chat|whatsapp|telegram|discord|slack|teams|zoom|bank|banking|card|pay|payments?|paypal|toss|wallet|invest|securities|stock|insurance|login|signin|auth|sso|accounts?|passwords?|1password|bitwarden|lastpass|health|hospital|clinic|hometax|porn|sex|xvideos|xnxx)(?=[.-]|$)|bank|kakao(?:talk|pay)|chatgpt|claude\.ai|gemini\.google|instagram|facebook|^(?:www\.)?gov\.kr$/i
-const isSensitiveHost = (host: string) => !host.includes('.') || /^[\d.]+$|^\[|\.(?:local|internal|lan)$/.test(host) || sensitiveNames.test(host)
 const hash = (text: string) => createHash('sha256').update(text).digest('hex')
 
 const isOrigin = (value: unknown): value is string => {
@@ -109,7 +96,7 @@ export function createWebReceiver({ activity, file, port = 43127, notify = () =>
     } catch {
       return [422]
     }
-    if (url.protocol !== 'https:' || url.href !== address || url.search || url.hash || url.username || url.password || isSensitive(url.pathname)) return [422]
+    if (url.protocol !== 'https:' || url.href !== address || url.search || url.hash || url.username || url.password || isSensitivePath(url.pathname)) return [422]
     const chosen = run.origins.includes(url.origin) && activity.origins().includes(url.origin)
     if (!chosen && !(run.all && activity.allSites())) return [403]
     if (!chosen && isSensitiveHost(url.hostname)) return [422]

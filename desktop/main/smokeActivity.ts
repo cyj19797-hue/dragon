@@ -8,6 +8,7 @@ import { createHandover, mergeWindows, type Group } from './handover'
 import { appLauncher, openSources } from './openSources'
 import { describePlace, documentOpener, pickImported, splitPlace } from './places'
 import { popupOf } from './popup'
+import { safeAddress } from './webAddress'
 import { fileNames, findOpenFile, findWindowsRecent, localPath, openWindowsApp, pathsIn, readWindowsFront } from './windows'
 import { openStore } from './workStore'
 
@@ -183,6 +184,36 @@ export async function checkActivity(base: string) {
   } finally {
     appLauncher.open = original
   }
+
+  // 브라우저는 마지막으로 본 페이지를 연다. 인증값이 든 주소는 남기지 않는다.
+  const address = 'https://example.org/search?q=%EC%9A%B4%EC%98%81%EC%B2%B4%EC%A0%9C'
+  assert(safeAddress(address) === address, 'Search address was changed')
+  for (const bad of ['https://example.org/a?access_token=1', 'https://example.org/login', 'https://a:b@example.org/', 'file:///a', 'chrome://settings', 'https://example.org/#id_token=1', undefined]) {
+    assert(!safeAddress(bad), `Address was kept: ${bad}`)
+  }
+  const browsing = createActivity({ file: join(dir, 'browsing.json'), sample: async () => front, idle: () => 0, now: () => time })
+  browsing.consent()
+  for (const url of ['https://example.org/first', address]) {
+    front = { ...window(url), title: url === address ? '운영체제 검색' : '첫 글', url }
+    for (let count = 0; count < 8; count++) {
+      time += 5000
+      await browsing.tick()
+    }
+  }
+  let body = ''
+  await createHandover({
+    activity: browsing, getStore: () => store, notify: () => {},
+    group: async value => { body = JSON.stringify(value); return { body: { works: [{ workId: null, title: '검색', activityIds: ['a1', 'a2'] }] } } },
+    analyze: async () => ({ error: { code: 'TIMEOUT', message: '' } })
+  }).run()
+  const browsed = store.getState()
+  assert(!body.includes('example.org') && !JSON.stringify(browsed).includes('example.org/search'), 'Address left the main process')
+  const pages: string[] = []
+  const { openPage } = appLauncher
+  appLauncher.openPage = async (bundle, url) => { pages.push(`${bundle} ${url}`) }
+  await openSources([], openStore(join(dir, 'store')).getApps(browsed.workId), [], [browsed.sources[0].id]).finally(() => { appLauncher.openPage = openPage })
+  assert(pages.join() === `com.google.Chrome ${address}`, 'Last page was not opened')
+  store.deleteWork(browsed.workId)
 
   // 문서는 하나씩 자료로 남기고, 다시 쓰면 마지막 위치만 바꾼다.
   const preview = 'com.apple.Preview'

@@ -70,3 +70,7 @@ Main만 `app.getPath('userData')/ieoon-data`에 저장한다. macOS에서는 `~/
 - `removeSite(origin)`은 사이트 허용을 거두고 그 사이트에서 읽은 글을 지운다. `setActivity`에 `read`, `unread`, `pair`가 추가됐다.
 - 새 앱은 `topicExcerpt`를 아는 새 서버가 필요하다. 예전 서버는 본문이 든 분류 요청을 422로 거절한다.
 - 처음 받은 뒤 `npm install`을 다시 실행한다(pdfjs-dist 추가). `--omit=optional`은 빌드 도구까지 빠지므로 쓰지 않는다.
+
+### 웹 주소 (macOS Chrome)
+
+`main/webAddress.ts`가 맨 앞 Chrome 창의 주소를 읽어 활동 기록과 작업 JSON의 `apps`, `web`에 둔다. 자료를 다시 열 때만 쓰고 화면과 서버에는 보내지 않는다. 시크릿 창은 기록하지 않고, 로그인 주소와 토큰 같은 값이 든 주소는 저장하지 않는다. 처음에는 macOS가 Chrome을 제어해도 되는지 묻는다. 거절하면 Chrome만 앞으로 가져온다.

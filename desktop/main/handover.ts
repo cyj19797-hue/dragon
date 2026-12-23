@@ -57,7 +57,7 @@ export function mergeWindows(entries: Entry[]): Window[] {
     const known = merged.get(key)
     const spent = entry.to - entry.from
     if (!known) merged.set(key, { ...entry, id: '', key, spent })
-    else merged.set(key, { ...known, ...entry, from: known.from, path: entry.path ?? known.path, page: entry.page ?? known.page, place: entry.place ?? known.place, spent: known.spent + spent })
+    else merged.set(key, { ...known, ...entry, from: known.from, path: entry.path ?? known.path, page: entry.page ?? known.page, url: entry.url ?? known.url, place: entry.place ?? known.place, spent: known.spent + spent })
   }
   return [...merged.values()].filter(({ spent }) => spent >= minWindowMs)
     .sort((a, b) => b.spent - a.spent).slice(0, maxWindows)
@@ -203,12 +203,12 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
       const docs = new Map<string, { path: string; bundle: string; place?: Place; excerpt?: string[] }>()
       const web: NonNullable<Parameters<WorkStore['addActivity']>[2]['web']> = []
       const byWindow = new Map<string, { path?: string; page?: string; bundle: string; title: string }>()
-      const others = used.filter(({ key, path, page, bundle, place, title }) => {
+      const others = used.filter(({ key, path, page, url, bundle, place, title }) => {
         const excerpt = excerpts.get(key)?.lines
         const shown = page ? pages.get(page) : undefined
         if (shown && excerpt) {
           byWindow.set(key, { page, bundle, title })
-          web.push({ page: shown.id, title, origin: shown.origin, bundle, url: shown.url, excerpt })
+          web.push({ page: shown.id, title, origin: shown.origin, bundle, url: url ?? shown.url, excerpt })
           return false
         }
         const real = documentPath(home, path)
@@ -228,7 +228,7 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
         return item && latest - to <= recentMs ? [item] : []
       })
       saved.unshift(store.addActivity(workId, title, {
-        windows: others.map(({ app, bundle, title }) => ({ app, bundle, title })), paths: [...new Set(paths)], docs: [...docs.values()], web,
+        windows: others.map(({ app, bundle, title, url }) => ({ app, bundle, title, url })), paths: [...new Set(paths)], docs: [...docs.values()], web,
         recent, lastActiveAt: new Date(latest).toISOString()
       }))
     }

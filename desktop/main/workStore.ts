@@ -250,7 +250,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
 
   /** 자동 기록을 작업에 더한다. 작업이 없으면 만들고, 그 작업을 선택한 뒤 ID를 돌려준다. */
   function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt }: {
-    windows: { app: string; bundle: string; title: string }[]
+    windows: { app: string; bundle: string; title: string; url?: string }[]
     paths: string[]
     docs?: { path: string; bundle: string; place?: Place; excerpt?: string[] }[]
     web?: { page: string; title: string; origin: string; bundle: string; url?: string; excerpt: string[] }[]
@@ -302,11 +302,15 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       const lines = [...new Set([...(at < 0 ? [] : sources[at].evidence.split('\n')), ...used.map(item => item.title)].reverse())]
       while (Array.from(lines.join('\n')).length > 500) lines.pop()
       const evidence = lines.reverse().join('\n')
+      // 창은 본 순서대로 온다. 마지막으로 본 페이지로 돌아갈 수 있게 한다.
+      const url = used.filter(item => item.url).at(-1)?.url
+      const known = apps.findIndex(item => item.bundle === bundle)
+      if (at >= 0 && url) apps[known] = { ...apps[known], url }
       if (at >= 0) sources[at] = { ...sources[at], evidence }
       else if (sources.length < maxSources) {
         const sourceId = randomUUID()
         sources.push({ id: sourceId, kind: 'app', title: used[0].app, evidence })
-        apps.push({ id: sourceId, bundle })
+        apps.push({ id: sourceId, bundle, ...(url && { url }) })
       }
     }
     // 실제로 저장된 자료만 가리킨다. 경로와 창 제목을 별도로 복제하지 않는다.
