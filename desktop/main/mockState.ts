@@ -1,10 +1,11 @@
 import type { WorkState } from '../shared/state'
+import { mockWorks } from './mockWorks'
 
 const version = { workId: 'trip', revision: 4, tasksRevision: 0 }
 
 export const mockState: WorkState = {
   ...version,
-  works: [{ id: version.workId, title: '부산 여행 준비' }],
+  works: [{ id: version.workId, title: '부산 여행 준비' }, ...mockWorks.map(({ id, title }) => ({ id, title }))],
   paused: false,
   origins: ['https://example.org'],
   updatedAt: '2026-12-23T11:30:00+09:00',

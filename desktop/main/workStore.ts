@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
 import { mockState } from './mockState'
+import { mockWorks } from './mockWorks'
 import { excerpt, hashLines, readSourceFile } from './sourceFile'
 import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
 
@@ -72,11 +73,12 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       throw new Error('작업 목록 파일이 없어요.')
     }
     const first: WorkIndex = { version: 1, works, workId }
-    if (workId) write(dataFile(workId), data)
+    const examples = [...(workId ? [{ id: workId, data }] : []), ...mockWorks]
     try {
+      for (const example of examples) write(dataFile(example.id), example.data)
       write(indexFile, first)
     } catch (error) {
-      if (workId) rmSync(dataFile(workId), { force: true })
+      for (const { id } of examples) rmSync(dataFile(id), { force: true })
       throw error
     }
     return first

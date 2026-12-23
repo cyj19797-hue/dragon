@@ -109,7 +109,9 @@ export async function checkStorage(win: BrowserWindow, dir: string, reopen: () =
     writeJson(file, value)
   })), 'Failed first run was reported as success')
   assert(readdirSync(join(copy, 'works')).length === 0, 'Failed first run left the example work')
-  assert(isDeepStrictEqual(openStore(copy).getState(), mockState), 'First run did not recover')
+  const first = openStore(copy)
+  assert(isDeepStrictEqual(first.getState(), mockState), 'First run did not recover')
+  assert(first.getAllStates().length === mockState.works.length, 'Example works are missing or invalid')
 
   // 손상된 파일의 내용은 오류와 로그에 남기지 않는다.
   reset()

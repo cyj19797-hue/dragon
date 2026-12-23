@@ -5,7 +5,7 @@ Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm 
 - main/index.ts는 창을 만들고 개발 서버 또는 빌드된 HTML을 연다.
 - main/widget.ts는 창을 제목 표시줄 없는 위젯으로 만든다. 화면 오른쪽 위에 다른 창보다 앞에 뜨고, 가장자리를 끌어 크기를 바꾸면(최소 360×320) 화면이 창을 따라간다. 접으면 작은 막대가 되고 펼치면 접기 전 크기로 돌아온다. 바꾼 크기는 앱을 종료하면 처음 크기로 돌아간다.
 - preload/index.ts는 window.ieoon.platform, getState(), getAllStates(), createWork(title), selectWork(workId), selectFiles(workId), suggestFiles(workId), addSuggested(workId, ids), openSources(workId, sourceIds), updateTask(workId, key, patch), setFolded(folded), onChange(listener)를 제공한다.
-- getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts의 예시 작업을 저장하고 시작한다.
+- getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts와 main/mockWorks.ts의 예시 작업 5개를 저장하고 시작한다.
 - getAllStates()는 state:all 채널로 열 수 있는 모든 작업의 상태를 Promise<WorkState[]>로 반환한다. 선택은 바꾸지 않으며, 파일이 손상된 작업은 뺀다. 첫 화면이 작업마다 섹션 하나를 그릴 때 쓴다.
 - createWork(title)은 work:create 채널로 요청한다. Main은 앞뒤 공백을 제거하고 문자열이 아니거나 빈 이름이면 거절한다. 성공하면 빈 작업을 만들어 선택하고 최신 Promise<WorkState>를 반환한다. 저장에 실패하면 거절하고 기존 파일과 상태를 유지한다.
 - selectWork(workId)는 work:select 채널로 요청한다. Main은 목록에 있는 ID만 허용하고 그 작업의 최신 Promise<WorkState>를 반환한다. 없는 ID이거나 저장에 실패하면 거절하고 현재 작업을 유지한다. 화면은 생성과 전환을 한 번에 하나만 실행하고, 전환 중에는 이전 요약을 숨긴다.

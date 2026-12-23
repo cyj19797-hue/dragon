@@ -101,8 +101,10 @@ async function checkCreateWork(win: BrowserWindow) {
     form.requestSubmit()
     await until(() => document.querySelector('h1').textContent === '보고서 초안')
     const { works, workId } = await window.ieoon.getState()
-    return works.length === 3 && new Set(works.map(work => work.id)).size === 3 &&
-      works[2].id === workId && works[2].title === '보고서 초안' &&
+    const count = ${mockState.works.length + 2}
+    const last = works[count - 1]
+    return works.length === count && new Set(works.map(work => work.id)).size === count &&
+      last.id === workId && last.title === '보고서 초안' &&
       !document.querySelector('[role="alert"]') && form.elements.title.value === '' &&
       !document.querySelector('section').textContent.includes('예시 데이터')
   })()`)
