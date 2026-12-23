@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { realpathSync, statSync } from 'node:fs'
-import { basename, extname } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, extname, parse } from 'node:path'
+import { isUserFile } from './recentFiles'
 
 const run = promisify(execFile)
 
@@ -60,6 +62,49 @@ export function splitPlace(bundle: string, title: string): { title: string; plac
 const powerpoint = 'com.microsoft.Powerpoint'
 const keynotes = ['com.apple.iWork.Keynote', 'com.apple.Keynote']
 const numbers = ['com.apple.iWork.Numbers', 'com.apple.Numbers']
+
+// Apple의 앱은 오피스 파일을 이름만 같은 새 문서로 바꿔 열고 원본 위치를 알려 주지 않는다.
+const importers = [
+  { bundles: numbers, extensions: ['xlsx', 'xls', 'xlsm'] },
+  { bundles: keynotes, extensions: ['pptx', 'ppt'] },
+  { bundles: ['com.apple.iWork.Pages', 'com.apple.Pages'], extensions: ['docx', 'doc'] }
+]
+const importsFrom = (bundle: string) => importers.find(({ bundles }) => bundles.includes(bundle))?.extensions
+
+const nfc = (text: string) => text.normalize('NFC')
+
+/** 바꿔 연 문서의 이름과 같은 파일을 고른다. 여러 번 열면 '예산 2'처럼 번호가 붙는다. 이름이 같은 파일이 여럿이면 고르지 않는다. */
+export function pickImported(bundle: string, title: string, paths: string[]) {
+  const extensions = importsFrom(bundle) ?? []
+  const name = nfc(title).replace(/\s+[–—-]\s+(?:편집됨|Edited)$/, '')
+  for (const wanted of [name, name.replace(/ \d+$/, '')]) {
+    const found = paths.filter(path => {
+      const file = parse(nfc(path))
+      return extensions.includes(file.ext.slice(1).toLowerCase()) && (file.name === wanted || file.base === wanted)
+    })
+    if (found.length) return found.length === 1 ? found[0] : undefined
+  }
+  return undefined
+}
+
+let lastFound: { key: string; path?: string; until: number } | undefined
+
+/** 제목만 아는 문서의 원본 파일을 검색 색인에서 찾는다. 파일은 열지 않는다. */
+export async function findImported(bundle: string, title: string) {
+  if (!importsFrom(bundle)) return undefined
+  const key = JSON.stringify([bundle, title])
+  if (lastFound?.key !== key || lastFound.until < Date.now()) {
+    let path: string | undefined
+    try {
+      const start = nfc(title).replace(/\s+[–—-]\s+(?:편집됨|Edited)$/, '').replace(/ \d+$/, '').replace(/["\\*]/g, '\\$&')
+      const { stdout } = await run('/usr/bin/mdfind', ['-0', '-onlyin', homedir(), `kMDItemFSName == "${start}*"c`], { timeout: 3000 })
+      path = pickImported(bundle, title, stdout.split('\0').filter(item => item && isUserFile(homedir(), item)))
+    } catch { /* 색인을 쓸 수 없으면 창 제목만 남긴다. */ }
+    // 방금 만든 파일은 색인에 늦게 올라올 수 있어 못 찾았으면 1분 뒤에 다시 찾는다.
+    lastFound = { key, path, until: Date.now() + (path ? 10 * 60_000 : 60_000) }
+  }
+  return lastFound.path
+}
 
 function readScript(bundle: string) {
   if (bundle === powerpoint) return `tell application id "${bundle}"
@@ -133,6 +178,17 @@ end run`
 end run`
 }
 
+const raiseScript = (bundle: string) => `on run {stem}
+  if application id "${bundle}" is not running then return "closed"
+  tell application id "${bundle}"
+    set found to windows whose name is stem
+    if (count of found) is 0 then return "closed"
+    set index of item 1 of found to 1
+    activate
+  end tell
+  return "ok"
+end run`
+
 const previewScript = `
 ObjC.import('Foundation')
 function run([path, page]) {
@@ -189,6 +245,11 @@ export const documentOpener = {
   /** 쓰던 앱으로 문서를 연다. 그 앱을 지웠으면 기본 앱으로 연다. */
   open: async (path: string, bundle: string) => {
     const options = { timeout: 10_000 }
+    // 바꿔 여는 앱은 이미 열린 파일을 또 열면 복사본을 만든다. 열려 있으면 그 창을 앞으로 가져온다.
+    if (importsFrom(bundle)?.includes(extname(path).slice(1).toLowerCase())) {
+      const { stdout } = await run('/usr/bin/osascript', ['-e', raiseScript(bundle), parse(path).name], options).catch(() => ({ stdout: '' }))
+      if (stdout.trim() === 'ok') return
+    }
     await run('/usr/bin/open', ['-b', bundle, path], options).catch(() => run('/usr/bin/open', [path], options))
   },
   /** 연 문서를 마지막 위치로 옮긴다. */

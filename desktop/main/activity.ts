@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { isPlace, readPlace, splitPlace, type Place } from './places'
+import { findImported, isPlace, readPlace, splitPlace, type Place } from './places'
 import { redact } from './redact'
 import { readWindowsFront } from './windows'
 import { writeJson } from './workStore'
@@ -84,6 +84,7 @@ export async function readFrontWindow(): Promise<Sample | null> {
       path = fileURLToPath(value.doc)
     } catch { /* 다른 컴퓨터의 주소는 쓰지 않는다. */ }
   }
+  path ??= await findImported(value.bundle, value.title)
   const place = path && await readPlace(value.bundle)
   return { app: value.app, bundle: value.bundle, title: value.title, ...(path && { path }), ...(place && { place }) }
 }

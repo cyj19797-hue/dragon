@@ -6,7 +6,7 @@ import type { AnalysisError } from '../shared/state'
 import { cleanSample, createActivity, type Sample } from './activity'
 import { createHandover, mergeWindows, type Group } from './handover'
 import { appLauncher, openSources } from './openSources'
-import { describePlace, documentOpener, splitPlace } from './places'
+import { describePlace, documentOpener, pickImported, splitPlace } from './places'
 import { fileNames, findOpenFile, findWindowsRecent, openWindowsApp, pathsIn, readWindowsFront } from './windows'
 import { openStore } from './workStore'
 
@@ -179,6 +179,11 @@ export async function checkActivity(base: string) {
   }
   assert(!splitPlace('com.google.Chrome', '논문.pdf – 9/15페이지').place, 'Page was read from another app')
   assert(describePlace({ unit: 'sheet', at: 2, of: 3, name: '예산' }) === '‘예산’ 시트', 'Unexpected sheet')
+  const sheets = ['/a/예산.xlsx', '/a/예산 2026.xlsx', '/a/예산.pdf', '/a/표.xlsx', '/b/표.xlsx']
+  for (const [title, path] of [
+    ['예산', '/a/예산.xlsx'], ['예산 3', '/a/예산.xlsx'], ['예산 2026', '/a/예산 2026.xlsx'], ['예산 — 편집됨', '/a/예산.xlsx'], ['표', undefined], ['무제', undefined]
+  ] as const) assert(pickImported('com.apple.iWork.Numbers', title, sheets.map(item => item.normalize('NFD')))?.normalize('NFC') === path, `Unexpected file: ${title}`)
+  assert(!pickImported('com.google.Chrome', '예산', sheets), 'File was guessed from another app')
   const paper = join(realpathSync.native(dir), '논문.pdf')
   writeFileSync(paper, '')
   const docWork = store.addActivity(null, '논문 읽기', {
