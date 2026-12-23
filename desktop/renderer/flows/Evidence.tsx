@@ -9,11 +9,13 @@ interface Props { ids: string[]; sources: Source[] }
 
 const pick = ({ ids, sources }: Props) => ids.map(id => sources.find(source => source.id === id)).filter(source => !!source)
 
-/** 작업 요약의 근거 이름. 누르면 아래 자료 섹션의 카드로 옮겨 간다. */
-export function Refs({ show, ...props }: Props & { show: (sourceId: string) => void }) {
+/** 작업 요약의 근거 이름. 어떤 자료를 썼는지만 알리고, 파일은 누르면 바로 연다. 웹 자료는 Main이 주소를 저장하지 않아 이름만 보인다. */
+export function Refs({ open, ...props }: Props & { open: (sourceIds: string[]) => void }) {
   return <ul className="evidence">
     {pick(props).map(({ id, kind, title }) =>
-      <li key={id}><button className="ref" onClick={() => show(id)} title="아래 자료에서 보기"><SourceName kind={kind}>{title}</SourceName></button></li>)}
+      <li key={id}>{kind === 'file'
+        ? <button className="ref" onClick={() => open([id])} aria-label={`${title} 열기`} title="파일 열기"><SourceName kind={kind}>{title}</SourceName></button>
+        : <span className="ref"><SourceName kind={kind}>{title}</SourceName></span>}</li>)}
   </ul>
 }
 

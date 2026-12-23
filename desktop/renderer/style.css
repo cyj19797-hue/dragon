@@ -66,7 +66,7 @@ body {
   overflow-wrap: anywhere;
 }
 :focus-visible { outline: 2px solid #16735a; outline-offset: 2px; }
-h2:focus-visible, div:focus-visible, li:focus-visible { outline: 0; }
+h2:focus-visible, div:focus-visible { outline: 0; }
 
 main {
   display: grid;
@@ -280,9 +280,9 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .kind.web { border-color: #a9bfd0; color: #2f5570; }
 .kind.lead { border-color: var(--go); color: var(--go); }
 .evidence { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin: var(--gap-item) 0; }
-/* 누르면 자료 카드로 가는 근거 이름. 펼치는 칩과 달리 바탕이 없다. */
-.ref { background: transparent; color: var(--soft); }
-.ref:hover { color: var(--ink); }
+/* 근거로 쓴 자료의 이름. 파일이면 눌러서 연다. 펼치는 칩과 달리 바탕이 없다. */
+.ref { display: flex; background: transparent; border: 1px solid var(--line); border-radius: 8px; color: var(--soft); font-size: var(--text-sub); }
+button.ref:hover { color: var(--ink); }
 /* 여백은 제목 줄에 둔다. 상자에 두면 테두리 근처를 눌러도 펼쳐지지 않는다. */
 .evidence details { background: #ffffffb8; border: 1px solid var(--line); border-radius: 8px; font-size: var(--text-sub); }
 .ref, .evidence summary, .sources li, .check { padding: var(--source); }
@@ -314,9 +314,6 @@ summary:hover::before { border-color: var(--ink); }
 /* 자료 카드. 발췌를 처음부터 보여 주고, 열기는 제목 줄 끝의 작은 버튼이다. */
 .sources li { background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
 .sources li + li { margin-top: var(--gap-item); }
-/* 근거 이름을 눌러 옮겨 온 카드. 바탕은 잠깐만 물들고, 테두리는 포커스가 있는 동안 남는다. */
-.sources li:focus { border-color: var(--go); animation: arrive 1.6s var(--ease); }
-@keyframes arrive { from { background: var(--pick); } }
 .source-title { display: flex; align-items: center; gap: var(--gap-item); }
 /* 버튼이 없는 웹 자료와 제목 줄 높이가 같도록 위아래 여백만큼 되돌린다. */
 .source-title button { flex: none; margin: calc(-1 * var(--gap-title)) calc(-1 * var(--gap-item)) calc(-1 * var(--gap-title)) auto; padding: var(--gap-title) var(--gap-item); }

@@ -31,8 +31,8 @@ function Excerpt({ text, title }: { text: string; title: string }) {
 }
 
 function Card({ source, lead, failed, onOpen }: { source: Source; lead: boolean; failed: boolean; onOpen: () => void }) {
-  const { id, kind, title, evidence } = source
-  return <li id={`source-${id}`} tabIndex={-1}>
+  const { kind, title, evidence } = source
+  return <li>
     <div className="source-title">
       <SourceName kind={kind}><b>{title}</b></SourceName>
       {lead && <small className="kind lead">먼저 할 일</small>}

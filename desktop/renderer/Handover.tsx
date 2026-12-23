@@ -16,8 +16,8 @@ export interface FlowProps {
   run: (job: (api: IeoonApi, workId: string, now: WorkState) => Promise<WorkState>, errorId?: string) => Promise<boolean>
   open: (sourceIds: string[]) => void
   go: (flow: Flow) => void
-  /** 작업 요약 탭의 자료 섹션으로, 자료 ID를 주면 그 카드로 옮긴다. */
-  show: (sourceId?: string) => void
+  /** 작업 요약 탭의 자료 섹션으로 옮긴다. */
+  show: () => void
   ask: () => void
   files: Files
   running: boolean
@@ -51,7 +51,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   const pickingNow = useRef(false)
   const openingNow = useRef(false)
   const alive = useRef(true)
-  const [target, setTarget] = useState<{ id: string } | null>(null)
+  const [shown, setShown] = useState(0)
   const panel = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const moved = useRef(false)
@@ -79,16 +79,16 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     if (document.activeElement === document.body) panel.current?.querySelector<HTMLElement>('.tabs [aria-current]')?.focus()
   })
 
-  // 자료 섹션이나 카드가 화면에 나타난 뒤 그 자리로 옮긴다. 포커스를 받은 카드는 style.css가 잠깐 강조한다.
+  // 자료 섹션이 화면에 나타난 뒤 그 자리로 옮긴다.
   useEffect(() => {
-    const element = target && document.getElementById(target.id)
+    const element = shown && document.getElementById('sources')
     if (!element) return
     element.focus({ preventScroll: true })
     element.scrollIntoView({
-      block: target.id === 'sources' ? 'start' : 'center',
+      block: 'start',
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
     })
-  }, [target])
+  }, [shown])
 
   const running = !!analysis && 'running' in analysis
 
@@ -100,11 +100,11 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     body.current?.scrollTo(0, 0)
   }
 
-  function show(sourceId?: string) {
+  function show() {
     setAsking(false)
     setNotice(null)
     setFlow('recap')
-    setTarget({ id: sourceId ? `source-${sourceId}` : 'sources' })
+    setShown(count => count + 1)
   }
 
   function cancelAsk() {
