@@ -260,11 +260,12 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .track::after { content: ""; display: block; width: 12px; height: 12px; background: #fff; border-radius: 50%; transition: transform 150ms ease; }
 [aria-checked="true"] .track { background: #2b8a63; }
 [aria-checked="true"] .track::after { transform: translateX(12px); }
-.delete { font-size: var(--text-sub); }
+.delete { margin-top: auto; padding-top: var(--gap-section); font-size: var(--text-sub); }
 .delete button { color: var(--ink); }
 .delete .danger { color: var(--warn); }
 .delete .row { margin-top: var(--gap-item); }
-.side-next { margin: auto 0 var(--gap-block); padding-top: var(--gap-section); }
+/* 먼저 할 일은 작업 이름 바로 아래에 두고, 작업 삭제만 맨 아래로 내린다. */
+.side-next:not(:empty) { margin-top: var(--gap-section); }
 .side-next b { font-size: var(--text-sub); }
 .side-next p { font-weight: 700; line-height: 1.4; }
 .side-next button { margin-top: var(--gap-block); }
