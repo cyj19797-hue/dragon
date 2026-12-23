@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
 import { mockState } from './mockState'
-import { readSourceFile } from './sourceFile'
+import { excerpt, hashLines, readSourceFile } from './sourceFile'
 import { isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
 
 const maxSources = 20
@@ -149,37 +150,79 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return requireWork(target).data.files ?? []
   }
 
-  /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
-  function addFiles(target: unknown, paths: string[]): WorkState {
-    const { id, data } = requireRecording(target)
+  /** 읽은 파일을 자료에 반영해 저장한다. 내용이 달라졌으면 true를 반환한다. */
+  function mergeFiles(id: string, data: WorkData, read: ReturnType<typeof readSourceFile>[]) {
     const sources = [...data.sources]
     const files = [...(data.files ?? [])]
     let changed = false
-    for (const { path, title, evidence } of paths.map(readSourceFile)) {
-      const known = files.find(file => file.path === path)
-      const at = known ? sources.findIndex(source => source.id === known.id) : -1
-      if (at >= 0) {
-        if (sources[at].evidence === evidence) continue
-        sources[at] = { ...sources[at], evidence }
-      } else {
+    let upgraded = false
+    for (const { path, title, text } of read) {
+      const lines = hashLines(text)
+      const known = files.findIndex(file => file.path === path)
+      const at = known < 0 ? -1 : sources.findIndex(source => source.id === files[known].id)
+      if (at < 0) {
         const sourceId = randomUUID()
-        sources.push({ id: sourceId, kind: 'file', title, evidence })
-        files.push({ id: sourceId, path })
+        sources.push({ id: sourceId, kind: 'file', title, evidence: excerpt(text) })
+        files.push({ id: sourceId, path, lines })
+        changed = true
+        continue
       }
+      const before = files[known].lines
+      files[known] = { ...files[known], lines }
+      // 이전 버전이 저장한 자료에는 지문이 없어 발췌로 비교한다.
+      if (before ? isDeepStrictEqual(before, lines) : sources[at].evidence === excerpt(text)) {
+        upgraded ||= !before
+        continue
+      }
+      sources[at] = { ...sources[at], evidence: excerpt(text, before, lines) }
       changed = true
     }
     if (sources.length > maxSources) throw new Error(`자료는 작업마다 ${maxSources}개까지 등록할 수 있어요.`)
-    if (changed) {
-      const next: WorkData = {
-        ...data, sources, files, revision: data.revision + 1, updatedAt: new Date().toISOString()
-      }
+    if (changed || upgraded) {
+      const next: WorkData = { ...data, sources, files }
+      if (changed) Object.assign(next, { revision: data.revision + 1, updatedAt: new Date().toISOString() })
       write(dataFile(id), next)
       dataById.set(id, next)
     }
+    return changed
+  }
+
+  /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
+  function addFiles(target: unknown, paths: string[]): WorkState {
+    const { id, data } = requireRecording(target)
+    mergeFiles(id, data, paths.map(readSourceFile))
     return getState()
   }
 
-  return { getState, createWork, selectWork, requireRecording, getFiles, addFiles }
+  /** 기록 중인 모든 작업의 파일 경로. */
+  function watchedPaths() {
+    return [...new Set([...dataById.values()].flatMap(({ paused, files }) => paused ? [] : files ?? []).map(({ path }) => path))]
+  }
+
+  /** 등록한 파일을 다시 읽는다. 읽지 못한 파일은 마지막 발췌를 유지한다. 바뀐 작업이 있으면 true를 반환한다. */
+  function refreshFiles(paths = watchedPaths()) {
+    const read = new Map<string, ReturnType<typeof readSourceFile>>()
+    for (const path of paths) {
+      try {
+        const file = readSourceFile(path)
+        // 등록한 뒤 다른 파일을 가리키는 링크로 바뀌었으면 사용자가 고른 파일이 아니다.
+        if (file.path === path) read.set(path, file)
+      } catch { /* 옮기거나 지운 파일은 열 때 안내한다. */ }
+    }
+    let changed = false
+    for (const [id, data] of [...dataById]) {
+      if (data.paused) continue
+      const files = (data.files ?? []).flatMap(({ path }) => read.get(path) ?? [])
+      try {
+        if (files.length && mergeFiles(id, data, files)) changed = true
+      } catch (error) {
+        console.warn('바뀐 자료를 저장하지 못했어요. 다음 확인 때 다시 시도해요.', error)
+      }
+    }
+    return changed
+  }
+
+  return { getState, createWork, selectWork, requireRecording, getFiles, addFiles, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

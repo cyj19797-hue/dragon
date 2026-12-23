@@ -9,7 +9,13 @@ const api = {
   selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),
   suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
   addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),
-  openSources: (workId: string, sourceIds: string[]): Promise<OpenResult> => ipcRenderer.invoke('sources:open', workId, sourceIds)
+  openSources: (workId: string, sourceIds: string[]): Promise<OpenResult> => ipcRenderer.invoke('sources:open', workId, sourceIds),
+  /** 자료가 바뀔 때마다 최신 상태를 받는다. 반환한 함수를 부르면 구독을 해제한다. */
+  onChange: (listener: (state: WorkState) => void) => {
+    const handle = (_event: unknown, state: WorkState) => listener(state)
+    ipcRenderer.on('state:changed', handle)
+    return () => { ipcRenderer.removeListener('state:changed', handle) }
+  }
 }
 contextBridge.exposeInMainWorld('ieoon', api)
 export type Ieoon = typeof api

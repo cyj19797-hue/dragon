@@ -10,8 +10,10 @@ import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
 import { checkOpenSources } from './smokeOpen'
 import { checkStorage } from './smokeStorage'
+import { checkWatchFiles } from './smokeWatch'
 import { checkSuggestFiles } from './smokeSuggestions'
 import { fileExtensions } from './sourceFile'
+import { createFileWatcher } from './watchFiles'
 import { openStore, type WorkStore } from './workStore'
 
 const smoke = process.argv.includes('--ieoon-smoke')
@@ -33,7 +35,28 @@ const dataDir = join(app.getPath('userData'), 'ieoon-data')
 let store: WorkStore | undefined
 // 열지 못하면 IPC가 거절되고 화면이 오류를 안내한다. 다음 요청 때 다시 시도한다.
 function getStore() {
-  return store ??= openStore(dataDir)
+  if (!store) {
+    store = openStore(dataDir)
+    // 앱이 꺼진 동안 바뀐 내용을 첫 화면부터 반영한다.
+    store.refreshFiles()
+    syncWatcher(store.watchedPaths())
+  }
+  return store
+}
+const syncWatcher = createFileWatcher(refresh)
+
+/** 등록한 파일을 다시 확인하고, 바뀌었으면 열린 화면에 최신 상태를 보낸다. */
+function refresh(paths?: string[]) {
+  if (!store) return
+  syncWatcher(store.watchedPaths())
+  if (!store.refreshFiles(paths)) return
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send('state:changed', store.getState())
+}
+
+function registerFiles(id: unknown, paths: string[]) {
+  const state = getStore().addFiles(id, paths)
+  syncWatcher(getStore().watchedPaths())
+  return state
 }
 
 async function checkCreateWork(win: BrowserWindow) {
@@ -197,14 +220,15 @@ async function openWindow() {
     await checkSelectWork(win)
     await checkSelectFiles(win, dataDir)
     await checkSuggestFiles(win, dataDir)
-    await checkOpenSources(win, dataDir, (id, paths) => getStore().addFiles(id, paths))
+    await checkOpenSources(win, dataDir, registerFiles)
+    await checkWatchFiles(win, dataDir, registerFiles)
     await checkStorage(win, dataDir, async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
       win.webContents.reload()
       await loaded
     })
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, storage, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, onChange, storage, React')
     app.exit(0)
   }
 }
@@ -244,7 +268,7 @@ async function main() {
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Markdown, 텍스트, CSV', extensions: fileExtensions }]
     })
-    return canceled ? getStore().getState() : getStore().addFiles(id, filePaths)
+    return canceled ? getStore().getState() : registerFiles(id, filePaths)
   })
   ipcMain.handle('files:suggest', (event, id: unknown) => {
     assertMainFrame(event)
@@ -253,7 +277,7 @@ async function main() {
   })
   ipcMain.handle('files:add-suggested', (event, id: unknown, ids: unknown) => {
     assertMainFrame(event)
-    return getStore().addFiles(id, suggestedPaths(ids))
+    return registerFiles(id, suggestedPaths(ids))
   })
   ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)
@@ -263,6 +287,8 @@ async function main() {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) start()
   })
+  // 감지를 놓쳤거나 폴더가 다시 생긴 경우를 위해 창으로 돌아올 때 한 번 더 확인한다.
+  app.on('browser-window-focus', () => refresh())
   app.on('second-instance', () => {
     const [win] = BrowserWindow.getAllWindows()
     if (!win) return start()
@@ -274,7 +300,7 @@ async function main() {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
-if (smoke) setTimeout(() => app.exit(1), 15000)
+if (smoke) setTimeout(() => app.exit(1), 30000)
 // 잠금은 userData 폴더 단위다. 두 프로세스가 같은 파일을 서로 덮어쓰지 않게 한다.
 if (app.requestSingleInstanceLock()) main().catch(fail)
 else {

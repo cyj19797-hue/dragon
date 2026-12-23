@@ -26,7 +26,11 @@ export default function App() {
       }
     }
     void load()
-    return () => { active = false }
+    const unsubscribe = window.ieoon.onChange(setState)
+    return () => {
+      active = false
+      unsubscribe()
+    }
   }, [])
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
@@ -147,6 +151,7 @@ export default function App() {
             </>}
             {openError && <p id="open-error" role="alert">{openError}</p>}
             <div className="sources">
+              {state.updatedAt && <small>자료 갱신 · {new Date(state.updatedAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}</small>}
               {state.sources.map(source => <div className="source" key={source.id}>
                 <details>
                   <summary>{source.kind === 'file' ? '파일' : '웹'} · {source.title}</summary>
