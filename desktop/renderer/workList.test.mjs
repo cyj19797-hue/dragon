@@ -30,6 +30,14 @@ test('최근 작업 5개를 고르고, 연 작업이 빠지면 마지막 자리�
   assert.deepEqual(pick(null), ['w7', 'w6', 'w5', 'w4', 'w3'])
 })
 
+test('고정한 작업은 고정한 순서대로 앞에 두고, 연 작업의 자리는 남긴다', () => {
+  const many = Array.from({ length: 8 }, (_, index) => data(`w${index}`, `2026-01-0${index + 1}T00:00:00Z`))
+  const pick = (pins, workId = 'w7') => ids(recentWorks(itemsOf(state(many, workId), many), workId, pins))
+  assert.deepEqual(pick(['w1', 'w6']), ['w1', 'w6', 'w7', 'w5', 'w4'])
+  assert.deepEqual(pick(['w3', '지운 작업', 'w2', 'w1', 'w0'], 'w4'), ['w3', 'w2', 'w1', 'w0', 'w4'])
+  assert.deepEqual(pick(['w4', 'w3', 'w2', 'w1', 'w0']), ['w4', 'w3', 'w2', 'w1', 'w7'])
+})
+
 test('작업 이름을 대소문자와 앞뒤 공백, 자모 분리에 상관없이 찾는다', () => {
   const items = [{ id: '1', title: 'React 공부' }, { id: '2', title: '여행' }]
   assert.deepEqual(ids(searchWorks(items, ' react ')), ['1'])

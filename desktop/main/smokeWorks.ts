@@ -62,13 +62,13 @@ export async function checkWorks(win: BrowserWindow, dir: string, reopen: () => 
   const { warn } = console
   console.warn = () => {}
   try {
-    await run(`localStorage.removeItem('ieoon.sort')`)
+    await run(`localStorage.clear()`)
 
     // 6개까지는 저장된 순서대로 모두 섹션이다.
     const six = [5, 4, 3, 2, 1, 0].map(number => works[number])
     await open(six, 'many-0')
     await expect(id(5, 4, 3, 2, 1, 0), 'Six works are not all sections')
-    assert(await run(`!document.querySelector('.show-all')`), 'Six works have a list button')
+    assert(await run(`!document.querySelector('.show-all, .pin')`), 'Six works have a list button or pins')
 
     // 7개부터는 최근 5개와 전체 작업 보기만 있고, 연 작업은 항상 보인다.
     await open([works[6], ...six], 'many-6')
@@ -143,13 +143,31 @@ export async function checkWorks(win: BrowserWindow, dir: string, reopen: () => 
     await click('.all .back')
     await until(`document.activeElement.matches('.show-all')`, 'Back did not return to sections')
     await expect(id(0, 1, 2, 3, 7), 'Unexpected sections for many works')
+
+    // 핀을 누른 순서대로 앞에 고정하고, 네 개가 차면 더 고정할 수 없다. 앱을 다시 켜도 남는다.
+    const pin = (number: number) => run(`(() => {
+      const button = document.querySelector('.work:has([data-work="many-${number}"]) .pin')
+      button.click()
+      return document.activeElement === button
+    })()`)
+    assert(await pin(3), 'Pin lost focus')
+    await expect(id(3, 0, 1, 2, 7), 'First pin is not in front')
+    await pin(1)
+    await expect(id(3, 1, 0, 2, 7), 'Pins are not in clicked order')
+    await pin(7)
+    await pin(2)
+    await expect(id(3, 1, 7, 2, 0), 'Unexpected pinned sections')
+    assert(await run(`document.querySelector('.work:has([data-work="many-0"]) .pin').disabled`), 'Too many pins were allowed')
+    await pin(1)
+    await expect(id(3, 7, 2, 0, 1), 'Work was not unpinned')
     await reopen()
     await until(`document.querySelector('.show-all')`, 'Sections did not load')
+    await expect(id(3, 7, 2, 0, 1), 'Pins were not remembered')
     await click('.show-all')
     await until(`document.querySelector('.all select').value === 'name'`, 'Sort was not remembered')
   } finally {
     console.warn = warn
-    await run(`localStorage.removeItem('ieoon.sort')`)
+    await run(`localStorage.clear()`)
     win.setBounds(original)
     if (!visible) win.hide()
     for (const work of works) rmSync(fileOf(work.id), { force: true })

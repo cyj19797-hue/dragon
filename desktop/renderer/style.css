@@ -194,7 +194,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 }
 /* 최근순으로 고르면 같은 색이 이웃할 수 있어 경계를 긋는다. */
 .work[data-tone="0"] + .work[data-tone="0"], .work[data-tone="1"] + .work[data-tone="1"],
-.work[data-tone="2"] + .work[data-tone="2"], .work[data-tone="3"] + .work[data-tone="3"] { box-shadow: inset 1px 1px var(--edge-line); }
+.work[data-tone="2"] + .work[data-tone="2"], .work[data-tone="3"] + .work[data-tone="3"] { box-shadow: inset var(--seam, 1px 0) var(--edge-line); }
 .work-open { display: block; padding: 0; background: none; border: 0; text-align: left; }
 .work-open::after { content: ""; position: absolute; inset: 0; }
 .work-open:focus-visible { outline: 0; }
@@ -212,6 +212,11 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   letter-spacing: -.07em;
 }
 .work small { display: block; min-height: 1.5em; margin-top: 3px; color: var(--on-soft); font-size: var(--text-small); }
+/* 섹션을 앞에 고정하는 핀. 넓어진 섹션에만 보이고, 고정한 섹션에는 늘 보인다. 제목 바로 위에 두고 설명은 맨 위로 민다. */
+.pin { position: relative; z-index: 1; display: grid; flex: none; place-items: center; align-self: flex-start; width: 28px; height: 28px; margin: auto 0 calc(-1 * var(--gap-item)) -6px; padding: 0; background: none; border: 0; color: var(--on-soft); }
+.pin:hover:not(:disabled), .pin[aria-pressed="true"] { color: var(--on); }
+.pin[aria-pressed="false"] { visibility: var(--shown, hidden); opacity: var(--fade, 0); }
+.pin:disabled { opacity: calc(var(--fade, 0) * .5); }
 /* 너비가 변하는 동안 줄이 다시 나뉘지 않도록 글의 너비를 넓어진 섹션에 맞춰 고정한다. */
 .about {
   width: clamp(268px, (100cqw - 32px * var(--count)) * 2.4 / (1.4 + var(--count)), 560px);
@@ -414,12 +419,15 @@ dt { color: var(--soft); }
 
 @media (max-width: 640px) {
   main { padding: 14px; gap: 10px; }
-  .works { --grow: 1; --wide: 0; flex-direction: column; height: auto; overflow: hidden auto; }
+  .works { --grow: 1; --wide: 0; --seam: 0 1px; flex-direction: column; height: auto; overflow: hidden auto; }
   .work { flex: 1 0 auto; flex-direction: column; gap: 9px; padding: 15px 16px; }
   /* 오른쪽 위에 떠 있는 버튼 아래에서 시작한다. */
   .work:first-child { padding-top: 48px; }
   .work { min-width: 0; --shown: visible; --fade: 1; }
   .about { width: auto; }
+  .pin { position: absolute; top: 12px; right: 12px; margin: 0; }
+  .work:first-child .pin { top: 45px; }
+  .work:has(.pin) .work-open { padding-right: 32px; }
   .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; }
   .widget .handover { height: auto; min-height: 100%; }
   .widget .tabs { padding-right: 12px; }

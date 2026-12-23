@@ -1,6 +1,8 @@
 import type { WorkState } from '../shared/state'
 
 export const MAX_SECTIONS = 6
+/** 전체 작업 보기와 연 작업이 쓸 두 자리는 남긴다. */
+export const MAX_PINS = MAX_SECTIONS - 2
 
 export const SORTS = { recent: '최신순', oldest: '오래된순', name: '이름순' }
 export type Sort = keyof typeof SORTS
@@ -33,9 +35,10 @@ export function sortWorks(items: WorkItem[], sort: Sort) {
   return [...items].sort((a, b) => rank(a) - rank(b) || compare(a, b))
 }
 
-/** 작업이 많을 때 섹션으로 보일 최근 작업. 연 작업이 없으면 마지막 자리에 넣는다. 마지막 섹션 자리는 전체 작업 보기가 쓴다. */
-export function recentWorks(items: WorkItem[], currentId: string | null) {
-  const sorted = sortWorks(items, 'recent')
+/** 작업이 많을 때 섹션으로 보일 작업. 고정한 작업을 고정한 순서대로 앞에 두고 나머지를 최근 작업으로 채운다. 연 작업이 없으면 마지막 자리에 넣는다. 마지막 섹션 자리는 전체 작업 보기가 쓴다. */
+export function recentWorks(items: WorkItem[], currentId: string | null, pins: string[] = []) {
+  const pinned = pins.map(pin => items.find(({ id }) => id === pin)).filter(item => !!item).slice(0, MAX_PINS)
+  const sorted = [...pinned, ...sortWorks(items.filter(item => !pinned.includes(item)), 'recent')]
   const shown = sorted.slice(0, MAX_SECTIONS - 1)
   const current = sorted.find(({ id }) => id === currentId)
   return !current || shown.includes(current) ? shown : [...shown.slice(0, -1), current]
