@@ -31,6 +31,7 @@
   --pad-top: 16px;
   --pad-bottom: 20px;
   --card: 12px 14px;
+  --chip: 6px 12px;
   --gap-section: 20px;
   --gap-line: 16px;
   --gap-block: 12px;
@@ -256,14 +257,35 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .block { margin-top: var(--gap-line); padding-top: var(--gap-line); border-top: 1px solid var(--line); }
 .note { margin-bottom: var(--gap-block); padding: var(--card); border-radius: 9px; background: var(--warnbg); }
 .note .row { margin-top: var(--gap-item); }
-.summary li + li { margin-top: var(--gap-block); }
+/* 요약 문장 사이만 띄운다. 안쪽 근거 칩 목록의 li에는 걸리지 않게 바로 아래 자식만 고른다. */
+.summary > li + li { margin-top: var(--gap-block); }
 
 .kind { display: inline-block; margin-right: 7px; padding: 0 6px; border: 1px solid var(--edge-line); border-radius: 5px; color: var(--soft); font-size: var(--text-small); font-weight: 500; }
 .kind.web { border-color: #a9bfd0; color: #2f5570; }
 .evidence { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin: var(--gap-item) 0; }
-.evidence details { padding: 4px 10px; background: #ffffffb8; border: 1px solid var(--line); border-radius: 8px; font-size: var(--text-sub); }
+/* 여백은 제목 줄에 둔다. 상자에 두면 테두리 근처를 눌러도 펼쳐지지 않는다. */
+.evidence details { background: #ffffffb8; border: 1px solid var(--line); border-radius: 8px; font-size: var(--text-sub); }
+.evidence summary { padding: var(--chip); }
 .evidence li:has([open]) { flex-basis: 100%; }
-.evidence details p { margin: 4px 0 3px; color: var(--soft); }
+.evidence details p { padding: 0 var(--gap-block) var(--gap-item); color: var(--soft); }
+
+/* 펼치는 제목 줄. 근거 칩과 자료 카드가 같은 화살표와 반응을 쓴다. */
+summary { display: flex; align-items: center; gap: var(--gap-item); border-radius: 8px; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid var(--soft);
+  border-width: 0 1.8px 1.8px 0;
+  transform: translateX(-1px) rotate(-45deg);
+  transition: transform 160ms var(--ease);
+}
+[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+summary:hover::before { border-color: var(--ink); }
+summary .kind { flex: none; margin-right: 0; }
+.evidence details:has(> summary:hover), .sources li:has(summary:hover) { border-color: var(--soft); }
 
 .sources li, .setting, .closed, .suggestions label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
 .setting > div:first-child, .closed span { flex: 1; min-width: 0; }
@@ -273,7 +295,8 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .sources > * + * { margin-top: var(--gap-block); }
 .sources summary { padding: 8px 0; }
 .sources .error, #files-error { flex-basis: 100%; }
-.sources li { padding: var(--card); background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
+/* 펼쳐도 ‘열기’ 버튼이 제목 줄 높이에 그대로 있게 위쪽에 맞춘다. */
+.sources li { align-items: flex-start; padding: var(--card); background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
 .sources li + li { margin-top: var(--gap-item); }
 .sources li > button, .setting > button { flex: none; }
 
