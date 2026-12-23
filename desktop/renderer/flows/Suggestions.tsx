@@ -60,7 +60,7 @@ export default function Suggestions({ api, workId, auto, disabled, onAdd }: Prop
   }
   return <>
     {files && <p>추천할 파일이 없어요. ‘파일 선택’으로 직접 골라 주세요.</p>}
-    {status === 'failed' && <p>자주 쓴 파일을 찾지 못했어요. ‘파일 선택’으로 직접 골라 주세요.</p>}
+    {status === 'failed' && <p className="error">자주 쓴 파일을 찾지 못했어요. ‘파일 선택’으로 직접 골라 주세요.</p>}
     <button type="button" disabled={disabled} onClick={() => {
       setStatus('loading')
       void load().then(apply => apply())

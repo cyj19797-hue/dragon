@@ -145,7 +145,9 @@ button:disabled { opacity: .5; cursor: default; }
 input:not([type="checkbox"]) { min-width: 0; padding: 4px 11px; background: #fff; border: 1px solid var(--edge-line); border-radius: 8px; }
 input[aria-invalid="true"] { border-color: var(--warn); }
 input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0; accent-color: var(--go); }
-.error { color: var(--warn); font-size: var(--text-sub); }
+/* 오류 문구는 12px, 단추가 함께 있는 안내 상자(.note)는 14px이다. */
+.error { color: var(--warn); font-size: var(--text-small); }
+.error button { font-size: inherit; }
 
 /* 작업 색. 섹션과 연 작업의 왼쪽 면이 같은 색을 쓴다. */
 [data-tone] { --on: var(--ink); --on-soft: var(--soft); color: var(--on); }
@@ -268,7 +270,7 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .first { font-size: var(--text-body); font-weight: 700; line-height: 1.4; letter-spacing: -.02em; }
 .gap { margin-top: var(--gap-section); }
 .block { margin-top: var(--gap-line); padding-top: var(--gap-line); border-top: 1px solid var(--line); }
-.note { margin-bottom: var(--gap-block); padding: var(--card); border-radius: 9px; background: var(--warnbg); }
+.note { margin-bottom: var(--gap-block); padding: var(--card); font-size: var(--text-sub); border-radius: 9px; background: var(--warnbg); }
 .note .row { margin-top: var(--gap-item); }
 /* 요약 문장 사이만 띄운다. 안쪽 근거 칩 목록의 li에는 걸리지 않게 바로 아래 자식만 고른다. */
 .summary > li + li { margin-top: var(--gap-block); }
@@ -351,12 +353,12 @@ dt { color: var(--soft); }
 .setting.stack { display: block; }
 .setting h3 { margin: 0; color: var(--ink); font-size: var(--text-body); }
 .setting p { color: var(--soft); font-size: var(--text-sub); }
-.setting .error { color: var(--warn); }
+.setting .error { color: var(--warn); font-size: var(--text-small); }
 .setting .edit { max-width: 380px; margin-top: var(--gap-item); }
 .sites li { display: flex; gap: 12px; padding: 2px 0; }
 .setting .code { color: var(--ink); font-size: var(--text-title); font-weight: 600; line-height: 1.3; letter-spacing: .14em; font-variant-numeric: tabular-nums; }
 
-.notice { flex: none; padding: 10px var(--pad-x); border-top: 1px solid var(--line); font-size: var(--text-sub); }
+.notice { flex: none; padding: 10px var(--pad-x); border-top: 1px solid var(--line); font-size: var(--text-small); }
 
 @media (max-width: 640px) {
   main { padding: 14px; gap: 10px; }
