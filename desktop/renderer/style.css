@@ -19,9 +19,6 @@
   /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 사진 위에서는 [data-tone="0"]이 밝게 바꾼다. */
   --hover: #16735a;
   --pick: #e2e9da;
-  /* 종류 배지의 바탕 */
-  --badge: #e4e9e0;
-  --badge-web: #dfe9f1;
   --warn: #85451b;
   --warnbg: #f8e9d5;
   --edge: clamp(16px, 4vw, 44px);
@@ -36,7 +33,7 @@
   --pad-top: 16px;
   --pad-bottom: 20px;
   --card: 12px 14px;
-  /* 종류 배지와 이름 묶음(.source-name)을 감싸는 상자의 여백. 라벨, 칩, 자료 카드, 동의 목록이 함께 쓴다. */
+  /* 종류 아이콘과 이름 묶음(.source-name)을 감싸는 상자의 여백. 라벨, 칩, 자료 카드, 동의 목록이 함께 쓴다. */
   --source: 5px 11px;
   /* 버튼 여백. 글씨는 모두 14px이고 크기로 순위를 나눈다. 이어하기(.main) 약 34px, 탭 같은 메뉴 약 32px, 나머지 약 30px. */
   --button-main: 5px 12px;
@@ -302,29 +299,26 @@ h3 { margin-bottom: var(--gap-item); color: var(--soft); font-size: var(--text-s
 .recent .trail span { min-width: 0; font-size: var(--text-sub); overflow-wrap: anywhere; }
 .recent .trail span + span::before { content: '→ '; color: var(--soft); }
 .recent .trail span:last-child { font-weight: 700; }
-/* 요약이 이 탭의 주인공이다. 문장을 흰 카드 하나에 모으고, 근거는 상자 없이 문장 아래 작은 줄로 붙인다. */
+/* 요약이 이 탭의 주인공이다. 문장을 흰 카드 하나에 모으고, 근거는 문장 아래에 작은 상자로 붙인다. */
 .summary { padding: var(--card); background: #fff; border: 1px solid var(--line); border-radius: 10px; }
 .summary > li > p { line-height: 1.55; }
 /* 요약 문장 사이만 나눈다. 안쪽 근거 목록의 li에는 걸리지 않게 바로 아래 자식만 고른다. */
 .summary > li + li { margin-top: var(--gap-block); padding-top: var(--gap-block); border-top: 1px solid var(--line); }
-.summary .evidence { align-items: center; gap: var(--gap-title) var(--gap-block); margin: var(--gap-title) 0 0; }
+.summary .evidence { align-items: center; margin: var(--gap-item) 0 0; }
 .summary .evidence::before { content: "근거"; color: var(--soft); font-size: var(--text-small); }
-.summary .ref { padding: 0; border: 0; border-radius: 4px; }
-.summary .source-name { gap: var(--gap-title); }
+.summary .ref { padding: var(--button); }
 .summary button.ref:hover { background: none; color: var(--hover); }
 
 .source-name { display: inline-flex; align-items: center; gap: var(--gap-item); min-width: 0; }
-/* 배지는 누를 수 없으므로 테두리 없이 옅은 바탕만 쓴다. */
-.kind { flex: none; padding: 1px 7px; background: var(--badge); border-radius: 5px; color: var(--soft); font-size: var(--text-small); font-weight: 500; }
-.kind.web { background: var(--badge-web); color: #2f5570; }
+/* 자료 종류 아이콘. 상자는 아이콘과 이름을 함께 감싸는 쪽에서 그린다. */
+.kind { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--soft); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.kind.web { stroke: #2f5570; }
 /* 먼저 할 일에 쓰는 자료. 상자 없이 아이콘과 굵은 글씨로만 강조한다. */
 .lead-mark { display: inline-flex; flex: none; align-items: center; gap: var(--gap-title); color: var(--go); font-weight: 700; }
 .evidence { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin: var(--gap-item) 0; }
-/* 근거로 쓴 자료의 이름. 파일이면 눌러서 연다. 펼치는 칩과 달리 바탕이 없다. */
+/* 근거로 쓴 자료. 아이콘과 이름을 상자 하나로 감싼다. 웹 자료는 누를 수 없어 마우스에 반응하지 않는다. */
 .ref { display: flex; background: transparent; border: 1px solid var(--line); border-radius: 8px; color: var(--soft); font-size: var(--text-sub); }
 button.ref:hover { background: #fff; border-color: var(--soft); color: var(--ink); }
-/* 웹 자료는 누를 수 없어 상자를 그리지 않는다. */
-span.ref { padding-inline: 0; border-color: transparent; }
 /* 여백은 제목 줄에 둔다. 상자에 두면 테두리 근처를 눌러도 펼쳐지지 않는다. */
 .evidence details { background: #ffffffb8; border: 1px solid var(--line); border-radius: 8px; font-size: var(--text-sub); }
 .ref, .evidence summary, .sources li, .check { padding: var(--source); }
