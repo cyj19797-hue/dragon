@@ -17,7 +17,7 @@
   --line: #3F424D;
   --edge-line: #7A7E88;
   --go: #D6F5FC;
-  /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 사진 위에서는 [data-tone="0"]이 밝게 바꾼다. */
+  /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 첫 번째 섹션에서는 [data-tone="0"]이 밝게 바꾼다. */
   --hover: #D6F5FC;
   --pick: #2A3B46;
   --warn: #F2BC8E;
@@ -38,7 +38,7 @@
   --on-accent: #1F2129;
   --accent-hover: #B7E3EE;
   --focus: #D6F5FC;
-  /* 사진처럼 진한 바탕 위에서만 쓰는 색 */
+  /* 첫 번째 섹션처럼 진한 바탕 위에서만 쓰는 색 */
   --on-dark: #fff;
   --on-dark-soft: #ECEDED;
   --on-dark-accent: #D6F5FC;
@@ -46,13 +46,16 @@
   --on-dark-toggle-off: #8A8D92;
   --on-dark-button: #D6F5FC;
   --on-dark-button-ink: #2D2F39;
-  /* 사진 위에 겹치는 색. --overlay-base는 사진이 뜨기 전의 바탕이다. */
+  /* 브라우저 미리보기의 배경 사진 위에 겹치는 색 */
   --overlay-page: #1F212954;
-  --overlay-start: #1C1E26e6;
-  --overlay-mid: #23252e96;
-  --overlay-end: #181A21eb;
-  --overlay-base: #2D2F39;
-  /* 작업 섹션. 첫 번째는 사진, 두 번째는 --pick이다. */
+  /* 첫 번째 작업 섹션의 밤하늘과 능선. 흰 글자가 올라가므로 두 모드에서 모두 어둡게 둔다. */
+  --ridge-sky: #1B2230;
+  --ridge-low: #2F4658;
+  --ridge-glow: #8FC7DB3d;
+  --ridge-back: #2A3D4E;
+  --ridge-mid: #223240;
+  --ridge-front: #1A2631;
+  /* 작업 섹션. 첫 번째는 --ridge 색, 두 번째는 --pick이다. */
   --tone-2: #24262E;
   --tone-3: #3A3D49;
   --more-start: #30323D;
@@ -251,7 +254,12 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   --toggle-on: var(--on-dark-accent);
   --toggle-off: var(--on-dark-toggle-off);
   --toggle-knob-on: var(--on-dark-button-ink);
-  background: linear-gradient(160deg, var(--overlay-start), var(--overlay-mid) 50%, var(--overlay-end)), var(--coast) 30% center / max(100%, 800px, 180vh) auto, var(--overlay-base);
+  background:
+    radial-gradient(130% 46% at 88% 108%, var(--ridge-front) 99.6%, transparent),
+    radial-gradient(150% 58% at 8% 112%, var(--ridge-mid) 99.6%, transparent),
+    radial-gradient(140% 66% at 78% 118%, var(--ridge-back) 99.6%, transparent),
+    radial-gradient(80% 42% at 72% 34%, var(--ridge-glow), transparent),
+    linear-gradient(170deg, var(--ridge-sky), var(--ridge-low));
 }
 [data-tone="1"] { background: var(--pick); }
 [data-tone="2"] { background: var(--tone-2); }
