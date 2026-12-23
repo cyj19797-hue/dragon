@@ -94,5 +94,65 @@ export const mockWorks: { id: string; title: string; data: WorkData }[] = [
         ]
       }
     }
+  },
+  // 남은 할 일이 하나인 작업
+  {
+    id: 'moving', title: '자취방 이사 준비', data: {
+      ...common, revision: 3, tasksRevision: 0,
+      updatedAt: '2026-12-21T14:10:00+09:00', briefingAt: '2026-12-21T14:12:00+09:00',
+      sources: [
+        { id: 'm1', kind: 'file', title: '이사 체크리스트', evidence: '짐 목록과 버릴 물건 정리 완료. 이삿짐 업체 예약은 빈칸.' },
+        { id: 'm2', kind: 'web', title: '이삿짐 업체 견적 안내', evidence: '견적은 짐의 양과 이동 거리에 따라 달라집니다.' }
+      ],
+      tasks: [],
+      briefing: {
+        workId: 'moving', revision: 3, tasksRevision: 0, question: null,
+        summary: [{ text: '짐 목록은 정리했고 이삿짐 업체 예약이 남았어요.', sourceIds: ['m1'] }],
+        suggestions: [
+          { key: 'm1:company', evidenceHash: 'sample-v1', action: '이삿짐 업체 견적을 비교해 예약하기', reason: '체크리스트에 예약 칸이 비어 있어요.', sourceIds: ['m1', 'm2'] }
+        ]
+      }
+    }
+  },
+  // 할 일을 모두 끝낸 작업
+  {
+    id: 'english', title: '토익 공부 계획', data: {
+      ...common, revision: 2, tasksRevision: 1,
+      updatedAt: '2026-12-19T21:30:00+09:00', briefingAt: '2026-12-19T21:31:00+09:00',
+      sources: [
+        { id: 'e1', kind: 'file', title: '4주 공부 계획', evidence: '1주부터 4주까지 단원과 날짜 작성 완료.' }
+      ],
+      tasks: [{ key: 'e1:week4', evidenceHash: 'sample-v1', action: '4주차 모의고사 날짜 정하기', status: 'done', userEdited: false }],
+      briefing: {
+        workId: 'english', revision: 2, tasksRevision: 0, question: null,
+        summary: [{ text: '4주 공부 계획을 모두 채웠어요.', sourceIds: ['e1'] }],
+        suggestions: [
+          { key: 'e1:week4', evidenceHash: 'sample-v1', action: '4주차 모의고사 날짜 정하기', reason: '마지막 주의 날짜가 비어 있어요.', sourceIds: ['e1'] }
+        ]
+      }
+    }
+  },
+  // 기록을 멈춘 작업
+  {
+    id: 'thesis', title: '졸업 논문 자료 조사', data: {
+      ...common, paused: true, revision: 5, tasksRevision: 0,
+      updatedAt: '2026-12-18T17:45:00+09:00', briefingAt: '2026-12-18T17:47:00+09:00',
+      sources: [
+        { id: 'h1', kind: 'file', title: '선행 연구 정리', evidence: '논문 6편의 주제와 방법 정리 완료. 5번과 6번의 결과는 빈칸.' },
+        { id: 'h2', kind: 'file', title: '연구 질문 초안', evidence: '질문 후보 두 개. 아직 하나로 고르지 않음.' }
+      ],
+      tasks: [],
+      briefing: {
+        workId: 'thesis', revision: 5, tasksRevision: 0, question: null,
+        summary: [
+          { text: '선행 연구 6편 중 4편의 결과까지 정리했어요.', sourceIds: ['h1'] },
+          { text: '연구 질문 후보가 두 개 있어요.', sourceIds: ['h2'] }
+        ],
+        suggestions: [
+          { key: 'h1:results', evidenceHash: 'sample-v1', action: '5번과 6번 논문의 결과 적기', reason: '정리 표에 두 칸이 비어 있어요.', sourceIds: ['h1'] },
+          { key: 'h2:choose', evidenceHash: 'sample-v1', action: '연구 질문을 하나로 고르기', reason: '후보 두 개가 그대로 남아 있어요.', sourceIds: ['h2', 'h1'] }
+        ]
+      }
+    }
   }
 ]
