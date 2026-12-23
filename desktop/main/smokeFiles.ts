@@ -59,7 +59,7 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
     const long = put('메모.TXT', '😀'.repeat(600))
     answer = { canceled: false, filePaths: [table, long, table] }
     await run(`(async () => {
-      const button = [...document.querySelectorAll('button')].find(item => item.textContent === '파일 선택')
+      const button = [...document.querySelectorAll('button')].find(item => item.textContent === '파일 추가')
       button.click()
       button.click()
       while (document.querySelectorAll('.sources li').length !== 2) await new Promise(resolve => setTimeout(resolve, 20))
@@ -129,12 +129,12 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
     // 화면은 실패를 안내하고, 다음 등록에 성공하면 안내를 지운다. 20개까지는 등록된다.
     answer = { canceled: false, filePaths: many }
     await run(`(async () => {
-      [...document.querySelectorAll('button')].find(item => item.textContent === '파일 선택').click()
+      [...document.querySelectorAll('button')].find(item => item.textContent === '파일 추가').click()
       while (!document.querySelector('#files-error')) await new Promise(resolve => setTimeout(resolve, 20))
     })()`)
     answer = { canceled: false, filePaths: many.slice(0, 18) }
     await run(`(async () => {
-      [...document.querySelectorAll('button')].find(item => item.textContent === '파일 선택').click()
+      [...document.querySelectorAll('button')].find(item => item.textContent === '파일 추가').click()
       while (document.querySelectorAll('.sources li').length !== 20) await new Promise(resolve => setTimeout(resolve, 20))
     })()`)
     assert(await run(`!document.querySelector('[role="alert"]')`), 'Error remained after selection')

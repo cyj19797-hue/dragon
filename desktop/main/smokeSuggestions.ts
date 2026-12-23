@@ -101,7 +101,7 @@ export async function checkSuggestFiles(win: BrowserWindow, dir: string) {
     await run(`[...document.querySelectorAll('button')].find(item => item.textContent === '자주 쓴 파일 추천').click()`)
     await until(`document.querySelector('.sources').textContent.includes('찾지 못했어요')`)
     assert(await run(`[...document.querySelectorAll('button')].some(item =>
-      item.textContent === '파일 선택' && !item.disabled)`), 'File picker was blocked')
+      item.textContent === '파일 추가' && !item.disabled)`), 'File picker was blocked')
   } finally {
     fileSearch.find = original
   }
