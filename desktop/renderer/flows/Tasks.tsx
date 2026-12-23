@@ -59,6 +59,7 @@ export default function Tasks({ state, run, open, go }: FlowProps) {
       <h3 className="gap">완료한 일</h3>
       <ul>{done.map(({ key, action }) => <li key={key} className="closed">
         <label><input type="checkbox" checked onChange={() => void setStatus(key, 'open')} /><s>{action}</s></label>
+        <button className="text" onClick={() => void setStatus(key, 'dismissed')} aria-label={`${action} 삭제`}>삭제</button>
       </li>)}</ul>
     </>}
     {dismissed.length > 0 && <>

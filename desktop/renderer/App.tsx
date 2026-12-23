@@ -120,6 +120,8 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
       setOpened(true)
     } catch {
       shownId.current = previous
+      // 여는 동안 버린 이전 작업의 응답이 있을 수 있어 최신 상태를 다시 읽는다.
+      missedEvent.current = true
       setError({ from: 'select', message: '작업을 열지 못했어요. 저장 파일이 손상됐거나 저장 공간이 부족할 수 있어요.' })
     } finally {
       release()
@@ -139,11 +141,12 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const work = state?.works.find(({ id }) => id === state.workId)
   const inside = opened && !!work
 
-  // 작업을 열면 돌아가기 버튼으로, 섹션으로 돌아오면 보던 섹션으로 포커스를 옮긴다.
+  // 작업을 열면 돌아가기 버튼으로, 섹션으로 돌아오면 보던 섹션으로, 작업이 없으면 작업명 입력으로 포커스를 옮긴다.
   useEffect(() => {
     if (inside === wasOpened.current) return
     wasOpened.current = inside
-    document.querySelector<HTMLElement>(inside ? '.back' : '[data-work][aria-current]')?.focus()
+    const target = inside ? '.back' : '[data-work][aria-current]'
+    ;(document.querySelector<HTMLElement>(target) ?? document.getElementById('work-title'))?.focus()
   }, [inside])
 
   const createForm = <form className="create" onSubmit={handleCreate}>

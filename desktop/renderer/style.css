@@ -149,7 +149,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
   transition: flex-grow 320ms var(--ease), min-width 320ms var(--ease);
 }
 .work:hover,
-.works:not(:has(.work:hover)) .work:has(:focus-visible),
+.work:has(:focus-visible),
 .works:not(:has(.work:hover, :focus-visible)) .current {
   --shown: visible;
   --fade: 1;

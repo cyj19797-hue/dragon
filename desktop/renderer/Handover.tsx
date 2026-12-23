@@ -47,6 +47,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   const [filesError, setFilesError] = useState('')
   const [picking, setPicking] = useState(false)
   const pickingNow = useRef(false)
+  const openingNow = useRef(false)
   const alive = useRef(true)
   const panel = useRef<HTMLDivElement>(null)
   const moved = useRef(false)
@@ -130,7 +131,10 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     }
   }
 
+  // 여는 중에 다시 눌러도 같은 자료를 두 번 열지 않는다.
   async function open(sourceIds: string[]) {
+    if (openingNow.current) return
+    openingNow.current = true
     setNotice(null)
     setFailedIds([])
     try {
@@ -143,6 +147,8 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         : { text: `자료 ${opened.length}개를 열었어요.` })
     } catch {
       if (alive.current) setNotice({ bad: true, id: 'open-error', text: '자료를 열지 못했어요. 다시 시도해 주세요.' })
+    } finally {
+      openingNow.current = false
     }
   }
 
@@ -247,7 +253,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
           <div hidden={flow !== 'recap'}><Recap {...props} /></div>
           <div hidden={flow !== 'assets'}><Sources {...props} api={api} failedIds={failedIds} /></div>
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>
-          <div hidden={flow !== 'capture'}><Capture {...props} api={api} title={title} /></div>
+          <div hidden={flow !== 'capture'}><Capture {...props} api={api} title={title} missing={missing} /></div>
         </div>
       </div>
       {notice && <p id={notice.id} className={notice.bad ? 'notice error' : 'notice'} role={notice.bad ? 'alert' : 'status'}>{notice.text}</p>}
