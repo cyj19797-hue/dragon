@@ -475,6 +475,11 @@ async function main() {
     assertMainFrame(event)
     return analysis.analyze(previewId)
   })
+  // 화면의 window.close()는 close 이벤트 없이 창을 없애 앱까지 끝낸다. Main에서 닫아야 창만 숨는다.
+  ipcMain.handle('window:close', event => {
+    assertMainFrame(event)
+    BrowserWindow.fromWebContents(event.sender)?.close()
+  })
   ipcMain.handle('window:fold', (event, folded: unknown) => {
     assertMainFrame(event)
     const win = BrowserWindow.fromWebContents(event.sender)

@@ -227,7 +227,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
           </button>
           : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>접기</button>)}
         {widget && <button className="quiet close" aria-label="이어온 숨기기" title="숨겨도 계속 기록해요. 작업 표시줄(트레이)이나 메뉴 막대의 아이콘으로 다시 열어요."
-          onClick={() => window.close()}>×</button>}
+          onClick={() => void window.ieoon?.closeWindow()}>×</button>}
       </div>
       <div className="content" hidden={folded}>{content}</div>
     </section>
