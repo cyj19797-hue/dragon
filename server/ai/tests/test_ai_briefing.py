@@ -77,13 +77,14 @@ def test_whitespace_does_not_count_as_a_change():
 
 
 @pytest.mark.parametrize("status", ["done", "dismissed"])
-@pytest.mark.parametrize("existing", ["T1", None])
+@pytest.mark.parametrize("existing", ["T1", " T1 ", None])
 def test_finished_task_is_not_suggested_again_when_other_lines_change(status, existing):
     task = as_task(convert(context(), output()).suggestions[0], status)
     changed = context(f"A 가격 입력 완료\n{BLANK}\nC 추가", [task])
     assert convert(changed, output(existing=existing)).suggestions == []
     # 모델이 같은 일이라고 하면서 다른 줄을 근거로 골라도 제외한다.
-    assert convert(changed, output(refs=["S1.3"], existing="T1")).suggestions == []
+    if existing:
+        assert convert(changed, output(refs=["S1.3"], existing=existing)).suggestions == []
 
 
 def test_finished_task_returns_with_the_same_key_when_its_line_changes():
@@ -133,6 +134,22 @@ def test_question_then_answer_keeps_only_the_chosen_draft():
     # 이미 답한 질문이 다시 오면 버리고 추천을 쓴다.
     again = convert(answered, output(question=ask))
     assert again.question is None and len(again.suggestions) == 1
+
+
+def test_later_answer_drops_the_draft_chosen_earlier():
+    extra = [{"id": "web-2", "kind": "web", "title": "다른 조건", "evidence": "셋째"}]
+    ctx = context(extra=extra, answers=[
+        {"questionId": briefing._question_id(["file-1", "web-1"]), "sourceId": "file-1"},
+        {"questionId": briefing._question_id(["file-1", "web-2"]), "sourceId": "web-2"},
+    ])
+    assert [source.id for source in briefing._active_sources(ctx)] == ["web-2"]
+
+
+def test_finished_task_stays_hidden_when_its_first_line_comes_back():
+    first = convert(context(), output()).suggestions[0]
+    other = briefing._evidence_hash("file-1", "A 가격 입력 완료")
+    task = as_task(first, evidenceHash=other)
+    assert convert(context(tasks=[task]), output()).suggestions == []
 
 
 def test_question_id_fits_the_contract():

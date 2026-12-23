@@ -125,9 +125,14 @@ def _question_id(source_ids: list[str]) -> str:
 
 def _active_sources(context: BriefingContext) -> list[Source]:
     """확인 질문에서 고르지 않은 초안을 뺀다."""
-    chosen = {answer.sourceId for answer in context.answers}
-    asked = {part for answer in context.answers for part in answer.questionId.split("-")[1:]}
-    return [s for s in context.sources if s.id in chosen or _digest("option", s.id) not in asked]
+    # 앞 질문에서 고른 자료도 뒤 질문에서 고르지 않았으면 뺀다.
+    rejected = {
+        part
+        for answer in context.answers
+        for part in answer.questionId.split("-")[1:]
+        if part != _digest("option", answer.sourceId)
+    }
+    return [s for s in context.sources if _digest("option", s.id) not in rejected] or context.sources
 
 
 class Prompt:
@@ -172,6 +177,7 @@ def _source_ids(lines: list[Line]) -> list[str]:
 
 def _suggestions(items: list[dict], prompt: Prompt) -> list[Suggestion]:
     by_hash = {task.evidenceHash: task for task in prompt.tasks.values()}
+    by_key = {task.key: task for task in prompt.tasks.values()}
     result: dict[str, Suggestion] = {}
     for item in items:
         lines = prompt.cited(item["evidence"])
@@ -179,14 +185,15 @@ def _suggestions(items: list[dict], prompt: Prompt) -> list[Suggestion]:
             continue
         base = lines[0]
         evidence_hash = _evidence_hash(base.source_id, base.text)
+        key = _digest("task", base.source_id, base.text)
         # 모델이 연결을 빠뜨려도 같은 줄에서 나온 할 일이면 같은 일로 본다.
-        task = prompt.tasks.get(item["existingTask"] or "") or by_hash.get(evidence_hash)
+        task = prompt.tasks.get((item["existingTask"] or "").strip()) or by_hash.get(evidence_hash) or by_key.get(key)
         if task and task.evidenceHash in prompt.current_hashes:
             # 모델이 이번에 다른 줄을 골랐을 뿐 처음 근거는 그대로다.
             evidence_hash = task.evidenceHash
         if task and task.status != "open" and task.evidenceHash == evidence_hash:
             continue
-        key = task.key if task else _digest("task", base.source_id, base.text)
+        key = task.key if task else key
         result.setdefault(key, Suggestion(
             key=key,
             evidenceHash=evidence_hash,
