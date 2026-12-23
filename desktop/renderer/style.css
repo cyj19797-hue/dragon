@@ -101,6 +101,8 @@ main {
   background: #f9faf5e8;
   border-radius: 9px;
 }
+/* 연 작업과 전체 목록에서는 탭처럼 바탕 없이 글자만 둔다. 첫 화면은 섹션마다 바탕이 달라 상자를 남긴다. */
+.controls.plain { background: none; }
 .controls .close { padding: 1px 9px 3px; font-size: var(--text-heading); line-height: 1.35; }
 
 /* 위젯 창: 창 전체가 패널이고 창 크기를 따라간다. 위쪽 띠를 끌어 옮긴다. */
@@ -305,7 +307,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 /* 탭은 버튼 모양 대신 밑줄로 고른 것을 보이고, 아래 선으로 본문과 이어 준다. */
 .tabs { display: flex; flex: none; gap: var(--gap-section); padding: 8px var(--pad-x) 0; border-bottom: 1px solid var(--line); }
-.widget .tabs { padding-right: 92px; }
+.widget .tabs { padding-right: 124px; }
 .tabs button { margin-bottom: -1px; padding: 6px 0 7px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--soft); }
 .tabs button:hover { background: none; color: var(--ink); }
 .tabs [aria-current] { border-bottom-color: var(--go); color: var(--ink); font-weight: 700; }
@@ -431,6 +433,9 @@ dt { color: var(--soft); }
   .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; }
   .widget .handover { height: auto; min-height: 100%; }
   .widget .tabs { padding-right: 12px; }
+  /* 세로로 쌓으면 어두운 사진 위에 놓일 수 있다. */
+  .panel:has(.opened:not([hidden]) .side[data-tone="0"]) .plain { --hover: #7fe0b1; }
+  .panel:has(.opened:not([hidden]) .side[data-tone="0"]) .plain .quiet:not(:hover) { color: #fff; }
 }
 @media (min-width: 641px) and (min-height: 560px) {
   .widget .about p { -webkit-line-clamp: 6; font-size: var(--text-body); }

@@ -213,7 +213,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     <section className="panel" aria-label="이어온 인수인계">
       {/* 위젯을 끌어 옮기는 띠. 버튼보다 먼저 있어야 그 위의 버튼을 누를 수 있다. */}
       {widget && <div className="strip" aria-hidden="true" />}
-      <div className="controls">
+      <div className={inside || listing ? 'controls plain' : 'controls'}>
         {!failed && <Activity hidden={inside || folded} />}
         {!failed && !!state?.works.length && <>
           <button className="quiet" popoverTarget="create-work" hidden={inside || listing || folded}>+ 새 작업</button>
@@ -224,10 +224,10 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
         </>}
         {widget && (folded
           ? <button ref={unfoldButton} className="pill" aria-expanded={false} onClick={() => fold(false)}>
-            <span><small>{work?.title ?? '작업 없음'}</small>{next ?? '펼쳐서 보기'}</span>
+            <span><small>{work?.title ?? '작업 없음'}</small>{next ?? '크게 보기'}</span>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5l4 4 4-4" /></svg>
           </button>
-          : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>접기</button>)}
+          : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>작게 보기</button>)}
         {widget && <button className="quiet close" aria-label="이어온 숨기기" title="숨겨도 계속 기록해요. 작업 표시줄(트레이)이나 메뉴 막대의 아이콘으로 다시 열어요."
           onClick={() => window.close()}>×</button>}
       </div>

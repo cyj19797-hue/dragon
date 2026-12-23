@@ -3,7 +3,7 @@
 Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm ci`, 개발할 때는 `npm run dev`를 실행한다. 첫 실행은 Electron 바이너리 다운로드를 위해 인터넷이 필요하다.
 
 - main/index.ts는 창을 만들고 개발 서버 또는 빌드된 HTML을 연다.
-- main/widget.ts는 창을 제목 표시줄 없는 위젯으로 만든다. 화면 오른쪽 위에 다른 창보다 앞에 뜨고, 가장자리를 끌어 크기를 바꾸면(최소 360×320) 화면이 창을 따라간다. 접으면 작은 막대가 되고 펼치면 접기 전 크기로 돌아온다. 바꾼 크기는 앱을 종료하면 처음 크기로 돌아간다.
+- main/widget.ts는 창을 제목 표시줄 없는 위젯으로 만든다. 화면 오른쪽 위에 다른 창보다 앞에 뜨고, 가장자리를 끌어 크기를 바꾸면(최소 360×320) 화면이 창을 따라간다. ‘작게 보기’를 누르면 작은 막대가 되고, 막대를 누르면 원래 크기로 돌아온다. 바꾼 크기는 앱을 종료하면 처음 크기로 돌아간다.
 - preload/index.ts는 window.ieoon.platform, getState(), getAllStates(), createWork(title), selectWork(workId), setPaused(workId, paused), deleteWork(workId), selectFiles(workId), suggestFiles(workId), addSuggested(workId, ids), openSources(workId, sourceIds), updateTask(workId, key, patch), preview(workId, sourceIds), analyze(previewId), setFolded(folded), onChange(listener)를 제공한다.
 - getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts와 main/mockWorks.ts의 예시 작업 5개를 저장하고 시작한다.
 - getAllStates()는 state:all 채널로 열 수 있는 모든 작업의 상태를 Promise<WorkState[]>로 반환한다. 선택은 바꾸지 않으며, 파일이 손상된 작업은 뺀다. 첫 화면의 섹션과 전체 작업 목록을 그릴 때 쓴다.
