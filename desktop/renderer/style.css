@@ -365,6 +365,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .all li button > span + span { border-left: 1px solid var(--line); }
 .all li b { font-weight: 600; }
 .all .kind { margin-right: var(--gap-item); vertical-align: -3px; }
+.all .kind.pinned { fill: var(--soft); }
 .columns i { margin-right: var(--gap-item); font-style: normal; font-weight: 600; }
 .all li button:hover { background: var(--surface-hover); }
 .all li [aria-current] { background: var(--surface-strong); }

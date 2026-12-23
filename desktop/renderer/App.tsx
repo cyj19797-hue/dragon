@@ -211,7 +211,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
           apply={apply} onHome={() => setOpened(false)}
           pin={state.works.length > 1 && <Pin id={work.id} title={work.title} pins={pins} onToggle={() => togglePin(work.id)} />} resume={resume && inside} onResumed={() => setResume(false)} />
       </div>}
-      {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError}
+      {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError} pins={pins}
         onOpen={id => void handleOpen(id)} onBack={() => showList(false)} />}
       {!inside && !listing && <>
         <Works state={state} all={all} openingId={selectingId} disabled={pending} pins={pins} onPin={togglePin}
