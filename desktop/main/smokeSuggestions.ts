@@ -12,9 +12,6 @@ function assert(ok: boolean, message: string): asserts ok {
 /** dir은 smoke 전용 임시 폴더다. 실제 사용자 파일 대신 정해 둔 사용 기록을 넣는다. */
 export async function checkSuggestFiles(win: BrowserWindow, dir: string) {
   const run = (code: string) => win.webContents.executeJavaScript(code)
-  const until = (test: string) => run(`(async () => {
-    while (!(${test})) await new Promise(resolve => setTimeout(resolve, 20))
-  })()`)
   const made = join(`${dir}-recent`, '여행')
   mkdirSync(made, { recursive: true })
   const folder = realpathSync.native(made) // Spotlight처럼 링크를 푼 경로를 쓴다.
@@ -46,16 +43,18 @@ export async function checkSuggestFiles(win: BrowserWindow, dir: string) {
   const files = [...many, old, recent, often]
   fileSearch.find = async () => files
   try {
-    // 새 작업에는 바로 추천한다. 고르기 전에는 아무것도 등록하지 않는다.
+    // 추천은 화면에 없고 API로만 확인한다. 자료가 없는 새 작업에는 파일 추가 버튼만 보인다.
     const created: WorkState = await run(`(async () => {
       const form = document.querySelector('form:has([name="title"])')
       form.elements.title.value = '추천 작업'
       form.requestSubmit()
-      while (!document.querySelector('.suggestions')) await new Promise(resolve => setTimeout(resolve, 20))
+      while (document.querySelector('h1')?.textContent !== '추천 작업') await new Promise(resolve => setTimeout(resolve, 20))
       return window.ieoon.getState()
     })()`)
     const id = JSON.stringify(created.workId)
-    assert(created.sources.length === 0, 'Suggestion was added without consent')
+    assert(created.sources.length === 0, 'New work was not empty')
+    const buttons: string[] = await run(`[...document.querySelectorAll('.sources button')].map(item => item.textContent + item.disabled)`)
+    assert(isDeepStrictEqual(buttons, ['파일 추가false']), `Unexpected buttons for an empty work: ${buttons}`)
 
     const suggested: FileSuggestion[] = await run(`window.ieoon.suggestFiles(${id})`)
     assert(suggested.length === 5 && suggested[0].name === '비교표.csv' && suggested[1].name === '메모.md' &&
@@ -71,20 +70,10 @@ export async function checkSuggestFiles(win: BrowserWindow, dir: string) {
     assert(refused.every(Boolean), 'Invalid suggestion was accepted')
     assert(isDeepStrictEqual(await run('window.ieoon.getState()'), created), 'Rejected suggestion changed state')
 
-    // 체크한 파일만 등록하고, 다음 추천에서는 뺀다.
-    const text: string = await run(`document.querySelector('.suggestions').textContent`)
-    assert(text.includes('6번 열었고 어제 마지막으로 열었어요') && text.includes('오늘 수정했어요'), 'Reason is missing')
-    await run(`(() => {
-      const form = document.querySelector('.suggestions')
-      form.requestSubmit()
-      form.querySelector('input').click()
-      form.requestSubmit()
-    })()`)
-    await until(`document.querySelectorAll('.sources li').length === 1`)
-    const added: WorkState = await run('window.ieoon.getState()')
+    // 고른 파일만 등록하고, 다음 추천에서는 뺀다.
+    const added: WorkState = await run(`window.ieoon.addSuggested(${id}, [${JSON.stringify(suggested[0].id)}])`)
     assert(added.sources.length === 1 && added.sources[0].title === '비교표' &&
-      added.sources[0].evidence === '비교표.csv', 'Checked file was not added')
-    assert(!(await run(`!!document.querySelector('.suggestions')`)), 'Suggestions stayed open')
+      added.sources[0].evidence === '비교표.csv', 'Picked file was not added')
     const next: FileSuggestion[] = await run(`window.ieoon.suggestFiles(${id})`)
     assert(next[0].name === '메모.md' && !next.some(({ name }) => name === '비교표.csv'), 'Registered file was suggested')
 
@@ -94,14 +83,10 @@ export async function checkSuggestFiles(win: BrowserWindow, dir: string) {
       .then(() => null, String)`)
     assert(gone !== null && !gone.includes(dir), 'Missing suggestion was accepted or leaked a path')
 
-    // 조회에 실패해도 경로를 알리지 않고, 직접 선택은 계속 쓸 수 있다.
+    // 조회에 실패해도 경로를 알리지 않는다.
     fileSearch.find = async () => { throw new Error(folder) }
     const error: string | null = await run(`window.ieoon.suggestFiles(${id}).then(() => null, String)`)
     assert(error !== null && !error.includes(folder), 'Failed search leaked a path')
-    await run(`[...document.querySelectorAll('button')].find(item => item.textContent === '자주 쓴 파일 추천').click()`)
-    await until(`document.querySelector('.sources').textContent.includes('찾지 못했어요')`)
-    assert(await run(`[...document.querySelectorAll('button')].some(item =>
-      item.textContent === '파일 추가' && !item.disabled)`), 'File picker was blocked')
   } finally {
     fileSearch.find = original
   }

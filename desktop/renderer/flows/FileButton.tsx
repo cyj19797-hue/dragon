@@ -1,7 +1,5 @@
 export interface Files {
   pick: () => void
-  /** 추천 목록에서 고른 파일을 등록한다. */
-  add: (ids: string[]) => void
   picking: boolean
   error: string
   paused: boolean

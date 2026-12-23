@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { IeoonApi, Source } from '../bridge'
+import type { Source } from '../bridge'
 import type { FlowProps } from '../Handover'
 import { briefingOf, isStale, listItems } from '../briefing'
 import { SourceName } from './Evidence'
 import FileButton from './FileButton'
-import Suggestions from './Suggestions'
 
 // 발췌는 두 줄까지 보이고, 실제로 넘칠 때만 ‘더 보기’가 나온다.
 function Excerpt({ text, title }: { text: string; title: string }) {
@@ -46,8 +45,7 @@ function Card({ source, lead, failed, onOpen }: { source: Source; lead: boolean;
   </li>
 }
 
-export default function Sources({ api, state, open, ask, files, failedIds, running }: FlowProps & { api: IeoonApi; failedIds: string[] }) {
-  const workId = state.workId!
+export default function Sources({ state, open, ask, files, failedIds, running }: FlowProps & { failedIds: string[] }) {
   const { length } = state.sources
   const lead = listItems(state).open[0]?.sourceIds ?? []
   return <div id="sources" className={length ? 'sources block' : 'sources'} tabIndex={-1}>
@@ -56,14 +54,11 @@ export default function Sources({ api, state, open, ask, files, failedIds, runni
       <ul>{state.sources.map(source => <Card key={source.id} source={source} lead={lead.includes(source.id)}
         failed={failedIds.includes(source.id)} onOpen={() => open([source.id])} />)}</ul>
     </> : <>
-      <h2>이어 갈 자료를 골라 주세요</h2>
-      <p>고른 파일의 변화를 기록해 두었다가 다음에 이어서 할 일을 알려 드려요.</p>
+      <h2>이어 갈 파일을 추가해 주세요</h2>
+      <p>작업하던 .md, .txt, .csv 파일을 추가하면 바뀐 내용을 기록해 두었다가 다음에 이어서 할 일을 알려 드려요.</p>
     </>}
     <div className="row">
       <FileButton {...files} primary={!length} />
-      {/* 추천은 운영체제의 파일 사용 기록으로 만든다. */}
-      {['darwin', 'win32'].includes(window.ieoon?.platform ?? '') && !state.paused &&
-        <Suggestions key={`${workId}:${length}`} api={api} workId={workId} auto={!length} disabled={files.picking} onAdd={files.add} />}
       {/* 자료가 바뀌었으면 위쪽 안내의 ‘다시 분석’이 같은 일을 한다. */}
       {length > 0 && briefingOf(state) && !isStale(state) && <button className="renew" onClick={ask} disabled={running}>요약 새로 만들기</button>}
     </div>

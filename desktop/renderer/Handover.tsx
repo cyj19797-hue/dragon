@@ -211,7 +211,6 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   const stale = isStale(state)
   const files: Files = {
     pick: () => void register(() => api.selectFiles(workId)),
-    add: ids => void register(() => api.addSuggested(workId, ids)),
     picking, error: filesError, paused: state.paused
   }
   const props: FlowProps = { state, run, open: ids => void open(ids), go, show, ask, files, running }
@@ -273,7 +272,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
           {status}
           <div hidden={flow !== 'recap'}>
             {state.sources.length > 0 && <Recap {...props} />}
-            <Sources {...props} api={api} failedIds={failedIds} />
+            <Sources {...props} failedIds={failedIds} />
           </div>
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>
         </div>
