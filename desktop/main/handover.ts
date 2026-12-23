@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { extname, join, sep } from 'node:path'
 import { isCategory } from '../shared/archive'
-import type { AnalysisError, Briefing } from '../shared/state'
+import type { AnalysisError, Briefing, Failure, OrganizeProgress } from '../shared/state'
 import type { Activity, Entry } from './activity'
 import { excerptPage, excerptPdf, type Excerpt } from './excerpts'
 import { mockState } from './mockState'
@@ -21,6 +21,20 @@ const recentMs = 10 * 60_000
 const maxPdfs = 20
 const keepExcerptMs = 7 * 24 * 60 * 60_000
 const maxGroupBody = 60 * 1024
+// 자동 재시도 간격. 모두 실패하면 다음에 앱으로 돌아오거나 직접 누를 때까지 기다린다.
+const defaultDelays = [30_000, 2 * 60_000, 10 * 60_000]
+// 잠시 뒤에는 될 수 있는 오류. 인증, 입력, 저장 오류는 반복해도 같아서 뺀다.
+const transient = ['RATE_LIMITED', 'AI_UNAVAILABLE', 'TIMEOUT', 'INVALID_MODEL_OUTPUT', 'OUTDATED']
+
+interface Attempt {
+  code: string
+  message: string
+  tries: number
+  /** 다음 자동 재시도 시각. 없으면 스스로 다시 보내지 않는다. */
+  retryAt?: number
+}
+const failureOf = ({ code, retryAt }: Attempt): Failure =>
+  ({ code, retryable: transient.includes(code), retryAt: retryAt === undefined ? null : new Date(retryAt).toISOString() })
 
 /** 같은 앱의 같은 제목이라도 파일이나 페이지가 다르면 다른 자료다. 파일을 모르는 기록은 후보가 하나일 때만 그 파일로 본다. */
 function windowKeys(entries: Entry[]) {
@@ -111,14 +125,22 @@ interface Options {
   /** 본문 분석에 동의했을 때만 쓴다. */
   pdf?: PdfReader
   home?: string
+  retryDelays?: number[]
   /** 상태가 바뀔 때마다 화면에 알린다. */
   notify: () => void
 }
 
 /** 지난번에 하던 일을 작업별로 묶어 저장하고, 작업마다 요약과 다음 할 일을 만든다. */
-export function createHandover({ activity, getStore, group, analyze, notify, pdf, home = homedir() }: Options) {
+export function createHandover({ activity, getStore, group, analyze, notify, pdf, home = homedir(), retryDelays = defaultDelays }: Options) {
   let running: Promise<void> | undefined
+  let retrying = false
+  let stage: 'grouping' | 'summarizing' | undefined
   let error: string | null = null
+  let groupFailure: Attempt | undefined
+  // 실패한 작업만 담는다. 요약이 남았다는 사실은 작업 파일에 있어 앱을 다시 켜면 처음부터 다시 시도한다.
+  const failures = new Map<string, Attempt>()
+  let batch: string[] = []
+  let timer: NodeJS.Timeout | undefined
   let emptyUntil = -1
 
   // 분류와 작업별 요약이 같은 요청 한도를 쓴다. 서버가 거절한 요청만 한 번 더 시도한다.
@@ -132,6 +154,17 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
       }
     }
     return result
+  }
+
+  function attempt({ code, message, retryAfter = 0 }: AnalysisError['error'], tries = 0): Attempt {
+    const delay = transient.includes(code) ? retryDelays[tries] : undefined
+    return { code, message, tries: tries + 1, ...(delay !== undefined && { retryAt: Date.now() + Math.max(delay, retryAfter * 1000) }) }
+  }
+
+  /** 분류 실패를 남긴다. 기록은 정리하지 않은 채로 두어 다음에 처음부터 다시 묶는다. */
+  function failGroup(problem: AnalysisError['error'], tries?: number) {
+    error = problem.message
+    groupFailure = attempt(problem, tries)
   }
 
   /** 분류하기 전에 이 PC에서 자료마다 짧은 근거를 뽑는다. */
@@ -157,19 +190,22 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
     return found
   }
 
-  async function work(manual: boolean) {
+  async function organize(manual: boolean, tries?: number): Promise<string[]> {
     const started = activity.generation()
     error = null
+    groupFailure = undefined
     getStore().dropExcerpts(({ excerptAt }) => excerptAt < Date.now() - keepExcerptMs)
     activity.flush()
     const entries = activity.pending()
     const windows = mergeWindows(entries)
     if (windows.reduce((sum, { spent }) => sum + spent, 0) < (manual ? minManualMs : minTotalMs)) {
-      if (manual) error = '아직 정리할 기록이 부족해요. 조금 더 작업한 뒤 다시 눌러 주세요.'
-      return
+      if (manual && !getStore().getPendingSummaries().length) error = '아직 정리할 기록이 부족해요. 조금 더 작업한 뒤 다시 눌러 주세요.'
+      return []
     }
     const until = Math.max(...entries.map(({ to }) => to))
-    if (!manual && until === emptyUntil) return
+    if (!manual && until === emptyUntil) return []
+    stage = 'grouping'
+    batch = []
     notify()
     const store = getStore()
     const isRecording = (id: string) => {
@@ -189,7 +225,7 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
       ({ id, title: redact(title), ...(topics?.length && { topics: topics.map(({ name }) => name) }), ...(archived && { archived }) }))
     const current = () => activity.generation() === started
     const excerpts = await readExcerpts(windows, store)
-    if (!current()) return
+    if (!current()) return []
     const activities = windows.map(({ id, key, app, title, spent }) => {
       const topicExcerpt = excerpts.get(key)?.topic
       return { id, app, title, minutes: Math.round(spent / 60_000), ...(topicExcerpt && { topicExcerpt }) }
@@ -200,16 +236,22 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
       delete item.topicExcerpt
     }
     const answer = await request(() => group({ activities, works: known }), current)
-    if ('error' in answer) return void (error = answer.error.message)
     // 기다리는 동안 멈추거나 지웠으면 쓰지 않는다.
-    if (activity.generation() !== started) return
-    if (!isGroups(answer.body, windows, known.map(({ id }) => id))) return void (error = '다시 정리해 주세요.')
+    if (!current()) return []
+    if ('error' in answer) {
+      failGroup(answer.error, tries)
+      return []
+    }
+    if (!isGroups(answer.body, windows, known.map(({ id }) => id))) {
+      failGroup({ code: 'INVALID_MODEL_OUTPUT', message: '다시 정리해 주세요.' }, tries)
+      return []
+    }
 
     // 이어 갈 일을 못 찾았으면 기록을 남겨 두고 다음 활동과 함께 다시 본다.
     if (!answer.body.works.length) {
       emptyUntil = until
       error = '이어 갈 작업을 찾지 못했어요. 기록은 남겨 두었다가 다음에 함께 정리할게요.'
-      return
+      return []
     }
 
     const pages = new Map(activity.pages().map(page => [page.id, page]))
@@ -270,30 +312,108 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
       }))
     }
     activity.handled(until)
+    return saved
+  }
+
+  /** 요약이 남은 작업만 요청한다. 보낼 때마다 최신 자료로 새로 만들고, 이전 요약은 새 결과를 저장할 때까지 둔다. */
+  async function summarize(saved: string[], retry: boolean) {
+    const store = getStore()
+    const started = activity.generation()
+    for (const id of saved) failures.delete(id)
+    const pending = store.getPendingSummaries()
+    const ids = [...saved.filter(id => pending.includes(id)), ...pending.filter(id => !saved.includes(id))]
+    const now = Date.now()
+    const due = ids.filter(id => {
+      const failure = failures.get(id)
+      if (!failure) return true
+      if (failure.retryAt !== undefined) return failure.retryAt <= now
+      // 횟수를 다 썼으면 사용자가 앱으로 돌아왔을 때 처음부터 다시 센다.
+      if (retry || !transient.includes(failure.code)) return false
+      return failures.delete(id)
+    })
+    if (saved.length || ids.some(id => !batch.includes(id))) batch = [...new Set([...batch, ...ids])]
+    if (!due.length) return
+    stage = 'summarizing'
     notify()
-    for (const id of saved) {
+    for (const id of due) {
+      // 앞 작업을 기다리는 동안 지우거나 멈추거나 이미 요약했을 수 있다.
+      const valid = () => activity.generation() === started && getStore().getPendingSummaries().includes(id)
       if (activity.generation() !== started) return
-      if (!isRecording(id) || store.getWork(id).archivedAt) continue
-      const result = await request(() => analyze(id), () => current() && isRecording(id))
-      if ('error' in result) error = result.error.message
+      if (!valid()) continue
+      const result = await request(() => analyze(id), valid)
+      if ('error' in result) failures.set(id, attempt(result.error, failures.get(id)?.tries))
+      else failures.delete(id)
       notify()
     }
   }
 
-  return {
-    status: () => ({ running: !!running, error }),
-    /** 동시에 여러 번 불러도 한 번만 정리한다. */
-    run(manual = false) {
-      const { consented, paused } = activity.status()
-      if (!consented || paused) return Promise.resolve()
-      running ??= Promise.resolve().then(() => work(manual)).catch(problem => {
-        console.warn('지난 작업을 정리하지 못했어요.', problem)
-        error = '지난 작업을 정리하지 못했어요.'
-      }).finally(() => {
-        running = undefined
-        notify()
-      })
-      return running
+  /** 가장 이른 재시도 하나만 예약한다. 동의를 거뒀거나 멈췄으면 예약하지 않는다. */
+  function plan() {
+    clearTimeout(timer)
+    const { consented, paused } = activity.status()
+    if (!consented || paused) return
+    const now = Date.now()
+    const times = getStore().getPendingSummaries().map(id => failures.has(id) ? failures.get(id)!.retryAt
+      // 설정이 바뀌어 중간에 그만둔 작업이다.
+      : retryDelays.length ? now + retryDelays[0] : undefined)
+    const next = Math.min(...[...times, groupFailure?.retryAt].filter(time => time !== undefined))
+    if (Number.isFinite(next)) timer = setTimeout(() => void run('retry'), Math.max(0, next - now))
+  }
+
+  async function work(mode: 'auto' | 'manual' | 'retry') {
+    const retry = mode === 'retry'
+    if (mode === 'manual') failures.clear()
+    let saved: string[] = []
+    // 요약만 다시 받을 때는 지금 하고 있는 새 활동을 끊어서 분류하지 않는다.
+    if (!retry || (groupFailure?.retryAt !== undefined && groupFailure.retryAt <= Date.now())) {
+      saved = await organize(mode === 'manual', retry ? groupFailure?.tries : undefined)
     }
+    await summarize(saved, retry)
+  }
+
+  function run(mode: 'auto' | 'manual' | 'retry'): Promise<void> {
+    const { consented, paused } = activity.status()
+    if (!consented || paused) return Promise.resolve()
+    // 재시도 중에 새 정리를 부탁받으면 끝난 뒤 이어서 한다. 그 밖에는 진행 중인 정리를 함께 기다린다.
+    if (running) return retrying && mode !== 'retry' ? running.then(() => run(mode)) : running
+    clearTimeout(timer)
+    retrying = mode === 'retry'
+    running = Promise.resolve().then(() => work(mode)).catch(problem => {
+      console.warn('지난 작업을 정리하지 못했어요.', problem)
+      error = '지난 작업을 정리하지 못했어요.'
+    }).finally(() => {
+      running = undefined
+      stage = undefined
+      plan()
+      notify()
+    })
+    return running
+  }
+
+  function progress(): OrganizeProgress & { message?: string } {
+    // 정리한 적이 없으면 저장소를 열지 않는다.
+    const pending = batch.length || failures.size ? getStore().getPendingSummaries() : []
+    const failed = pending.flatMap(id => failures.has(id) ? [{ workId: id, ...failureOf(failures.get(id)!) }] : [])
+    const open = batch.length ? getStore().getAllStates().filter(({ paused }) => !paused).map(({ workId }) => workId!) : []
+    const total = batch.filter(id => open.includes(id))
+    const grouping = groupFailure ? failureOf(groupFailure) : null
+    const problems = [...failed, ...(grouping ? [grouping] : [])]
+    return {
+      stage: stage ?? (problems.length ? problems.some(({ retryAt }) => retryAt) ? 'waiting' : 'failed'
+        : total.some(id => pending.includes(id)) ? 'waiting' : total.length ? 'done' : 'idle'),
+      done: total.filter(id => !pending.includes(id)).length, total: total.length, failed, grouping,
+      message: failed.length ? failures.get(failed[0].workId)!.message : undefined
+    }
+  }
+
+  return {
+    status() {
+      const { message, ...rest } = progress()
+      return { running: !!running, error: error ?? message ?? null, progress: rest }
+    },
+    /** 동시에 여러 번 불러도 한 번만 정리한다. */
+    run: (manual = false) => run(manual ? 'manual' : 'auto'),
+    /** 때가 된 재시도만 한다. */
+    retry: () => run('retry')
   }
 }

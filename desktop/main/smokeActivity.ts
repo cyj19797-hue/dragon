@@ -126,7 +126,7 @@ export async function checkActivity(base: string) {
   let during = () => {}
   let calls = 0
   const handover = createHandover({
-    activity, getStore: () => store, notify: () => {},
+    activity, getStore: () => store, notify: () => {}, retryDelays: [],
     group: async () => { calls += 1; during(); return answer },
     analyze: async id => { analyzed.push(id); return { error: { code: 'TIMEOUT', message: '' } } }
   })
@@ -279,15 +279,20 @@ export async function checkActivity(base: string) {
   const titles = ['여행 계획', '발표 준비', '시험 공부', '예산 정리', '회의 준비']
   for (const title of titles) await use(window(title), 30)
   const batch = titles.map((title, i) => ({ workId: null, title, activityIds: ['a' + (i + 1)] })).reverse()
+  // 앞에서 요약에 실패한 작업은 여기서 세지 않는다.
+  for (const old of store.getPendingSummaries()) store.deleteWork(old)
   const attempts: string[] = []
   let requests = 0
   const many = createHandover({
-    activity, getStore: () => store, notify: () => {},
+    activity, getStore: () => store, notify: () => {}, retryDelays: [],
     group: async () => { requests++; return { body: { works: batch } } },
     analyze: async id => {
       attempts.push(id)
       if (attempts.length === 4) return { error: { code: 'RATE_LIMITED', message: '', retryAfter: 0.001 } }
-      return { workId: id, revision: 1, tasksRevision: 0, summary: [], suggestions: [], question: null }
+      const { revision, tasksRevision } = store.getWork(id).data
+      const briefing = { workId: id, revision, tasksRevision, summary: [], suggestions: [], question: null }
+      store.saveBriefing(briefing, 'mock')
+      return briefing
     }
   })
   await Promise.all([many.run(), many.run()])

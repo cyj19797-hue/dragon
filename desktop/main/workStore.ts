@@ -135,6 +135,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     delete data.web
     delete data.done
     delete data.seen
+    delete data.summaryPending
     return { ...data, works: works.filter(work => !work.archivedAt).map(({ id, title }) => ({ id, title })), workId: id }
   }
 
@@ -434,6 +435,8 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     const next: WorkData = {
       ...data, sources, apps, docs, web, ...(topics.length && { topics: topics.slice(0, maxTopics) }),
       seen: [...(data.seen ?? []).filter(id => !touched.has(id)), ...touched].filter(id => kept.has(id)),
+      // 분류와 같은 파일에 함께 남겨야 앱이 바로 꺼져도 요약할 작업을 다시 찾는다.
+      summaryPending: true,
       recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
     }
     write(dataFile(id), next)
@@ -551,8 +554,17 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   function saveBriefing(briefing: Briefing, mode: 'mock' | 'live') {
     const { id, data } = requireWork(briefing.workId)
     const next: WorkData = { ...data, briefing, mode, briefingAt: new Date().toISOString() }
+    delete next.summaryPending
     write(dataFile(id), next)
     dataById.set(id, next)
+  }
+
+  /** 자동 기록을 넣었지만 요약을 못 받은 작업. 멈췄거나 보관한 작업은 뺀다. 표시를 남기기 전 버전에서 실패한 작업은 요약이 아예 없다. */
+  function getPendingSummaries() {
+    return works.flatMap(({ id, archivedAt }) => {
+      const data = dataById.get(id)
+      return data && !archivedAt && !data.paused && data.sources.length && (data.summaryPending || (data.lastActiveAt && !data.briefing)) ? [id] : []
+    })
   }
 
   /** 기록 중인 모든 작업의 파일 경로. */
@@ -583,7 +595,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, getPendingSummaries, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

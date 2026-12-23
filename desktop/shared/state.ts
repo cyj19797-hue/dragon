@@ -55,6 +55,31 @@ export interface WorkState extends Omit<Version, 'workId'> {
   recent?: RecentStep[]
 }
 
+/** 요약을 받지 못한 이유와 다음 시도. */
+export interface Failure {
+  code: string
+  /** 다시 시도하면 될 수 있는 오류인지. false면 인증이나 자료부터 바로잡아야 한다. */
+  retryable: boolean
+  /** 앱이 알아서 다시 시도할 시각. null이면 사용자가 ‘지금 정리’를 눌러야 한다. */
+  retryAt: string | null
+}
+
+/**
+ * 자동 정리의 진행 상황.
+ * idle 정리할 것이 없었다 · grouping 작업 분류 중 · summarizing 요약 중 · done 모두 끝남
+ * waiting 실패했지만 곧 자동으로 다시 시도한다 · failed 실패했고 사용자가 다시 시도해야 한다
+ */
+export interface OrganizeProgress {
+  stage: 'idle' | 'grouping' | 'summarizing' | 'done' | 'waiting' | 'failed'
+  /** 요약까지 끝난 작업 수와 이번에 요약할 전체 작업 수. 분류 중에는 0이다. */
+  done: number
+  total: number
+  /** 요약에 실패한 작업. 다른 작업은 그대로 열 수 있다. */
+  failed: ({ workId: string } & Failure)[]
+  /** 분류 자체가 실패했을 때만 있다. */
+  grouping: Failure | null
+}
+
 /** 활동 자동 기록의 상태. */
 export interface ActivityStatus {
   /** 창 제목을 읽을 수 있는 운영체제인지. macOS와 Windows에서 된다. */
@@ -68,6 +93,7 @@ export interface ActivityStatus {
   handledUntil: string | null
   running: boolean
   error: string | null
+  progress: OrganizeProgress
   /** PDF와 웹 본문의 일부를 읽어도 된다고 따로 동의했는지. */
   content: boolean
   web: WebStatus

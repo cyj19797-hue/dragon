@@ -1,7 +1,7 @@
 import { net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { AnalysisError, AnalysisPayload, Briefing, Preview } from '../shared/state'
-import { needsRecentAI } from '../shared/recent'
+import { needsRecentAI, withoutExcerpt } from '../shared/recent'
 import { redact } from './redact'
 import { isBriefing } from './workSchema'
 import type { WorkStore } from './workStore'
@@ -66,7 +66,7 @@ function checkBriefing(value: unknown, payload: AnalysisPayload): Briefing | nul
   }
 }
 
-export function createAnalysis(getStore: () => WorkStore, getConfig: () => ServerConfig) {
+export function createAnalysis(getStore: () => WorkStore, getConfig: () => ServerConfig, readsContent: () => boolean = () => true) {
   // 마지막 미리보기만 보낼 수 있다. 보여 준 내용과 보내는 내용이 같도록 payload를 Main에 둔다.
   let pending: Preview | undefined
   // 먼저 보낸 분석이 나중에 끝나도 그사이 저장된 새 결과를 덮지 않게 보낸 순서를 센다.
@@ -79,10 +79,12 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
     const sources = data.sources.filter(source => sourceIds.includes(source.id))
     if (sources.length !== new Set(sourceIds).size) throw new Error('등록된 자료가 아니에요.')
     const picked = new Set(sources.map(source => source.id))
+    // 본문 분석 동의를 거뒀으면 전에 저장한 발췌도 보내지 않는다.
+    const hidden = new Set(readsContent() ? [] : [...(data.docs ?? []), ...(data.web ?? [])].map(item => item.id))
     const payload: AnalysisPayload = {
       workId: id, revision: data.revision, tasksRevision: data.tasksRevision, title: clip(title) || '제목 없음',
       sources: sources.map(source => ({
-        id: source.id, kind: source.kind, title: clip(source.title) || '제목 없음', evidence: clip(source.evidence)
+        id: source.id, kind: source.kind, title: clip(source.title) || '제목 없음', evidence: clip(hidden.has(source.id) ? withoutExcerpt(source.evidence) : source.evidence)
       })),
       tasks: data.tasks.map(({ key, action, evidenceHash, status, userEdited }) =>
         ({ key, action: clip(action), evidenceHash, status, userEdited })),

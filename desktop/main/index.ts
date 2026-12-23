@@ -16,6 +16,7 @@ import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
 import { checkAnalysis } from './smokeAnalysis'
 import { checkActivity } from './smokeActivity'
+import { checkRecovery } from './smokeRecovery'
 import { checkBackground } from './smokeBackground'
 import { checkContent } from './smokeContent'
 import { popupOf, showPopup } from './popup'
@@ -75,7 +76,7 @@ function refresh(paths?: string[]) {
 // 인증 창을 만들기 전까지는 개발용 환경 변수로만 서버를 정한다.
 const analysis = createAnalysis(getStore, () => ({
   url: process.env.IEOON_SERVER_URL ?? 'http://127.0.0.1:8000', token: process.env.IEOON_ACCESS_TOKEN ?? ''
-}))
+}), () => activity.status().content)
 
 const canReadWindows = process.platform === 'darwin' || process.platform === 'win32'
 // Windows는 창 제목을 읽는 데 따로 권한이 필요 없다.
@@ -89,7 +90,7 @@ const pdf = createPdfReader()
 const web = createWebReceiver({ activity, file: join(dataDir, 'web.json'), notify: () => broadcast() })
 const handover = createHandover({
   activity, pdf, getStore, group: analysis.group, analyze: analysis.analyzeWork,
-  notify: broadcast
+  notify: broadcast, ...(smoke && { retryDelays: [] })
 })
 const categorize = createCategorizer({
   getStore, ask: analysis.categorize, notify: broadcast,
@@ -372,8 +373,9 @@ async function openWindow() {
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
+    await checkRecovery(dirname(dataDir))
     await checkContent(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, work list, pins, analyze, storage, activity, content, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, work list, pins, analyze, storage, activity, recovery, content, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -521,8 +523,11 @@ async function main() {
     assertMainFrame(event)
     if (action === 'consent') startRecording()
     else if (action === 'pause') activity.setPaused(true)
-    else if (action === 'resume') activity.setPaused(false)
-    else if (action === 'clear') {
+    else if (action === 'resume') {
+      activity.setPaused(false)
+      // 멈춘 사이에 미뤄 둔 요약을 이어서 받는다.
+      void handover.retry()
+    } else if (action === 'clear') {
       activity.clear()
       pdf.clear()
     } else if (action === 'read') {
