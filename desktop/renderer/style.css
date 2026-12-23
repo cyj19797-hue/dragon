@@ -16,6 +16,8 @@
   --line: #cbd2c8;
   --edge-line: #b6c3b9;
   --go: #20372e;
+  /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 사진 위에서는 [data-tone="0"]이 밝게 바꾼다. */
+  --hover: #16735a;
   --pick: #e2e9da;
   --warn: #85451b;
   --warnbg: #f8e9d5;
@@ -131,6 +133,8 @@ button:disabled { opacity: .5; cursor: default; }
 .quiet, .back, .tabs button { padding: var(--button-menu); background: transparent; border-color: transparent; }
 .quiet { color: var(--soft); }
 .quiet:hover { background: #fff9; border-color: var(--line); }
+/* 창 버튼과 ‘전체 작업’은 테두리 없이 글자색만 바뀐다. */
+.controls .quiet:hover, .back:hover { background: transparent; border-color: transparent; color: var(--hover); }
 .text, .ops button { padding: 2px 0; background: none; border: 0; color: var(--go); text-decoration: underline; text-underline-offset: 3px; }
 :is(.text, .ops button):hover { color: var(--ink); }
 .row { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin-top: var(--gap-block); }
@@ -144,6 +148,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 [data-tone="0"] {
   --on: #fff;
   --on-soft: #e3ece4;
+  --hover: #7fe0b1;
   background: linear-gradient(160deg, #132b23e6, #1a35288f 50%, #102921eb), var(--coast) 30% center / max(100%, 800px, 180vh) auto, #213f35;
 }
 [data-tone="1"] { background: var(--pick); }
@@ -233,8 +238,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 .side { display: flex; flex-direction: column; min-width: 0; padding: 8px var(--pad-x) var(--pad-bottom); overflow: auto; scrollbar-width: thin; }
 .side[data-tone="0"] { background-size: auto, auto 100%, auto; }
 /* 버튼의 안쪽 여백과 테두리(10px)만큼 당겨 글자를 제목의 왼쪽 선에 맞춘다. 탭 메뉴도 같다. */
-.back { align-self: flex-start; margin: 0 0 18px -10px; color: var(--on-soft); }
-.back:hover { border-color: currentColor; }
+.back { align-self: flex-start; margin: 0 0 18px -10px; color: var(--on); }
 .side h1 { margin-bottom: 6px; font-size: var(--text-title); }
 .state, .meta { color: var(--on-soft); font-size: var(--text-small); }
 .state + .meta { margin-top: auto; padding-top: var(--gap-section); }
