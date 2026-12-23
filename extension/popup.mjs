@@ -1,4 +1,4 @@
-import { originPatterns } from "./rules.mjs";
+import { allowedOrigins, originPatterns, pageUrl } from "./rules.mjs";
 
 const $ = id => document.getElementById(id);
 const messages = {
@@ -17,6 +17,7 @@ let view = {};
 let busy = true;
 let localNotice = "";
 let choicesKey = "";
+let currentOrigin = null;
 
 function say(id, text) {
   if ($(id).textContent !== text) $(id).textContent = text;
@@ -25,6 +26,12 @@ function say(id, text) {
 function selectedOrigins() {
   return [...$("choices").querySelectorAll("input:checked")].map(input => input.value);
 }
+
+function offered() {
+  return [...new Set([...(view.session?.origins ?? []), ...allowedOrigins([currentOrigin])])];
+}
+
+const sameSites = (left, right) => left.length === right.length && left.every(origin => right.includes(origin));
 
 function render() {
   const { paired, session, run, notice, last } = view;
@@ -39,27 +46,30 @@ function render() {
   $("code").disabled = busy;
   $("pause").hidden = !run;
   $("pause").disabled = busy;
-  $("start").hidden = Boolean(run) || !session?.origins.length;
-  $("sites").hidden = !session?.origins.length;
-  $("sites").disabled = busy || Boolean(run);
-  $("no-sites").hidden = Boolean(session?.origins.length);
+  const origins = offered();
+  $("sites").hidden = !origins.length;
+  $("sites").disabled = busy;
+  $("no-sites").hidden = Boolean(origins.length);
   say("title", session?.title || "선택한 작업");
 
-  const key = JSON.stringify([session?.workId, session?.origins, run?.origins]);
+  const key = JSON.stringify([session?.workId, origins, run?.origins]);
   if (choicesKey !== key) {
     const previous = JSON.parse(choicesKey || "[]")[0] === session?.workId ? selectedOrigins() : [];
-    $("choices").replaceChildren(...(session?.origins ?? []).map(origin => {
+    $("choices").replaceChildren(...origins.map(origin => {
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox";
       input.value = origin;
-      input.checked = (run?.origins ?? previous).includes(origin);
+      input.checked = run ? run.origins.includes(origin) : previous.includes(origin) || origin === currentOrigin;
       label.append(input, document.createTextNode(origin));
       return label;
     }));
     choicesKey = key;
   }
-  $("start").disabled = busy || !selectedOrigins().length;
+  const selected = selectedOrigins();
+  $("start").hidden = !origins.length || Boolean(run && sameSites(run.origins, selected));
+  say("start", run ? "고른 사이트로 바꾸기" : "웹 기록 시작");
+  $("start").disabled = busy || !selected.length;
   $("notice").classList.toggle("warning", Boolean(error));
   say("notice", messages[error] ?? (busy ? "확인 중…" :
     paired && !session?.workId ? "이어온 앱에서 작업을 선택해 주세요." : ""));
@@ -130,4 +140,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
     render();
   }
 });
-perform(() => send({ type: "refresh" }));
+perform(async () => {
+  // 팝업을 연 탭의 주소만 확인한다. 고르고 시작하기 전에는 앱에 보내지 않는다.
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  currentOrigin = tab?.incognito ? null : pageUrl(tab?.url)?.origin ?? null;
+  await send({ type: "refresh" });
+});

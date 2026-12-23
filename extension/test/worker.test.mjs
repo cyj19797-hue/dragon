@@ -15,6 +15,9 @@ async function worker(t) {
   let sessionStatus = 200;
   let messageListener;
   let permissionListener;
+  let alarmListener;
+  let tabs = [];
+  let injection;
   const event = { addListener() {} };
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const chrome = {
@@ -35,8 +38,10 @@ async function worker(t) {
       getURL(path) { return extensionUrl + path; },
       onMessage: { addListener(listener) { messageListener = listener; } }
     },
-    tabs: { async query() { return []; }, onActivated: event, onUpdated: event },
-    windows: { onFocusChanged: event }
+    tabs: { async query() { return tabs; }, onActivated: event, onUpdated: event },
+    windows: { onFocusChanged: event },
+    alarms: { create() {}, onAlarm: { addListener(listener) { alarmListener = listener; } } },
+    scripting: { async executeScript() { return [injection]; } }
   };
   const previousChrome = Object.getOwnPropertyDescriptor(globalThis, "chrome");
   Object.defineProperty(globalThis, "chrome", { configurable: true, value: chrome });
@@ -48,6 +53,7 @@ async function worker(t) {
     const path = new URL(url).pathname;
     requests.push({ path, body: options.body ? JSON.parse(options.body) : null });
     if (path === "/session") return Response.json(reply, { status: sessionStatus });
+    if (path === "/activity") return Response.json({ sourceId: "s", revision: 1 });
     if (path === "/start") return Response.json({ sessionId: "started" });
     assert.fail(`예상하지 않은 요청 ${path}`);
   });
@@ -64,6 +70,11 @@ async function worker(t) {
       permissionListener({ origins });
     },
     setSession(next, status = 200) { reply = next; sessionStatus = status; },
+    show(url, excerpt, documentId = "doc") {
+      tabs = [{ id: 1, url, status: "complete", incognito: false }];
+      injection = { documentId, result: { title: "예제", excerpt } };
+    },
+    alarm() { alarmListener({ name: "visible" }); },
     flush: () => send({ type: "test-barrier" })
   };
 }
@@ -136,4 +147,39 @@ test("잠금으로 세션이 409를 반환하면 권한을 받은 뒤에도 자�
   app.setSession(session);
   await app.send({ type: "refresh" });
   assert.equal(app.requests.some(({ path }) => path === "/start"), false);
+});
+
+test("스크롤로 보이는 글이 바뀔 때만 다시 보내고 물음표 뒤는 식별값으로만 보낸다", async t => {
+  const app = await worker(t);
+  app.show(`${site}/lesson?id=1#top`, "첫 화면");
+  app.grant();
+  app.setSession({ ...session, sessionId: "started", recording: true });
+  await app.send(prepare());
+  const sent = () => app.requests.filter(({ path }) => path === "/activity").map(({ body }) => body);
+  const tick = async () => { app.alarm(); await app.flush(); };
+  await tick();
+  await tick();
+  assert.equal(sent().length, 1);
+  app.show(`${site}/lesson?id=1`, "아래 화면");
+  await tick();
+  app.show(`${site}/lesson?id=2`, "아래 화면", "doc2");
+  await tick();
+  const [first, scrolled, other] = sent();
+  assert.equal(sent().length, 3);
+  assert.equal(first.pageKey, scrolled.pageKey);
+  assert.notEqual(first.pageKey, other.pageKey);
+  assert.equal(first.exact, false);
+  assert.ok(!JSON.stringify(sent()).includes("id="));
+});
+
+test("기록 중에 다른 사이트를 더하면 새 사이트까지 다시 시작한다", async t => {
+  const app = await worker(t);
+  app.grant();
+  await app.send(prepare());
+  app.setSession({ ...session, sessionId: "started", recording: true });
+  const origins = [site, "https://example.com"];
+  app.grant(origins.map(origin => `${origin}/*`));
+  await app.send({ ...prepare("more"), origins });
+  assert.deepEqual(app.saved.view.run.origins, origins);
+  assert.equal(app.requests.filter(({ path }) => path === "/start").length, 2);
 });

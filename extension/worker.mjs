@@ -126,11 +126,14 @@ async function capture(view, token, tabId) {
     await fail(view, "skipped", "activity");
     return;
   }
-  if (run.documentId && run.documentId === injection.documentId) return;
+  // 스크롤하거나 문서 안에서 이동하면 같은 문서라도 보이는 글이 달라진다.
+  const pageKey = await digest(tab.url.split("#")[0]);
+  const captured = await digest(JSON.stringify([injection.documentId, pageKey, excerpt]));
+  if (run.captured === captured) return;
 
   const capturedAt = new Date().toISOString();
   // 응답을 받기 전에 워커가 종료되면 성공 표시와 재전송이 모두 일어나지 않는다.
-  run.documentId = injection.documentId;
+  run.captured = captured;
   view.last = { status: "unconfirmed" };
   await storage.set({ view });
   const { data, error } = await request("activity", token, {
@@ -138,6 +141,8 @@ async function capture(view, token, tabId) {
     workId: run.workId,
     sessionId: run.sessionId,
     url: url.href,
+    pageKey,
+    exact: !new URL(tab.url).search,
     title: trimText(injection.result.title, 300) || url.hostname,
     excerpt,
     capturedAt
@@ -151,9 +156,14 @@ async function capture(view, token, tabId) {
   await storage.set({ view });
 }
 
-function matchesWork(session, { workId, origins }) {
-  return session?.workId === workId && origins.every(origin => session.origins.includes(origin));
+// 주소 대신 보내는 식별값. 물음표 뒤만 다른 페이지도 구분하고, 원래 주소는 앱에 보내지 않는다.
+async function digest(text) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return [...bytes.slice(0, 16)].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
+
+const sameSites = (run, origins) => run?.origins.length === origins.length &&
+  origins.every(origin => run.origins.includes(origin));
 
 function clearPendingStart() {
   clearTimeout(permissionTimer);
@@ -162,7 +172,7 @@ function clearPendingStart() {
 
 async function startPending(view, token, pending) {
   if (!pending) return;
-  if (!token || view.run || pending.expiresAt <= Date.now()) {
+  if (!token || sameSites(view.run, pending.origins) || pending.expiresAt <= Date.now()) {
     await clearPendingStart();
     return;
   }
@@ -173,7 +183,7 @@ async function startPending(view, token, pending) {
   // 팝업의 응답과 권한 이벤트가 둘 다 도착해도 이 요청은 한 번만 소비한다.
   await clearPendingStart();
   if (!await refresh(view, token)) return;
-  if (!matchesWork(view.session, pending)) return fail(view, "stale", "start");
+  if (view.session.workId !== pending.workId) return fail(view, "stale", "start");
   if (!await chrome.permissions.contains(permission)) return fail(view, "permission", "start");
 
   view.last = null;
@@ -183,6 +193,7 @@ async function startPending(view, token, pending) {
     return;
   }
   view.run = { workId, sessionId: data.sessionId, origins };
+  view.session.origins = [...new Set([...view.session.origins, ...origins])];
   view.notice = "";
   await storage.set({ view });
   await capture(view, token);
@@ -198,7 +209,7 @@ async function command(message) {
     case "refresh": {
       const current = await refresh(view, token);
       // 거부 결과를 받기 전에 팝업이 닫힌 경우, 다시 열 때 남은 요청을 정리한다.
-      if (pendingStart && (!current || !matchesWork(view.session, pendingStart) ||
+      if (pendingStart && (!current || view.session.workId !== pendingStart.workId ||
           !await chrome.permissions.contains({ origins: originPatterns(pendingStart.origins) }))) {
         await clearPendingStart();
       }
@@ -219,9 +230,9 @@ async function command(message) {
     case "prepare-start": {
       const { id, workId } = message;
       const origins = allowedOrigins(message.origins);
-      if (!token || view.run || typeof id !== "string" || !workId || !origins.length) return;
+      if (!token || sameSites(view.run, origins) || typeof id !== "string" || !workId || !origins.length) return;
       const pending = { id, workId, origins, expiresAt: Date.now() + permissionWaitMs };
-      if (!matchesWork(view.session, pending)) return;
+      if (view.session?.workId !== workId) return;
       await storage.set({ pendingStart: pending });
       clearTimeout(permissionTimer);
       permissionTimer = setTimeout(() => enqueue(async () => {
@@ -281,6 +292,10 @@ chrome.tabs.onActivated.addListener(({ tabId }) => captureTab(tabId));
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.active && change.status === "complete") captureTab(tabId);
 });
-chrome.windows.onFocusChanged.addListener(windowId => {
-  if (windowId !== chrome.windows.WINDOW_ID_NONE) captureTab();
+chrome.windows.onFocusChanged.addListener(() => {
+  // 다른 앱으로 넘어갈 때도 한 번 읽어 마지막으로 보던 곳을 남긴다.
+  captureTab();
 });
+// 스크롤한 뒤의 화면은 30초마다 확인한다. 글이 그대로면 보내지 않는다.
+chrome.alarms.create("visible", { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener(() => captureTab());
