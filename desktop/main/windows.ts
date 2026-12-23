@@ -167,6 +167,8 @@ const askPaths = async (request: object) => {
   return Array.isArray(value) ? value.filter((path): path is string => typeof path === 'string') : []
 }
 
+const isLocal = (path: string) => /^[a-z]:[\\/]/i.test(path)
+
 export const recentFolder = () => join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Recent')
 
 /** Windows가 최근 문서로 남긴 바로가기. 바로가기의 수정 시각이 마지막으로 연 시각이다. */
@@ -245,6 +247,8 @@ export async function findOpenFile(name: string, title: string, folder = recentF
   ]
   const found = new Set<string>()
   for (const path of paths) {
+    // 네트워크 주소는 확인하는 것만으로 그 서버에 접속하므로 이 PC의 드라이브만 본다.
+    if (!isLocal(path)) continue
     try {
       if (!wanted.has(key(path)) && !wanted.has(key(basename(path)))) continue
       const real = realpathSync.native(path)
@@ -291,6 +295,7 @@ export async function findWindowsRecent(extensions: string[], folder = recentFol
   }
   const files = new Map<string, { path: string; useCount: number; lastUsedAt: Date | null; modifiedAt: Date }>()
   for (const { path, openedAt } of [...links, ...modified.map(path => ({ path, openedAt: null }))]) {
+    if (!isLocal(path)) continue
     try {
       const real = realpathSync.native(path)
       const before = files.get(real)?.lastUsedAt ?? null

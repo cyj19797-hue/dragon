@@ -46,6 +46,9 @@ async function checkWindows(base: string) {
   assert(await findOpenFile('notepad', '메모 - 메모장', recent, none) === undefined, 'Ambiguous file was used')
   assert(await findOpenFile('notepad++', `${second} - Notepad++`, recent, none) === second, 'Full path was not used')
 
+  const shared = `\\\\localhost\\${second.replace(':', '$')}`
+  assert(await findOpenFile('notepad++', `${shared} - Notepad++`, recent, async () => [shared]) === undefined, 'Network path was opened')
+
   // 감지 프로세스가 실제로 답하고, 이상한 앱 이름은 열지 않는다. 읽은 창은 어디에도 남기지 않는다.
   await readWindowsFront(['win.'])
   for (const name of ['chrome', 'win.', 'win.*', 'win.../a', 'win.a;b', 'win.ieoon-missing-app']) {
