@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { WorkState } from '../shared/state'
+import { isDeepStrictEqual } from 'node:util'
+import type { Task, WorkState } from '../shared/state'
+import { listTasks } from '../shared/tasks'
 import { mockState } from './mockState'
-import { readSourceFile } from './sourceFile'
-import { isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
+import { excerpt, hashLines, readSourceFile } from './sourceFile'
+import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
 
 const maxSources = 20
+const maxAction = 200
 
 function emptyData(): WorkData {
   return {
@@ -103,11 +106,15 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     workId = nextId
   }
 
-  function getState(): WorkState {
-    const data = { ...((workId && dataById.get(workId)) || emptyData()) }
+  function stateOf(id: string | null): WorkState {
+    const data = { ...((id && dataById.get(id)) || emptyData()) }
     delete data.files
-    return { ...data, works: [...works], workId }
+    return { ...data, works: [...works], workId: id }
   }
+
+  const getState = () => stateOf(workId)
+  /** 선택은 바꾸지 않고, 열 수 있는 모든 작업의 상태를 읽는다. */
+  const getAllStates = () => works.filter(({ id }) => dataById.has(id)).map(({ id }) => stateOf(id))
 
   function createWork(input: unknown): WorkState {
     const title = typeof input === 'string' ? input.trim() : ''
@@ -131,45 +138,120 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return getState()
   }
 
-  /** 파일을 등록할 수 있는 작업인지 확인한다. 선택창을 열기 전과 저장하기 직전에 모두 쓴다. */
-  function requireRecording(id: unknown) {
+  function requireWork(id: unknown) {
     const data = typeof id === 'string' ? dataById.get(id) : undefined
     if (typeof id !== 'string' || !data) throw new Error('작업을 찾을 수 없어요.')
-    if (data.paused) throw new Error('기록이 일시정지된 작업이에요.')
     return { id, data }
+  }
+
+  /** 파일을 등록할 수 있는 작업인지 확인한다. 선택창을 열기 전과 저장하기 직전에 모두 쓴다. */
+  function requireRecording(target: unknown) {
+    const work = requireWork(target)
+    if (work.data.paused) throw new Error('기록이 일시정지된 작업이에요.')
+    return work
+  }
+
+  /** 등록된 파일의 실제 경로다. Main 밖으로 보내지 않는다. */
+  function getFiles(target: unknown) {
+    return requireWork(target).data.files ?? []
+  }
+
+  /** 읽은 파일을 자료에 반영해 저장한다. 내용이 달라졌으면 true를 반환한다. */
+  function mergeFiles(id: string, data: WorkData, read: ReturnType<typeof readSourceFile>[]) {
+    const sources = [...data.sources]
+    const files = [...(data.files ?? [])]
+    let changed = false
+    let upgraded = false
+    for (const { path, title, text } of read) {
+      const lines = hashLines(text)
+      const known = files.findIndex(file => file.path === path)
+      const at = known < 0 ? -1 : sources.findIndex(source => source.id === files[known].id)
+      if (at < 0) {
+        const sourceId = randomUUID()
+        sources.push({ id: sourceId, kind: 'file', title, evidence: excerpt(text) })
+        files.push({ id: sourceId, path, lines })
+        changed = true
+        continue
+      }
+      const before = files[known].lines
+      files[known] = { ...files[known], lines }
+      // 이전 버전이 저장한 자료에는 지문이 없어 발췌로 비교한다.
+      if (before ? isDeepStrictEqual(before, lines) : sources[at].evidence === excerpt(text)) {
+        upgraded ||= !before
+        continue
+      }
+      sources[at] = { ...sources[at], evidence: excerpt(text, before, lines) }
+      changed = true
+    }
+    if (sources.length > maxSources) throw new Error(`자료는 작업마다 ${maxSources}개까지 등록할 수 있어요.`)
+    if (changed || upgraded) {
+      const next: WorkData = { ...data, sources, files }
+      if (changed) Object.assign(next, { revision: data.revision + 1, updatedAt: new Date().toISOString() })
+      write(dataFile(id), next)
+      dataById.set(id, next)
+    }
+    return changed
   }
 
   /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
   function addFiles(target: unknown, paths: string[]): WorkState {
     const { id, data } = requireRecording(target)
-    const sources = [...data.sources]
-    const files = [...(data.files ?? [])]
-    let changed = false
-    for (const { path, title, evidence } of paths.map(readSourceFile)) {
-      const known = files.find(file => file.path === path)
-      const at = known ? sources.findIndex(source => source.id === known.id) : -1
-      if (at >= 0) {
-        if (sources[at].evidence === evidence) continue
-        sources[at] = { ...sources[at], evidence }
-      } else {
-        const sourceId = randomUUID()
-        sources.push({ id: sourceId, kind: 'file', title, evidence })
-        files.push({ id: sourceId, path })
-      }
-      changed = true
-    }
-    if (sources.length > maxSources) throw new Error(`자료는 작업마다 ${maxSources}개까지 등록할 수 있어요.`)
-    if (changed) {
-      const next: WorkData = {
-        ...data, sources, files, revision: data.revision + 1, updatedAt: new Date().toISOString()
-      }
-      write(dataFile(id), next)
-      dataById.set(id, next)
-    }
+    mergeFiles(id, data, paths.map(path => readSourceFile(path)))
     return getState()
   }
 
-  return { getState, createWork, selectWork, requireRecording, addFiles }
+  /** 사용자의 완료, 수정, 삭제, 되돌리기를 저장한다. 자료 기록과 별개라 일시정지 중에도 할 수 있다. */
+  function updateTask(target: unknown, key: unknown, patch: unknown): WorkState {
+    const { id, data } = requireWork(target)
+    const item = listTasks(data).find(task => task.key === key)
+    if (!item) throw new Error('할 일을 찾을 수 없어요.')
+    if (!isTaskPatch(patch)) throw new Error('바꿀 내용이 올바르지 않아요.')
+    const action = patch.action?.trim() ?? item.action
+    if (!action || Array.from(action).length > maxAction) throw new Error(`할 일은 1~${maxAction}자로 입력해 주세요.`)
+    const status = patch.status ?? item.status
+    if (action === item.action && status === item.status) return getState()
+
+    const task: Task = {
+      key: item.key, action, evidenceHash: item.evidenceHash, status,
+      userEdited: item.userEdited || action !== item.action
+    }
+    const at = data.tasks.findIndex(({ key }) => key === task.key)
+    const tasks = at < 0 ? [...data.tasks, task] : data.tasks.map((old, index) => index === at ? task : old)
+    const next: WorkData = { ...data, tasks, tasksRevision: data.tasksRevision + 1 }
+    write(dataFile(id), next)
+    dataById.set(id, next)
+    return getState()
+  }
+
+  /** 기록 중인 모든 작업의 파일 경로. */
+  function watchedPaths() {
+    return [...new Set([...dataById.values()].flatMap(({ paused, files }) => paused ? [] : files ?? []).map(({ path }) => path))]
+  }
+
+  /** 등록한 파일을 다시 읽는다. 읽지 못한 파일은 마지막 발췌를 유지한다. 바뀐 작업이 있으면 true를 반환한다. */
+  function refreshFiles(saved?: string[]) {
+    // 저장을 알린 뒤 일시정지됐을 수 있어 지금 기록 중인 파일만 남긴다.
+    const paths = watchedPaths().filter(path => !saved || saved.includes(path))
+    const read = new Map<string, ReturnType<typeof readSourceFile>>()
+    for (const path of paths) {
+      try {
+        read.set(path, readSourceFile(path, true))
+      } catch { /* 옮기거나 지운 파일은 열 때 안내한다. */ }
+    }
+    let changed = false
+    for (const [id, data] of [...dataById]) {
+      if (data.paused) continue
+      const files = (data.files ?? []).flatMap(({ path }) => read.get(path) ?? [])
+      try {
+        if (files.length && mergeFiles(id, data, files)) changed = true
+      } catch (error) {
+        console.warn('바뀐 자료를 저장하지 못했어요. 다음 확인 때 다시 시도해요.', error)
+      }
+    }
+    return changed
+  }
+
+  return { getState, getAllStates, createWork, selectWork, requireRecording, getFiles, addFiles, updateTask, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

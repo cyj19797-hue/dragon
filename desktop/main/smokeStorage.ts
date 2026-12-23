@@ -38,7 +38,7 @@ export async function checkStorage(win: BrowserWindow, dir: string, reopen: () =
   ].map(call => call.then(() => false, () => true)))`)
   assert(failed.every(Boolean), 'Failed save was reported as success')
   const formOk: boolean = await run(`(async () => {
-    const form = document.querySelector('form')
+    const form = document.querySelector('form:has([name="title"])')
     form.elements.title.value = '저장 실패'
     form.requestSubmit()
     while (!form.querySelector('[role="alert"]')) await new Promise(resolve => setTimeout(resolve, 20))
@@ -150,7 +150,7 @@ export async function checkStorage(win: BrowserWindow, dir: string, reopen: () =
     while (!document.querySelector('[role="alert"]')) await new Promise(resolve => setTimeout(resolve, 20))
     const calls = [window.ieoon.getState(), window.ieoon.createWork('새 작업'), window.ieoon.selectWork('trip')]
     const results = await Promise.all(calls.map(call => call.then(() => false, () => true)))
-    return results.every(Boolean) && !document.querySelector('form')
+    return results.every(Boolean) && !document.querySelector('form:has([name="title"])')
   })()`)
   assert(blocked, 'Damaged index did not block the app')
   assert(readFileSync(indexFile, 'utf8') === '{broken', 'Damaged index was overwritten by the app')

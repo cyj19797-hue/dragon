@@ -4,13 +4,16 @@ export interface Version {
   tasksRevision: number
 }
 
-interface Task {
+export interface Task {
   key: string
   action: string
   evidenceHash: string
   status: 'open' | 'done' | 'dismissed'
   userEdited: boolean
 }
+
+/** 사용자가 바꿀 수 있는 값. */
+export type TaskPatch = Partial<Pick<Task, 'action' | 'status'>>
 
 export interface Briefing extends Version {
   summary: { text: string; sourceIds: string[] }[]
@@ -37,4 +40,20 @@ export interface WorkState extends Omit<Version, 'workId'> {
   briefingAt: string | null
   mode: 'mock' | 'live' | null
   briefing: Briefing | null
+}
+
+/** 최근에 자주 쓴 파일. 전체 경로는 Main에만 두고 바로 위 폴더 이름만 보낸다. */
+export interface FileSuggestion {
+  id: string
+  name: string
+  folder: string
+  useCount: number
+  lastUsedAt: string | null
+  modifiedAt: string
+}
+
+/** 자료 ID별 열기 결과. */
+export interface OpenResult {
+  opened: string[]
+  failed: string[]
 }

@@ -1,12 +1,25 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { WorkState } from '../shared/state'
+import type { FileSuggestion, OpenResult, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
   platform: process.platform,
   getState: (): Promise<WorkState> => ipcRenderer.invoke('state:get'),
+  /** 선택을 바꾸지 않고 열 수 있는 모든 작업의 상태를 읽는다. */
+  getAllStates: (): Promise<WorkState[]> => ipcRenderer.invoke('state:all'),
   createWork: (title: string): Promise<WorkState> => ipcRenderer.invoke('work:create', title),
   selectWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:select', workId),
-  selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId)
+  selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),
+  suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
+  addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),
+  openSources: (workId: string, sourceIds: string[]): Promise<OpenResult> => ipcRenderer.invoke('sources:open', workId, sourceIds),
+  updateTask: (workId: string, key: string, patch: TaskPatch): Promise<WorkState> =>
+    ipcRenderer.invoke('task:update', workId, key, patch),
+  /** 자료가 바뀔 때마다 최신 상태를 받는다. 반환한 함수를 부르면 구독을 해제한다. */
+  onChange: (listener: (state: WorkState) => void) => {
+    const handle = (_event: unknown, state: WorkState) => listener(state)
+    ipcRenderer.on('state:changed', handle)
+    return () => { ipcRenderer.removeListener('state:changed', handle) }
+  }
 }
 contextBridge.exposeInMainWorld('ieoon', api)
 export type Ieoon = typeof api

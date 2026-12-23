@@ -1,8 +1,8 @@
-import type { WorkState } from '../shared/state'
+import type { TaskPatch, WorkState } from '../shared/state'
 
 export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
-  /** 파일 자료의 실제 경로. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
-  files?: { id: string; path: string }[]
+  /** 파일 자료의 실제 경로와 줄별 지문. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
+  files?: { id: string; path: string; lines?: string[] }[]
 }
 export interface WorkIndex extends Pick<WorkState, 'works' | 'workId'> {
   version: 1
@@ -31,7 +31,7 @@ const checkIndex = shape({
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
   sources: list(shape({ id: isText, kind: oneOf('file', 'web'), title: isText, evidence: isText })),
-  files: optional(list(shape({ id: isText, path: isText }))),
+  files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
   tasks: list(shape({
     key: isText, action: isText, evidenceHash: isText,
     status: oneOf('open', 'done', 'dismissed'), userEdited: isFlag
@@ -49,6 +49,12 @@ const checkData = shape({
     }))
   }))
 })
+
+export function isTaskPatch(value: unknown): value is TaskPatch {
+  if (!shape({ action: optional(isText), status: optional(oneOf('open', 'done', 'dismissed')) })(value)) return false
+  const keys = Object.keys(value as object)
+  return keys.length > 0 && keys.every(key => key === 'action' || key === 'status')
+}
 
 export function isWorkIndex(value: unknown): value is WorkIndex {
   if (!checkIndex(value)) return false
