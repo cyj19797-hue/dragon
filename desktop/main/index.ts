@@ -96,6 +96,30 @@ function activityStatus(): ActivityStatus {
   }
 }
 
+/** 한 번 동의하면 그 뒤로는 켜고, 기록하고, 정리하는 일을 모두 알아서 한다. */
+function startRecording() {
+  activity.consent()
+  // 개발용 Electron은 이 폴더를 모른 채 켜지므로 설치한 앱에서만 등록한다.
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true })
+  // 권한이 없으면 macOS가 설정 화면으로 안내한다.
+  if (canReadWindows && !smoke) systemPreferences.isTrustedAccessibilityClient(true)
+}
+
+/** 동의하기 전에는 켤 때마다 한 번 묻는다. */
+async function askConsent() {
+  const [win] = BrowserWindow.getAllWindows()
+  if (!canReadWindows || smoke || !win || activity.status().consented) return
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question', buttons: ['동의하고 시작', '나중에'], defaultId: 0, cancelId: 1,
+    message: '하던 일을 자동으로 기록할까요?',
+    detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 다시 켜거나 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요.\n\n' +
+      '화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요. PC를 켜면 자동으로 시작하며, 작업의 ‘기록 설정’에서 언제든 멈출 수 있어요.'
+  })
+  if (response !== 0) return
+  startRecording()
+  for (const item of BrowserWindow.getAllWindows()) item.webContents.send('activity:changed', activityStatus())
+}
+
 function registerFiles(id: unknown, paths: string[]) {
   const state = getStore().addFiles(id, paths)
   syncWatcher(getStore().watchedPaths())
@@ -391,17 +415,16 @@ async function main() {
   })
   ipcMain.handle('activity:do', async (event, action: unknown) => {
     assertMainFrame(event)
-    if (action === 'consent') activity.consent()
+    if (action === 'consent') startRecording()
     else if (action === 'pause') activity.setPaused(true)
     else if (action === 'resume') activity.setPaused(false)
     else if (action === 'clear') activity.clear()
     else if (action === 'summarize') await handover.run(true)
     else if (action !== 'allow') throw new Error('Unknown action')
-    // 권한이 없으면 macOS가 설정 화면으로 안내한다.
-    if (canReadWindows && !smoke && (action === 'consent' || action === 'allow')) systemPreferences.isTrustedAccessibilityClient(true)
+    if (canReadWindows && !smoke && action === 'allow') systemPreferences.isTrustedAccessibilityClient(true)
     return activityStatus()
   })
-  start()
+  openWindow().then(askConsent).catch(fail)
   if (canReadWindows && !smoke) {
     // 지난번에 켜 두었을 때의 기록을 정리한다. 새 기록은 다음 정리에 들어간다.
     void handover.run()

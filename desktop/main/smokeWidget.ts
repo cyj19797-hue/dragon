@@ -37,10 +37,16 @@ export async function checkWidget(win: BrowserWindow) {
     const all = await widths()
     return Math.max(...all) - Math.min(...all) <= 1
   }
-  win.webContents.sendInputEvent({ type: 'mouseMove', x: 990, y: 300 })
-  await until(async () => (await widths()).at(-1)! > 1.5 * (await widths())[0], 'Hovered section did not grow')
-  win.webContents.sendInputEvent({ type: 'mouseLeave', x: -10, y: -10 })
-  await until(equal, 'Sections are not equal without hover')
+  // 검사하는 동안 실제 마우스가 움직이면 가리킨 위치가 바뀌므로 확인할 때마다 다시 보낸다.
+  await until(async () => {
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 990, y: 300 })
+    const all = await widths()
+    return all.at(-1)! > 1.5 * all[0]
+  }, 'Hovered section did not grow')
+  await until(async () => {
+    win.webContents.sendInputEvent({ type: 'mouseLeave', x: -10, y: -10 })
+    return equal()
+  }, 'Sections are not equal without hover')
   for (const selector of ['.works', '.handover']) {
     if (selector === '.handover') {
       await click('[data-work][aria-current]')

@@ -37,7 +37,7 @@ export default function Activity() {
   return <div className="setting stack">
     {!consented ? <>
       <h3>자동 기록</h3>
-      <p>평소처럼 일하면 이어온이 작업을 만들고 정리해요. 쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 다시 켜거나 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요.</p>
+      <p>평소처럼 일하면 이어온이 작업을 만들고 정리해요. 쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 다시 켜거나 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요. PC를 켜면 자동으로 시작해요.</p>
       <p className="why">화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요.</p>
       <div className="row"><button className="primary" onClick={() => void act('consent')}>동의하고 시작</button></div>
     </> : !allowed ? <>
