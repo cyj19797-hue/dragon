@@ -38,3 +38,13 @@ export interface WorkState extends Omit<Version, 'workId'> {
   mode: 'mock' | 'live' | null
   briefing: Briefing | null
 }
+
+/** 최근에 자주 쓴 파일. 전체 경로는 Main에만 두고 바로 위 폴더 이름만 보낸다. */
+export interface FileSuggestion {
+  id: string
+  name: string
+  folder: string
+  useCount: number
+  lastUsedAt: string | null
+  modifiedAt: string
+}

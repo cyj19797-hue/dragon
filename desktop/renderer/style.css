@@ -11,4 +11,8 @@ select { max-width: 280px; }
 details { max-width: 560px; margin: 8px auto; text-align: left; overflow-wrap: anywhere; }
 details p { margin: 4px 0 12px; white-space: pre-wrap; }
 summary { cursor: pointer; }
+.suggestions { max-width: 560px; margin: 16px auto; text-align: left; }
+fieldset { border: 1px solid #c9d6d2; border-radius: 8px; }
+.suggestions label { display: flex; align-items: baseline; overflow-wrap: anywhere; }
+small { color: #526968; }
 footer { font-size: 13px; }

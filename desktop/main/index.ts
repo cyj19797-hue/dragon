@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
 import { mockState } from './mockState'
+import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
 import { checkStorage } from './smokeStorage'
+import { checkSuggestFiles } from './smokeSuggestions'
 import { fileExtensions } from './sourceFile'
 import { openStore, type WorkStore } from './workStore'
 
@@ -16,6 +18,7 @@ if (smoke) {
   // 테스트가 실제 사용자 데이터를 읽거나 바꾸지 않도록 매번 새 임시 폴더를 쓴다.
   const tempDir = mkdtempSync(join(tmpdir(), 'ieoon-smoke-'))
   app.setPath('userData', tempDir)
+  fileSearch.find = async () => []
   app.on('quit', () => {
     try {
       rmSync(tempDir, { recursive: true, force: true, maxRetries: 3 })
@@ -59,7 +62,7 @@ async function checkCreateWork(win: BrowserWindow) {
     const until = async test => {
       while (!test()) await new Promise(resolve => setTimeout(resolve, 20))
     }
-    const form = document.querySelector('form')
+    const form = document.querySelector('form:has([name="title"])')
     form.elements.title.value = '   '
     form.requestSubmit()
     await until(() => form.querySelector('[role="alert"]'))
@@ -107,7 +110,7 @@ async function checkSelectWork(win: BrowserWindow) {
       while (!test()) await new Promise(resolve => setTimeout(resolve, 20))
     }
     const picker = document.querySelector('#work-select')
-    const form = document.querySelector('form')
+    const form = document.querySelector('form:has([name="title"])')
     const alertBox = () => document.querySelector('[role="alert"]')
     const pick = id => {
       picker.value = id
@@ -191,13 +194,14 @@ async function openWindow() {
     await checkCreateWork(win)
     await checkSelectWork(win)
     await checkSelectFiles(win, dataDir)
+    await checkSuggestFiles(win, dataDir)
     await checkStorage(win, dataDir, async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
       win.webContents.reload()
       await loaded
     })
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, storage, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, storage, React')
     app.exit(0)
   }
 }
@@ -238,6 +242,14 @@ async function main() {
       filters: [{ name: 'Markdown, 텍스트, CSV', extensions: fileExtensions }]
     })
     return canceled ? getStore().getState() : getStore().addFiles(id, filePaths)
+  })
+  ipcMain.handle('files:suggest', (event, id: unknown) => {
+    assertMainFrame(event)
+    return suggestFiles(getStore().filePaths(id))
+  })
+  ipcMain.handle('files:add-suggested', (event, id: unknown, ids: unknown) => {
+    assertMainFrame(event)
+    return getStore().addFiles(id, suggestedPaths(ids))
   })
   start()
   app.on('activate', () => {

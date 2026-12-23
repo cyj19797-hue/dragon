@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { WorkState } from '../shared/state'
+import { Suggestions } from './Suggestions'
 
 export default function App() {
   const [state, setState] = useState<WorkState | null>(null)
@@ -65,13 +66,13 @@ export default function App() {
     }
   }
 
-  async function handleFiles(id: string) {
+  async function handleFiles(register: () => Promise<WorkState>) {
     if (busy.current) return
     busy.current = true
     setPickingFiles(true)
     setError(null)
     try {
-      setState(await window.ieoon.selectFiles(id))
+      setState(await register())
     } catch {
       setError({ from: 'files', message: '파일을 등록하지 못했어요. 읽을 수 있는 .md, .txt, .csv 파일인지, 자료가 20개를 넘지 않는지, 저장 공간이 충분한지 확인해 주세요.' })
     } finally {
@@ -124,9 +125,13 @@ export default function App() {
                 <summary>{kind === 'file' ? '파일' : '웹'} · {title}</summary>
                 <p>{evidence || '내용이 비어 있어요.'}</p>
               </details>)}
+              {window.ieoon.platform === 'darwin' && !state.paused &&
+                <Suggestions key={`${work.id}:${state.sources.length}`} workId={work.id} disabled={pending}
+                  auto={state.sources.length === 0}
+                  onAdd={ids => void handleFiles(() => window.ieoon.addSuggested(work.id, ids))}/>}
               <button type="button" disabled={pending || state.paused}
                 aria-describedby={filesError ? 'files-error' : undefined}
-                onClick={() => void handleFiles(work.id)}>{pickingFiles ? '고르는 중' : '파일 선택'}</button>
+                onClick={() => void handleFiles(() => window.ieoon.selectFiles(work.id))}>{pickingFiles ? '등록하는 중' : '파일 선택'}</button>
               {filesError && <p id="files-error" role="alert">{filesError}</p>}
             </div>
           </>}

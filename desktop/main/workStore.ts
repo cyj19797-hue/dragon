@@ -139,6 +139,10 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return { id, data }
   }
 
+  function filePaths(target: unknown) {
+    return (requireRecording(target).data.files ?? []).map(({ path }) => path)
+  }
+
   /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
   function addFiles(target: unknown, paths: string[]): WorkState {
     const { id, data } = requireRecording(target)
@@ -169,7 +173,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return getState()
   }
 
-  return { getState, createWork, selectWork, requireRecording, addFiles }
+  return { getState, createWork, selectWork, requireRecording, filePaths, addFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

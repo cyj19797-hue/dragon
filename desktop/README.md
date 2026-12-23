@@ -3,11 +3,13 @@
 Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm ci`, 개발할 때는 `npm run dev`를 실행한다. 첫 실행은 Electron 바이너리 다운로드를 위해 인터넷이 필요하다.
 
 - main/index.ts는 창을 만들고 개발 서버 또는 빌드된 HTML을 연다.
-- preload/index.ts는 window.ieoon.platform, getState(), createWork(title), selectWork(workId), selectFiles(workId)를 제공한다.
+- preload/index.ts는 window.ieoon.platform, getState(), createWork(title), selectWork(workId), selectFiles(workId), suggestFiles(workId), addSuggested(workId, ids)를 제공한다.
 - getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts의 예시 작업을 저장하고 시작한다.
 - createWork(title)은 work:create 채널로 요청한다. Main은 앞뒤 공백을 제거하고 문자열이 아니거나 빈 이름이면 거절한다. 성공하면 빈 작업을 만들어 선택하고 최신 Promise<WorkState>를 반환한다. 저장에 실패하면 거절하고 기존 파일과 상태를 유지한다.
 - selectWork(workId)는 work:select 채널로 요청한다. Main은 목록에 있는 ID만 허용하고 그 작업의 최신 Promise<WorkState>를 반환한다. 없는 ID이거나 저장에 실패하면 거절하고 현재 작업을 유지한다. 화면은 생성과 전환을 한 번에 하나만 실행하고, 전환 중에는 이전 요약을 숨긴다.
 - selectFiles(workId)는 files:select 채널로 요청한다. Main이 파일 선택창을 열고 고른 .md, .txt, .csv를 그 작업의 자료로 등록한 뒤 최신 Promise<WorkState>를 반환한다. 취소하면 상태를 그대로 반환한다. 없는 작업, 일시정지한 작업, 읽을 수 없는 파일, 자료 20개 초과, 저장 실패는 거절하며 함께 고른 파일도 등록하지 않는다.
+- suggestFiles(workId)는 files:suggest 채널로 최근 7일 안에 열거나 수정한 .md, .txt, .csv 중 최대 5개를 Promise<FileSuggestion[]>로 반환한다. main/recentFiles.ts가 macOS Spotlight(mdfind, mdls)에서 연 횟수, 마지막으로 연 시각, 수정 시각만 조회하며 파일은 열지 않는다. 숨김 폴더, Library, node_modules와 이미 등록한 파일은 뺀다. macOS가 아니면 빈 배열을 반환하고 화면은 추천을 표시하지 않는다.
+- addSuggested(workId, ids)는 files:add-suggested 채널로 사용자가 고른 추천을 등록한다. Main이 추천한 적 있는 ID만 받으며 이후 처리는 selectFiles와 같다. 앱을 다시 실행하면 추천 ID가 바뀌므로 다시 조회한다.
 - main/sourceFile.ts는 파일 앞부분 64 KiB만 읽어 최대 500자를 발췌한다. UTF-8이 아니면 EUC-KR로 읽는다. 같은 파일을 다시 고르면 자료 ID를 유지하고, 내용이 달라졌을 때만 발췌와 revision을 갱신한다. 파일 변경을 자동으로 감지하지는 않는다.
 - renderer/index.tsx는 React를 초기화하고 renderer/App.tsx가 시작 화면을 그린다.
 
@@ -21,6 +23,6 @@ Main만 `app.getPath('userData')/ieoon-data`에 저장한다. macOS에서는 `~/
 - 작업 파일 하나만 손상됐으면 나머지 작업을 연다. 손상된 작업은 목록과 파일에 남지만 선택하면 거절하고 화면에 안내한다. 자동 복구는 없다.
 - 앱은 한 번에 하나만 실행된다. 다시 실행하면 이미 열린 창을 앞으로 가져온다.
 
-`npm run lint`는 정적 규칙, `npm test`는 타입 검사와 빌드 후 실제 Electron 창에서 React 렌더링과 preload 연결, getState() 응답, createWork()의 생성·거절과 입력 화면, selectWork()의 왕복 전환·거절과 선택 화면, selectFiles()의 등록·갱신·거절과 자료 목록(선택창은 결과를 대신 넣음), 저장 후 복원, 저장 실패와 손상 파일 처리, require 미노출을 검사한다. 테스트 데이터는 매번 새 임시 폴더에 두므로 실제 저장 데이터를 건드리지 않는다. 개발 서버를 종료한 뒤 실행한다. 빌드 결과는 `npm start`로 연다.
+`npm run lint`는 정적 규칙, `npm test`는 타입 검사와 빌드 후 실제 Electron 창에서 React 렌더링과 preload 연결, getState() 응답, createWork()의 생성·거절과 입력 화면, selectWork()의 왕복 전환·거절과 선택 화면, selectFiles()의 등록·갱신·거절과 자료 목록(선택창은 결과를 대신 넣음), suggestFiles()와 addSuggested()의 순위·동의·거절(사용 기록은 대신 넣음), 저장 후 복원, 저장 실패와 손상 파일 처리, require 미노출을 검사한다. 테스트 데이터는 매번 새 임시 폴더에 두므로 실제 저장 데이터를 건드리지 않는다. 개발 서버를 종료한 뒤 실행한다. 빌드 결과는 `npm start`로 연다.
 
-시작 화면에서 부산 여행 준비의 예시 표시, 요약, 먼저 할 일을 확인하고, 상단에서 작업을 바꾸고 ‘파일 선택’으로 자료를 등록할 수 있다. 활동 수집, 외부 서버와 AI 연동은 포함하지 않는다.
+시작 화면에서 부산 여행 준비의 예시 표시, 요약, 먼저 할 일을 확인하고, 상단에서 작업을 바꾸고 ‘파일 선택’이나 자주 쓴 파일 추천으로 자료를 등록할 수 있다. 활동 수집, 외부 서버와 AI 연동은 포함하지 않는다.
