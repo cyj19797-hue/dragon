@@ -10,12 +10,12 @@ interface Props { ids: string[]; sources: Source[] }
 
 const pick = ({ ids, sources }: Props) => ids.map(id => sources.find(source => source.id === id)).filter(source => !!source)
 
-/** 작업 요약의 근거 이름. 어떤 자료를 썼는지만 알리고, 누르면 바로 연다. 웹 자료는 Main이 주소를 저장하지 않아 이름만 보인다. */
+/** 작업 요약의 근거 이름. 어떤 자료를 썼는지만 알리고, 누르면 바로 연다. 다시 열 수 없는 웹 자료는 이름만 보인다. */
 export function Refs({ open, ...props }: Props & { open: (sourceIds: string[]) => void }) {
   return <ul className="evidence">
     {pick(props).map(source => {
-      const { id, kind, title } = source
-      return <li key={id}>{kind !== 'web'
+      const { id, kind, title, canOpen } = source
+      return <li key={id}>{kind !== 'web' || canOpen
         ? <button className="ref" onClick={() => open([id])} aria-label={`${title} 열기`} title="바로 열기"><SourceName source={source}>{title}</SourceName></button>
         : <span className="ref"><SourceName source={source}>{title}</SourceName></span>}</li>
     })}

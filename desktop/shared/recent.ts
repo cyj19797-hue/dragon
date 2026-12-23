@@ -38,8 +38,28 @@ export function recentOf(state: Trail & Pick<WorkState, 'briefing' | 'revision' 
     labels.push(label)
   }
   if (!labels.length) return null
+  const last = state.recent!.at(-1)!
+  const detail = lastTopic(state.sources.find(source => source.id === last.sourceId)!.evidence)
   const { briefing } = state
   const text = briefing?.workId === state.workId && briefing.revision === state.revision
     ? briefing.recentText : null
-  return { text: needsRecentAI(state) ? text : localText(labels), labels }
+  return { text: needsRecentAI(state) ? text : localText(labels), labels, detail }
+}
+
+// 근거에서 본문 발췌가 시작되는 줄. 그 앞은 자료 이름과 위치다. 서버(server/ai/briefing.py)도 같은 표시로 구분한다.
+const start = /^(?:(첫 쪽|\d+쪽)|본문): /
+
+/** 본문 발췌를 뺀 이름과 위치만 남긴다. */
+export function withoutExcerpt(evidence: string) {
+  const lines = evidence.split('\n')
+  const at = lines.findIndex((line, index) => index > 0 && start.test(line))
+  return at < 0 ? evidence : lines.slice(0, at).join('\n')
+}
+
+/** 마지막으로 본 쪽의 제목. 예: 23쪽 · FCFS와 SJF 평균 대기 시간. 쪽을 모르면 없다. */
+export function lastTopic(evidence: string) {
+  const found = evidence.split('\n').slice(1).map(line => /^(\d+쪽): (.+)$/.exec(line))
+  const place = /^마지막 위치: (\d+쪽)/m.exec(evidence)?.[1]
+  const last = found.find(item => item && item[1] === place)
+  return last ? `${last[1]} · ${last[2]}` : null
 }

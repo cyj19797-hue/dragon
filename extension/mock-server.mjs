@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { pageUrl, sensitivePath } from "./rules.mjs";
+import { allowedOrigins, pageUrl, sensitivePath } from "./rules.mjs";
 
 const manifest = JSON.parse(readFileSync(new URL("./manifest.json", import.meta.url)));
 export const extensionId = createHash("sha256").update(Buffer.from(manifest.key, "base64"))
@@ -72,8 +72,10 @@ export function createMock({ now = Date.now, onRequest = () => {}, onSave = () =
     }
     if (url === "/start") {
       if (body.workId !== work.workId) return send(409);
+      // 사용자가 확장에서 고르고 Chrome 권한까지 허용한 사이트를 새로 받는다.
       if (!Array.isArray(body.origins) || !body.origins.length ||
-          body.origins.some(origin => !work.origins.includes(origin))) return send(403);
+          allowedOrigins(body.origins).length !== body.origins.length) return send(422);
+      work.origins = [...new Set([...work.origins, ...body.origins])];
       run = { sessionId: randomUUID(), origins: body.origins };
       return send(200, { sessionId: run.sessionId });
     }
@@ -96,6 +98,7 @@ export function createMock({ now = Date.now, onRequest = () => {}, onSave = () =
     const page = pageUrl(body.url);
     if (!page || page.href !== body.url || sensitivePath(page.pathname)) return send(422);
     if (!run.origins.includes(page.origin)) return send(403);
+    if (!/^[a-f0-9]{32}$/.test(body.pageKey) || typeof body.exact !== "boolean") return send(422);
     if (typeof body.eventId !== "string" || !body.eventId || typeof body.title !== "string" ||
         typeof body.excerpt !== "string" || !body.excerpt.trim() || body.excerpt.length > 500 ||
         typeof body.capturedAt !== "string" || !Number.isFinite(Date.parse(body.capturedAt))) return send(422);

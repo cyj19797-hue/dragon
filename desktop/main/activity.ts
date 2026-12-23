@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { findImported, isPlace, readPlace, splitPlace, type Place } from './places'
+import { isScroll, type Scroll } from './place'
 import { redact } from './redact'
+import { pageKeyOf, readChromeAddress } from './webAddress'
 import { readWindowsFront } from './windows'
 import { writeJson } from './workStore'
 
@@ -12,6 +14,9 @@ const sampleMs = 5000
 const idleSeconds = 90
 const keepMs = 7 * 24 * 60 * 60 * 1000
 const maxEntries = 1000
+const maxPages = 500
+// 확장은 Chrome에서만 지원한다.
+const chrome = /google\.chrome|win\.chrome/i
 
 export interface Sample {
   app: string
@@ -21,6 +26,28 @@ export interface Sample {
   path?: string
   /** 문서에서 보던 곳. */
   place?: Place
+  /** 확장이 읽은 웹페이지의 식별값. */
+  page?: string
+  /** 브라우저에서 보던 주소. 다시 열 때만 쓰고 Main 밖으로 보내지 않는다. */
+  url?: string
+}
+/** 확장이 허용된 사이트에서 읽은 화면. 이 PC에만 둔다. */
+export interface Page {
+  id: string
+  origin: string
+  title: string
+  excerpt: string
+  /** 마지막으로 보던 스크롤 위치와 그때의 페이지 길이. */
+  scroll?: Scroll
+  /** 물음표 뒤가 없어 그대로 다시 열 수 있는 주소. */
+  url?: string
+  at: number
+}
+/** 본문을 읽지 않은 페이지도 포함해 마지막으로 보던 스크롤 위치. 주소 대신 식별값만 둔다. */
+interface PagePlace extends Scroll {
+  id: string
+  origin: string
+  at: number
 }
 export interface Entry extends Sample {
   /** 밀리초 시각. */
@@ -34,6 +61,14 @@ interface Saved {
   /** 이 시각까지의 기록은 이미 정리했다. */
   handledUntil: number
   entries: Entry[]
+  /** 본문 분석 동의. 아직 묻지 않았으면 없다. */
+  content?: boolean
+  /** 본문을 읽어도 되는 사이트. */
+  origins?: string[]
+  /** 민감한 곳을 뺀 모든 사이트를 읽어도 되는지. */
+  allSites?: boolean
+  pages?: Page[]
+  places?: PagePlace[]
 }
 
 // 대화, 메일, 비밀번호를 다루는 앱과 작업 내용을 알 수 없는 앱. 창 제목을 읽기 전에 거른다.
@@ -84,9 +119,12 @@ export async function readFrontWindow(): Promise<Sample | null> {
       path = fileURLToPath(value.doc)
     } catch { /* 다른 컴퓨터의 주소는 쓰지 않는다. */ }
   }
+  // 저장하지 않을 제목이면 주소도 읽지 않는다.
+  const url = privateTitle.test(value.title.normalize('NFC')) ? undefined : await readChromeAddress(value.bundle, value.title)
+  if (url === null) return null
   path ??= await findImported(value.bundle, value.title)
   const place = path && await readPlace(value.bundle)
-  return { app: value.app, bundle: value.bundle, title: value.title, ...(path && { path }), ...(place && { place }) }
+  return { app: value.app, bundle: value.bundle, title: value.title, ...(url && { url }), ...(path && { path }), ...(place && { place }) }
 }
 
 /** 저장해도 되는 기록만 남긴다. 알림 개수나 편집 표시처럼 자주 바뀌는 부분은 떼어 같은 창으로 센다. */
@@ -105,8 +143,18 @@ const isEntry = (value: unknown): value is Entry => {
   const entry = value as Entry
   return typeof entry === 'object' && entry !== null &&
     [entry.app, entry.bundle, entry.title].every(text => typeof text === 'string') &&
-    (entry.path === undefined || typeof entry.path === 'string') && (entry.place === undefined || isPlace(entry.place)) && Number.isFinite(entry.from) && Number.isFinite(entry.to)
+    (entry.path === undefined || typeof entry.path === 'string') && (entry.place === undefined || isPlace(entry.place)) &&
+    (entry.page === undefined || typeof entry.page === 'string') && (entry.url === undefined || typeof entry.url === 'string') && Number.isFinite(entry.from) && Number.isFinite(entry.to)
 }
+
+const isPage = (value: unknown): value is Page => {
+  const page = value as Page | null
+  return typeof page === 'object' && page !== null && [page.id, page.origin, page.title, page.excerpt].every(text => typeof text === 'string') &&
+    (page.url === undefined || typeof page.url === 'string') && (page.scroll === undefined || isScroll(page.scroll)) && Number.isFinite(page.at)
+}
+
+const isPagePlace = (value: unknown): value is PagePlace =>
+  isScroll(value) && [(value as PagePlace).id, (value as PagePlace).origin].every(text => typeof text === 'string') && Number.isFinite((value as PagePlace).at)
 
 interface Options {
   file: string
@@ -121,7 +169,13 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
   let saved: Saved = { version: 1, consentAt: null, paused: false, handledUntil: 0, entries: [] }
   try {
     const value = JSON.parse(readFileSync(file, 'utf8')) as Saved
-    if (value.version === 1 && Array.isArray(value.entries) && value.entries.every(isEntry)) saved = { ...saved, ...value }
+    if (value.version === 1 && Array.isArray(value.entries) && value.entries.every(isEntry)) {
+      saved = { ...saved, ...value }
+      if (!saved.pages?.every(isPage)) saved.pages = []
+      if (!saved.places?.every(isPagePlace)) saved.places = []
+      if (!saved.origins?.every(item => typeof item === 'string')) saved.origins = []
+      if (typeof saved.content !== 'boolean') delete saved.content
+    }
   } catch { /* 없거나 손상됐으면 동의부터 다시 받는다. */ }
   let timer: NodeJS.Timeout | undefined
   let current: Entry | undefined
@@ -134,11 +188,17 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
   function save(next: Partial<Saved> = {}) {
     const value = { ...saved, ...next }
     value.entries = value.entries.filter(({ to }) => to > now() - keepMs).slice(-maxEntries)
+    value.pages = value.content ? (value.pages ?? []).filter(({ at }) => at > now() - keepMs).slice(-maxPages) : []
+    value.places = value.content ? (value.places ?? []).filter(({ at }) => at > now() - keepMs).slice(-maxPages) : []
     writeJson(file, value)
     saved = value
     dirty = false
   }
   const recording = () => !!saved.consentAt && !saved.paused
+  const reads = () => recording() && saved.content === true
+  /** 같은 제목의 페이지가 여럿이면 가장 최근에 화면에 보인 것이다. */
+  const pageOf = ({ bundle, title }: Sample) =>
+    reads() && chrome.test(bundle) ? saved.pages?.filter(page => page.title === title).at(-1)?.id : undefined
 
   async function tick() {
     if (!recording() || reading) return
@@ -153,11 +213,17 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
       if (started !== generation) return
       const found = raw && cleanSample(raw)
       const time = now()
+      const page = found && !found.path ? pageOf(found) : undefined
+      if (page) found!.page = page
       if (!found) current = undefined
-      else if (current && current.bundle === found.bundle && current.title === found.title && time - current.to < sampleMs * 4) {
+      // 이름이 같아도 다른 파일이나 다른 페이지면 나눈다.
+      else if (current && current.bundle === found.bundle && current.title === found.title && time - current.to < sampleMs * 4 &&
+        (!current.path || current.path === found.path) && (!current.page || current.page === found.page)) {
         current.to = time
         if (found.path) current.path = found.path
         if (found.place) current.place = found.place
+        if (found.page) current.page = found.page
+        if (found.url) current.url = found.url
         dirty = true
       } else {
         // 다음 창으로 넘어갈 때까지 앞 창을 본 것으로 센다. 그러지 않으면 잠깐 본 창이 0초가 된다.
@@ -208,17 +274,69 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     /** 활동 기록만 지운다. 이미 만든 작업과 원본 파일은 그대로다. */
     clear() {
       reset()
-      save({ entries: [] })
+      save({ entries: [], pages: [], places: [] })
+    },
+    /** 본문을 읽어도 되는지 정한다. 끄면 읽어 둔 글도 지운다. */
+    setContent(content: boolean) {
+      reset()
+      save({ content })
+    },
+    /** 본문 분석을 물어본 적이 있는지. */
+    contentAsked: () => typeof saved.content === 'boolean',
+    /** 지금 본문을 읽어도 되는지. */
+    reads,
+    origins: () => saved.origins ?? [],
+    allSites: () => saved.allSites === true,
+    addOrigins(origins: string[], allSites = false) {
+      save({ allSites, origins: [...new Set([...(saved.origins ?? []), ...origins])] })
+    },
+    /** 사이트 허용을 거두고 그 사이트에서 읽은 글을 지운다. */
+    removeOrigin(origin: string) {
+      reset()
+      save({ origins: (saved.origins ?? []).filter(item => item !== origin), pages: (saved.pages ?? []).filter(page => page.origin !== origin), places: (saved.places ?? []).filter(place => place.origin !== origin) })
+    },
+    /** 모든 사이트 허용을 거두고, 따로 고르지 않은 사이트에서 읽은 글을 지운다. */
+    removeAllSites() {
+      reset()
+      save({ allSites: false, pages: (saved.pages ?? []).filter(page => saved.origins?.includes(page.origin)), places: (saved.places ?? []).filter(place => saved.origins?.includes(place.origin)) })
+    },
+    /** 확장이 읽은 화면을 보관한다. 기록하면 안 되는 제목이면 false다. */
+    addPage({ title, ...page }: Omit<Page, 'at'>) {
+      const found = reads() && (saved.allSites || saved.origins?.includes(page.origin)) ? cleanSample({ app: 'Chrome', bundle: 'com.google.Chrome', title }) : null
+      if (!found) return false
+      save({ pages: [...(saved.pages ?? []).filter(({ id }) => id !== page.id), { ...page, title: found.title, at: now() }] })
+      return true
+    },
+    /** 다시 열 때 내려갈 위치만 보관한다. */
+    addPlace(place: Omit<PagePlace, 'at'>) {
+      if (reads()) save({ places: [...(saved.places ?? []).filter(({ id }) => id !== place.id), { ...place, at: now() }] })
+    },
+    placeOf(id: string): Scroll | undefined {
+      const place = reads() ? saved.places?.find(item => item.id === id) : undefined
+      return place && { y: place.y, height: place.height }
+    },
+    pages(): Page[] {
+      if (!reads()) return []
+      return (saved.pages ?? []).map(page => {
+        const scroll = this.placeOf(page.id)
+        return scroll ? { ...page, scroll } : page
+      })
     },
     /** 지운 작업의 창 기록만 지운다. 남겨 두면 다음 정리에서 작업이 다시 생길 수 있다. */
-    forget(windows: { bundle: string; title: string }[], paths: string[] = []) {
+    forget(windows: { bundle: string; title: string }[], paths: string[] = [], pages: string[] = []) {
       const keys = new Set(windows.map(({ bundle, title }) => JSON.stringify([bundle, title])))
       const files = new Set(paths.map(path => path.normalize('NFC')))
+      const entries = saved.entries.filter(({ bundle, title, path, page }) => page ? !pages.includes(page)
+        : !keys.has(JSON.stringify([bundle, title])) && !(path && files.has(path.normalize('NFC'))))
+      const gone = new Set([...pages, ...saved.entries.filter(entry => entry.url && !entries.includes(entry)).map(({ url }) => pageKeyOf(url!))])
       reset()
-      save({ entries: saved.entries.filter(({ bundle, title, path }) =>
-        !keys.has(JSON.stringify([bundle, title])) && !(path && files.has(path.normalize('NFC')))) })
+      save({
+        entries,
+        places: (saved.places ?? []).filter(({ id }) => !gone.has(id)),
+        pages: (saved.pages ?? []).filter(({ id }) => !pages.includes(id))
+      })
     },
-    status: () => ({ consented: !!saved.consentAt, paused: saved.paused, count: saved.entries.length, handledUntil: saved.handledUntil }),
+    status: () => ({ consented: !!saved.consentAt, paused: saved.paused, count: saved.entries.length, content: saved.content === true, handledUntil: saved.handledUntil }),
     /** 아직 정리하지 않은 기록. */
     pending: () => saved.entries.filter(({ to }) => to > saved.handledUntil)
       .map(entry => ({ ...entry, from: Math.max(entry.from, saved.handledUntil) })),

@@ -3,10 +3,12 @@ import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, r
 import { basename, extname, join, parse } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { isCategory, type ArchiveItem, type Category } from '../shared/archive'
+import { withoutExcerpt } from '../shared/recent'
 import type { Briefing, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
 import { mockState } from './mockState'
 import { mockWorks } from './mockWorks'
+import type { Scroll } from './place'
 import { describePlace, type Place } from './places'
 import { excerpt, hashLines, readSourceFile } from './sourceFile'
 import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
@@ -15,6 +17,9 @@ const maxSources = 20
 const maxAction = 500
 // 예시 자료는 실제 파일이 없다. 형식을 넣기 전에 저장한 예시에도 보이도록 고정 ID로 찾는다. 등록한 자료의 ID는 UUID라 겹치지 않는다.
 const exampleTypes = new Map([...mockState.sources, ...mockWorks.flatMap(({ data }) => data.sources)].map(({ id, ext }) => [id, ext]))
+// 웹페이지가 문서와 파일의 자리를 다 차지하지 않게 한다.
+const maxWeb = 8
+const clipEvidence = (lines: string[]) => Array.from(lines.join('\n')).slice(0, 500).join('')
 
 function emptyData(): WorkData {
   return {
@@ -126,6 +131,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     delete data.files
     delete data.apps
     delete data.docs
+    delete data.web
     delete data.done
     return { ...data, works: works.filter(work => !work.archivedAt).map(({ id, title }) => ({ id, title })), workId: id }
   }
@@ -230,7 +236,13 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   function setCategory(target: unknown, category: unknown): WorkState {
     const { id } = requireWork(target)
     if (category !== null && !isCategory(category)) throw new Error('카테고리가 올바르지 않아요.')
-    return updateIndex(id, { category: category ?? undefined })
+    return updateIndex(id, { category })
+  }
+
+  /** 카테고리를 정한 적이 없는 작업. 사용자가 고른 미분류는 null이라 빠진다. */
+  function getUncategorized() {
+    return works.filter(({ id, category }) => category === undefined && dataById.has(id)).map(({ id, title }) =>
+      ({ id, title, summary: dataById.get(id)!.briefing?.summary.map(({ text }) => text).join(' ') ?? '' }))
   }
 
   /** 보관한 작업과 모든 작업에서 완료한 할 일. */
@@ -302,11 +314,12 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   /** 자동 기록을 작업에 더한다. 작업이 없으면 만들고, 그 작업을 선택한 뒤 ID를 돌려준다. */
-  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], recent: trail = [], lastActiveAt, category }: {
-    windows: { app: string; bundle: string; title: string }[]
+  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt, category }: {
+    windows: { app: string; bundle: string; title: string; url?: string }[]
     paths: string[]
-    docs?: { path: string; bundle: string; place?: Place }[]
-    recent?: { path?: string; bundle: string; title: string }[]
+    docs?: { path: string; bundle: string; place?: Place; excerpt?: string[] }[]
+    web?: { page: string; title: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerpt: string[] }[]
+    recent?: { path?: string; page?: string; bundle: string; title: string }[]
     lastActiveAt: string
     category?: Category
   }): string {
@@ -315,23 +328,40 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     const id = workId!
     const { data } = requireRecording(id)
     // 사용자가 정했거나 이미 정해진 카테고리는 바꾸지 않는다.
-    if (category && !works.find(work => work.id === id)?.category) updateIndex(id, { category })
-    const sources = [...data.sources]
+    if (category && works.find(work => work.id === id)?.category === undefined) updateIndex(id, { category })
+    let sources = [...data.sources]
     const apps = [...(data.apps ?? [])]
     const docs = [...(data.docs ?? [])]
-    for (const { path, bundle, place } of opened) {
+    let web = [...(data.web ?? [])]
+    const excerptAt = Date.now()
+    for (const { path, bundle, place, excerpt: found } of opened) {
       const at = docs.findIndex(item => item.path === path)
       const last = place ?? docs[at]?.place
-      const evidence = [basename(path).normalize('NFC'), ...(last ? [`마지막 위치: ${describePlace(last)}`] : [])].join('\n')
+      // 이번에 읽지 못한 본문은 지금 파일과 다를 수 있어 남기지 않는다.
+      const evidence = clipEvidence([basename(path).normalize('NFC'), ...(last ? [`마지막 위치: ${describePlace(last)}`] : []), ...(found ?? [])])
       if (at >= 0) {
-        docs[at] = { ...docs[at], bundle, ...(last && { place: last }) }
+        docs[at] = { id: docs[at].id, path, bundle, ...(last && { place: last }), ...(found && { excerptAt }) }
         const known = sources.findIndex(({ id }) => id === docs[at].id)
         if (known >= 0) sources[known] = { ...sources[known], evidence }
       } else if (sources.length < maxSources) {
         const sourceId = randomUUID()
         sources.push({ id: sourceId, kind: 'doc', title: parse(path).name.normalize('NFC'), evidence })
-        docs.push({ id: sourceId, path, bundle, ...(last && { place: last }) })
+        docs.push({ id: sourceId, path, bundle, ...(last && { place: last }), ...(found && { excerptAt }) })
       }
+    }
+    for (const { page, title, origin, bundle, url, scroll, excerpt: found } of seen.slice(-maxWeb)) {
+      const known = web.find(item => item.page === page && sources.some(({ id }) => id === item.id))
+      // 오래된 페이지부터 새 페이지로 바꾼다.
+      if (!known && web.length >= maxWeb) {
+        const [oldest] = web
+        sources = sources.filter(source => source.id !== oldest.id)
+        web = web.slice(1)
+      }
+      if (!known && sources.length >= maxSources) continue
+      const sourceId = known?.id ?? randomUUID()
+      const source = { id: sourceId, kind: 'web' as const, title, evidence: clipEvidence([title, ...found]), canOpen: true }
+      sources = known ? sources.map(item => item.id === sourceId ? source : item) : [...sources, source]
+      web = [...web.filter(item => item.id !== sourceId), { id: sourceId, page, origin, bundle, ...(url && { url }), ...(scroll && { scroll }), excerptAt }]
     }
     for (const bundle of new Set(windows.map(item => item.bundle))) {
       const used = windows.filter(item => item.bundle === bundle)
@@ -340,31 +370,36 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       const lines = [...new Set([...(at < 0 ? [] : sources[at].evidence.split('\n')), ...used.map(item => item.title)].reverse())]
       while (Array.from(lines.join('\n')).length > 500) lines.pop()
       const evidence = lines.reverse().join('\n')
+      // 창은 본 순서대로 온다. 마지막으로 본 페이지로 돌아갈 수 있게 한다.
+      const url = used.filter(item => item.url).at(-1)?.url
+      const known = apps.findIndex(item => item.bundle === bundle)
+      if (at >= 0 && url) apps[known] = { ...apps[known], url }
       if (at >= 0) sources[at] = { ...sources[at], evidence }
       else if (sources.length < maxSources) {
         const sourceId = randomUUID()
         sources.push({ id: sourceId, kind: 'app', title: used[0].app, evidence })
-        apps.push({ id: sourceId, bundle })
+        apps.push({ id: sourceId, bundle, ...(url && { url }) })
       }
     }
     // 실제로 저장된 자료만 가리킨다. 경로와 창 제목을 별도로 복제하지 않는다.
     const recent: NonNullable<WorkState['recent']> = []
     for (const item of trail) {
       const sourceId = item.path ? docs.find(doc => doc.path === item.path)?.id
+        : item.page ? web.find(({ page }) => page === item.page)?.id
         : apps.find(app => app.bundle === item.bundle)?.id
       const source = sources.find(source => source.id === sourceId)
       if (!source) {
         recent.length = 0
         continue
       }
-      const line = item.path ? 1 : source.evidence.split('\n').indexOf(item.title) + 1
+      const line = item.path || item.page ? 1 : source.evidence.split('\n').indexOf(item.title) + 1
       const previous = recent.at(-1)
       // 자료 제한으로 빠진 활동을 건너뛰어 서로 다른 구간을 연결하지 않는다.
       if (!line) recent.length = 0
       else if (previous?.sourceId !== source.id || previous.line !== line) recent.push({ sourceId: source.id, line })
     }
     const next: WorkData = {
-      ...data, sources, apps, docs, recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
+      ...data, sources, apps, docs, web, recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
     }
     write(dataFile(id), next)
     dataById.set(id, next)
@@ -389,6 +424,42 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   /** 문서를 마지막 위치에서 다시 열 때 쓴다. 경로는 Main 밖으로 보내지 않는다. */
   function getDocs(target: unknown) {
     return requireWork(target).data.docs ?? []
+  }
+
+  /** 웹페이지를 다시 열거나 지울 때 쓴다. 주소는 Main 밖으로 보내지 않는다. */
+  function getWeb(target: unknown) {
+    return requireWork(target).data.web ?? []
+  }
+
+  /** 다른 날 쓴 문서의 마지막 위치. */
+  function placeOf(path: string) {
+    return [...dataById.values()].flatMap(({ docs = [] }) => docs).filter(doc => doc.path === path).at(-1)?.place
+  }
+
+  /** 자료에서 본문 발췌만 지우고 이름과 위치는 남긴다. outdate면 기다리던 분석 결과도 쓰지 않는다. */
+  function dropExcerpts(match: (item: { excerptAt: number; origin?: string }) => boolean, outdate = false) {
+    let dropped = false
+    for (const [id, data] of [...dataById]) {
+      const expired = <T extends { id: string; excerptAt?: number; origin?: string }>(items: T[] = []) =>
+        items.filter(item => item.excerptAt !== undefined && match({ excerptAt: item.excerptAt, origin: item.origin })).map(item => item.id)
+      const ids = [...expired(data.docs), ...expired(data.web)]
+      if (!ids.length) continue
+      const forget = <T extends { id: string; excerptAt?: number }>(items?: T[]) => items?.map(item => {
+        if (!ids.includes(item.id)) return item
+        const rest = { ...item }
+        delete rest.excerptAt
+        return rest
+      })
+      const next: WorkData = {
+        ...data, docs: forget(data.docs), web: forget(data.web),
+        sources: data.sources.map(source => ids.includes(source.id) ? { ...source, evidence: withoutExcerpt(source.evidence) } : source),
+        revision: data.revision + (outdate ? 1 : 0)
+      }
+      write(dataFile(id), next)
+      dataById.set(id, next)
+      dropped = true
+    }
+    return dropped
   }
 
   /** 자동 기록에서 이 작업에 넣은 창. 작업을 지울 때 활동 기록도 함께 지우는 데 쓴다. */
@@ -469,7 +540,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

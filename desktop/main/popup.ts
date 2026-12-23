@@ -1,5 +1,5 @@
 import { BrowserWindow, screen } from 'electron'
-import { recentOf } from '../shared/recent'
+import { lastTopic, recentOf } from '../shared/recent'
 import { listTasks } from '../shared/tasks'
 import { describePlace } from './places'
 import type { WorkStore } from './workStore'
@@ -9,7 +9,7 @@ export interface PopupContent {
   title: string
   /** 직전까지 하던 흐름. 없으면 표시하지 않는다. */
   summary?: string | null
-  recent?: ReturnType<typeof recentOf>
+  recent?: (Omit<NonNullable<ReturnType<typeof recentOf>>, 'detail'> & { detail?: string | null }) | null
   /** 이 자료에서 멈춘 곳. 예: 12번 슬라이드를 편집하고 있었어요. */
   stoppedAt?: string | null
   /** 먼저 할 일 하나. */
@@ -22,8 +22,9 @@ export function popupOf({ id, title, data }: ReturnType<WorkStore['getWork']>, o
   const recent = recentOf({ ...data, workId: id })
   const places = opened.flatMap(sourceId => {
     const place = data.docs?.find(doc => doc.id === sourceId)?.place
-    const name = data.sources.find(source => source.id === sourceId)?.title
-    return place && name ? [`${name} ${describePlace(place)}`] : []
+    const source = data.sources.find(source => source.id === sourceId)
+    const topic = source && lastTopic(source.evidence)?.split(' · ').slice(1).join(' · ')
+    return place && source ? [`${source.title} ${describePlace(place)}${topic ? ` · ${topic}` : ''}`] : []
   })
   return {
     title,
@@ -64,7 +65,7 @@ button:hover { background: #e3e9e0; color: #17211e; }
 </style><body class="${recent ? 'recent' : ''}"><h1>${escape(title)}</h1><button aria-label="닫기">×</button>${row('', summary)}
 ${recent ? row('마지막으로 하던 작업', recent.text || trail) : ''}
 ${recent?.text && recent.labels.length > 1 ? '<p class="trail">' + escape(trail) + '</p>' : ''}
-${row('멈춘 곳', stoppedAt)}${row('먼저 할 일', next)}</body></html>`
+${row('멈춘 곳', stoppedAt || recent?.detail)}${row('먼저 할 일', next)}</body></html>`
 }
 
 export const isPopup = (win: BrowserWindow) => win === current

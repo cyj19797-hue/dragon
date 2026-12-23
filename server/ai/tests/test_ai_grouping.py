@@ -96,3 +96,50 @@ def test_endpoint_rejects_unknown_ids(bad):
 
 def test_endpoint_needs_a_token():
     assert client().post("/api/activity-groups", json=BODY, headers={"Authorization": "Bearer no"}).status_code == 401
+
+
+def test_topic_excerpt_is_optional_and_reaches_the_model(monkeypatch):
+    seen = []
+
+    async def model(system, text, schema):
+        seen.append((system, text))
+        return {"works": [item(["A1"]), item(["A2"])]}
+
+    monkeypatch.setattr(grouping, "call_model", model)
+    lectures = [{"id": i, "app": "미리보기", "title": "Lect1.pdf", "minutes": 5} for i in ("a", "b")]
+    lectures[0]["topicExcerpt"] = "운영체제\n프로세스"
+    api = client(grouping.group_activities)
+    assert api.post("/api/activity-groups", json=BODY).status_code == 200
+    assert api.post("/api/activity-groups", json={"activities": lectures, "works": []}).status_code == 200
+    assert seen[0][0] == grouping.SYSTEM and "내용:" not in seen[0][1]
+    assert seen[1][0] == grouping.SYSTEM + grouping.TOPIC_RULE
+    assert "A1 | 미리보기 | Lect1.pdf | 5분 | 내용: 운영체제 프로세스\nA2 | 미리보기 | Lect1.pdf | 5분\n" in seen[1][1]
+    for bad in ("", "가" * 151, "https://example.org/a", "/Users/me/a.pdf"):
+        lectures[0]["topicExcerpt"] = bad
+        assert api.post("/api/activity-groups", json={"activities": lectures, "works": []}).status_code == 422
+    assert len(seen) == 2
+
+
+def test_categorizes_works_and_drops_unknown_items(monkeypatch):
+    seen = {}
+
+    async def fake(system, text, schema):
+        seen["text"] = text
+        return {"works": [
+            {"id": "W1", "category": "학업"}, {"id": "W1", "category": "쇼핑"},
+            {"id": "W9", "category": "여행"}, {"id": "W2", "category": "이상함"},
+        ]}
+
+    monkeypatch.setattr(grouping, "call_model", fake)
+    api = TestClient(
+        create_app(access=AccessControl({TOKEN: datetime.now(UTC) + timedelta(hours=1)}),
+                   categorizer=grouping.categorize_works, mode="mock"),
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+    works = [{"id": "a", "title": "운영체제\n공부", "summary": "스케줄링을 봤어요."}, {"id": "b", "title": "모름"}]
+    response = api.post("/api/categories", json={"works": works})
+    assert response.status_code == 200
+    assert response.json() == {"works": [{"id": "a", "category": "학업"}]}
+    assert seen["text"] == "W1 | 운영체제 공부 | 요약: 스케줄링을 봤어요.\nW2 | 모름"
+    assert api.post("/api/categories", json={"works": [works[0], works[0]]}).status_code == 422
+    assert api.post("/api/categories", json={"works": works}, headers={"Authorization": "Bearer x"}).status_code == 401
