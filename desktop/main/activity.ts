@@ -44,6 +44,8 @@ const excludedApps = [
 const privateTitle = /시크릿|사생활 보호|개인정보 보호 브라우징|incognito|inprivate|private brows|로그인|log ?in\b|sign ?in\b|결제|비밀번호|password|은행|뱅킹|bank|메일|mail\b|받은편지함|inbox|messenger|whatsapp/i
 // 제목 끝의 브라우저 이름 뒤에는 프로필 이름이 붙을 수 있어 끝까지 뗀다. 예: '숙소 비교 - Chrome - 홍길동 (내 Chrome)'
 const browsers = /chrome|chromium|safari|firefox|edgemac|brave|whale|thebrowser/i
+// Chrome이 제목에 붙이는 탭 상태. 숫자가 계속 바뀌어 같은 창이 여러 개로 나뉜다.
+const browserNotice = /(?:\s+[-–—]\s+(?:메모리 사용량 많음|High memory usage)(?:\s+[-–—]\s+[\d.,]+\s*[KMG]B)?|\s+[-–—]\s+(?:오디오 재생 중|Audio playing))+$/
 const browserSuffix = /\s+[-–—]\s+(?:(?:Google )?Chrome|Chromium|(?:Microsoft )?Edge|Brave|Whale|네이버 웨일|(?:Mozilla )?Firefox|Safari|Arc)(?:\s*[-–—(].*)?$/
 
 const script = `
@@ -76,7 +78,7 @@ export async function readFrontWindow(): Promise<Sample | null> {
 export function cleanSample(sample: Sample): Sample | null {
   if (excludedApps.some(name => sample.bundle.startsWith(name)) || privateTitle.test(sample.title.normalize('NFC'))) return null
   const raw = sample.title.normalize('NFC')
-  const title = redact((browsers.test(sample.bundle) ? raw.replace(browserSuffix, '') : raw)
+  const title = redact((browsers.test(sample.bundle) ? raw.replace(browserSuffix, '').replace(browserNotice, '') : raw)
     .replace(/^(?:\(\d+\+?\)|[●•*])\s*/, '').replace(/\s*[-–—]\s*(?:편집됨|Edited)$/, '').replace(/\s+/g, ' ').trim())
   if (!title || title === '[가림]') return null
   return { ...sample, app: redact(sample.app).slice(0, 100), title: Array.from(title).slice(0, 200).join('') }

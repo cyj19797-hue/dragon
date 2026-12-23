@@ -21,6 +21,7 @@ export async function checkActivity(base: string) {
   ]) assert(cleanSample(sample) === null, `Private window was kept: ${sample.title}`)
   assert(cleanSample(window('(3) 숙소 비교 - Google Chrome - 프로필'))?.title === '숙소 비교', 'Title was not cleaned')
   assert(cleanSample(window('숙소 비교 - Chrome - 홍길동 (내 Chrome)'))?.title === '숙소 비교', 'Profile name was kept')
+  assert(cleanSample(window('숙소 비교 - 메모리 사용량 많음 - 1.1GB - Chrome - 홍길동'))?.title === '숙소 비교', 'Tab notice was kept')
   assert(!cleanSample(window(`보고서 ${homedir()}/비밀/a.md`))?.title.includes('비밀'), 'Path was kept in title')
 
   const dir = mkdtempSync(join(base, 'activity-'))

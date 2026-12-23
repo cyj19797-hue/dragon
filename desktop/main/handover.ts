@@ -97,7 +97,7 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
 
     // 이어 갈 일을 못 찾았으면 기록을 남겨 두고 다음 활동과 함께 다시 본다.
     if (!answer.body.works.length) {
-      if (manual) error = '이어 갈 작업을 찾지 못했어요. 기록은 남겨 두었다가 다음에 함께 정리할게요.'
+      error = '이어 갈 작업을 찾지 못했어요. 기록은 남겨 두었다가 다음에 함께 정리할게요.'
       return
     }
 
