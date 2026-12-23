@@ -219,6 +219,9 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   opacity: var(--fade, 0);
   transition: opacity 200ms ease, visibility 200ms;
 }
+/* 항상 맨 끝에 있어, 기본 창에서도 창 밖으로 밀리지 않을 만큼만 넓어진다. */
+.work:has(.show-all) { --wide: 112px; }
+.work:has(.show-all) .about { width: auto; }
 .about p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-body); line-height: 1.45; }
 .about .about-next { margin-top: 11px; -webkit-line-clamp: 3; font-weight: 600; }
 .about b, .side-next b { display: block; color: var(--on-soft); font-size: var(--text-small); font-weight: 600; }
