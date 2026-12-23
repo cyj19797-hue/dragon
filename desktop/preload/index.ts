@@ -25,6 +25,8 @@ const api = {
     ipcRenderer.on('activity:changed', handle)
     return () => { ipcRenderer.removeListener('activity:changed', handle) }
   },
+  /** 창을 작은 막대로 접거나 접기 전 크기로 펼친다. */
+  setFolded: (folded: boolean): Promise<void> => ipcRenderer.invoke('window:fold', folded),
   /** 자료가 바뀔 때마다 최신 상태를 받는다. 반환한 함수를 부르면 구독을 해제한다. */
   onChange: (listener: (state: WorkState) => void) => {
     const handle = (_event: unknown, state: WorkState) => listener(state)

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { IeoonApi } from '../bridge'
 import type { FlowProps } from '../Handover'
+import Activity from './Activity'
 import { toOrigin } from '../briefing'
 
 export default function Capture({ state, run, go, api, title, missing }: FlowProps & { api: IeoonApi; title: string; missing: string[] }) {
@@ -37,8 +38,9 @@ export default function Capture({ state, run, go, api, title, missing }: FlowPro
   }
 
   return <>
+    <Activity />
     <div className="setting">
-      <div><h3>활동 기록</h3><p>{state.paused ? '멈춰 있어요. 다시 켤 때까지 아무것도 기록하지 않아요.' : '고른 파일과 허용한 사이트만 기록해요.'}{blocked('setPaused') && ' 일시정지는 아직 준비 중이에요.'}</p></div>
+      <div><h3>이 작업의 기록</h3><p>{state.paused ? '멈춰 있어요. 다시 켤 때까지 아무것도 기록하지 않아요.' : '이 작업에 넣은 파일과 허용한 사이트를 기록해요.'}{blocked('setPaused') && ' 일시정지는 아직 준비 중이에요.'}</p></div>
       <button disabled={blocked('setPaused')} onClick={() => void run((api, id) => api.setPaused(id, !state.paused))}>{state.paused ? '기록 재개' : '일시정지'}</button>
     </div>
     <div className="setting">

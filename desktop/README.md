@@ -3,8 +3,8 @@
 Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm ci`, 개발할 때는 `npm run dev`를 실행한다. 첫 실행은 Electron 바이너리 다운로드를 위해 인터넷이 필요하다.
 
 - main/index.ts는 창을 만들고 개발 서버 또는 빌드된 HTML을 연다.
-- main/widget.ts는 창을 제목 표시줄 없는 위젯으로 만든다. 화면 오른쪽 위에 다른 창보다 앞에 뜨고, 크기는 화면 내용에 맞춰 바뀐다.
-- preload/index.ts는 window.ieoon.platform, getState(), getAllStates(), createWork(title), selectWork(workId), selectFiles(workId), suggestFiles(workId), addSuggested(workId, ids), openSources(workId, sourceIds), updateTask(workId, key, patch), preview(workId, sourceIds), analyze(previewId), onChange(listener)를 제공한다.
+- main/widget.ts는 창을 제목 표시줄 없는 위젯으로 만든다. 화면 오른쪽 위에 다른 창보다 앞에 뜨고, 가장자리를 끌어 크기를 바꾸면(최소 360×320) 화면이 창을 따라간다. 접으면 작은 막대가 되고 펼치면 접기 전 크기로 돌아온다. 바꾼 크기는 앱을 종료하면 처음 크기로 돌아간다.
+- preload/index.ts는 window.ieoon.platform, getState(), getAllStates(), createWork(title), selectWork(workId), selectFiles(workId), suggestFiles(workId), addSuggested(workId, ids), openSources(workId, sourceIds), updateTask(workId, key, patch), preview(workId, sourceIds), analyze(previewId), setFolded(folded), onChange(listener)를 제공한다.
 - getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts의 예시 작업을 저장하고 시작한다.
 - getAllStates()는 state:all 채널로 열 수 있는 모든 작업의 상태를 Promise<WorkState[]>로 반환한다. 선택은 바꾸지 않으며, 파일이 손상된 작업은 뺀다. 첫 화면이 작업마다 섹션 하나를 그릴 때 쓴다.
 - createWork(title)은 work:create 채널로 요청한다. Main은 앞뒤 공백을 제거하고 문자열이 아니거나 빈 이름이면 거절한다. 성공하면 빈 작업을 만들어 선택하고 최신 Promise<WorkState>를 반환한다. 저장에 실패하면 거절하고 기존 파일과 상태를 유지한다.
@@ -33,13 +33,13 @@ Main만 `app.getPath('userData')/ieoon-data`에 저장한다. macOS에서는 `~/
 - 작업 파일 하나만 손상됐으면 나머지 작업을 연다. 손상된 작업은 목록과 파일에 남지만 선택하면 거절하고 화면에 안내한다. 자동 복구는 없다.
 - 앱은 한 번에 하나만 실행된다. 다시 실행하면 이미 열린 창을 앞으로 가져온다.
 
-`npm run lint`는 정적 규칙, `npm test`는 타입 검사와 빌드 후 실제 Electron 창에서 React 렌더링과 preload 연결, getState() 응답, createWork()의 생성·거절과 입력 화면, selectWork()의 왕복 전환·거절과 작업 섹션, getAllStates(), selectFiles()의 등록·갱신·거절과 자료 목록(선택창은 결과를 대신 넣음), suggestFiles()와 addSuggested()의 순위·동의·거절(사용 기록은 대신 넣음), openSources()의 열기 결과와 이어하기 버튼(기본 앱은 실행하지 않음), 실제 파일 저장 후 onChange()와 화면 갱신, 잠금·해제·창 닫기·트레이(잠금은 OS 이벤트를 대신 보냄), updateTask()의 완료·수정·삭제·되돌리기와 재실행 후 유지, preview()와 analyze()의 가림·전송·실패·늦은 응답(이 PC의 가짜 서버 사용), 저장 후 복원, 저장 실패와 손상 파일 처리, require 미노출을 검사한다. 테스트 데이터는 매번 새 임시 폴더에 두므로 실제 저장 데이터를 건드리지 않는다. 개발 서버를 종료한 뒤 실행한다. 빌드 결과는 `npm start`로 연다.
+`npm run lint`는 정적 규칙, `npm test`는 타입 검사와 빌드 후 실제 Electron 창에서 React 렌더링과 preload 연결, getState() 응답, createWork()의 생성·거절과 입력 화면, selectWork()의 왕복 전환·거절과 작업 섹션, getAllStates(), selectFiles()의 등록·갱신·거절과 자료 목록(선택창은 결과를 대신 넣음), suggestFiles()와 addSuggested()의 순위·동의·거절(사용 기록은 대신 넣음), openSources()의 열기 결과와 이어하기 버튼(기본 앱은 실행하지 않음), 실제 파일 저장 후 onChange()와 화면 갱신, 잠금·해제·창 닫기·트레이(잠금은 OS 이벤트를 대신 보냄), 창 크기 조절과 접기, updateTask()의 완료·수정·삭제·되돌리기와 재실행 후 유지, preview()와 analyze()의 가림·전송·실패·늦은 응답(이 PC의 가짜 서버 사용), 저장 후 복원, 저장 실패와 손상 파일 처리, require 미노출을 검사한다. 테스트 데이터는 매번 새 임시 폴더에 두므로 실제 저장 데이터를 건드리지 않는다. 개발 서버를 종료한 뒤 실행한다. 빌드 결과는 `npm start`로 연다.
 
 시작 화면에는 작업마다 섹션이 하나씩 가로로 놓인다. 섹션에서 요약과 먼저 할 일을 확인하고, 눌러서 연 작업에서 ‘파일 선택’이나 자주 쓴 파일 추천으로 자료를 등록할 수 있다. 일시정지, 웹 기록, 토큰 입력 창은 포함하지 않는다.
 
 ## 활동 자동 기록 (macOS)
 
-첫 화면에서 한 번 동의하면 앞에 있는 창의 앱 이름, 제목, 열린 파일 위치를 5초마다 읽어 `ieoon-data/activity.json`에 최근 7일치만 둔다. 앱을 다시 켜거나 잠금을 풀면 `main/handover.ts`가 지난 기록을 `/api/activity-groups`로 보내 작업별로 묶고, 작업마다 `/api/briefing`으로 요약과 다음 할 일을 만든다. 열어 둔 .md·.txt·.csv 파일은 자료로 자동 등록한다. 자동 정리는 확인 화면 없이 보내며, 가리는 규칙은 직접 분석할 때와 같다.
+작업의 ‘기록 설정’ 탭에서 한 번 동의하면 앞에 있는 창의 앱 이름, 제목, 열린 파일 위치를 5초마다 읽어 `ieoon-data/activity.json`에 최근 7일치만 둔다. 앱을 다시 켜거나 잠금을 풀면 `main/handover.ts`가 지난 기록을 `/api/activity-groups`로 보내 작업별로 묶고, 작업마다 `/api/briefing`으로 요약과 다음 할 일을 만든다. 열어 둔 .md·.txt·.csv 파일은 자료로 자동 등록한다. 자동 정리는 확인 화면 없이 보내며, 가리는 규칙은 직접 분석할 때와 같다.
 
 - 화면 캡처와 키 입력은 읽지 않는다. 메신저, 메일, 비밀번호 앱, 시크릿 창, 로그인·결제·은행 제목은 저장하기 전에 버린다(`main/activity.ts`). 제목으로 거르므로 모든 민감한 창을 막지는 못한다.
 - 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 Electron을 허용해야 한다. 터미널에서 띄운 앱은 터미널의 권한을 따르므로 `npm run build` 뒤 `npm run start:mac`으로 연다.

@@ -20,9 +20,10 @@ import { checkTasks } from './smokeTasks'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
 import { checkSuggestFiles } from './smokeSuggestions'
+import { checkWidget } from './smokeWidget'
 import { fileExtensions } from './sourceFile'
 import { createFileWatcher } from './watchFiles'
-import { fitToContent, widgetOptions } from './widget'
+import { setFolded, widgetOptions } from './widget'
 import { openStore, type WorkStore } from './workStore'
 
 const smoke = process.argv.includes('--ieoon-smoke')
@@ -253,10 +254,9 @@ async function openWindow() {
     ...widgetOptions(), title: '이어온', show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: true, contextIsolation: true, nodeIntegration: false, enablePreferredSizeMode: true
+      sandbox: true, contextIsolation: true, nodeIntegration: false
     }
   })
-  fitToContent(win)
   background.keep(win)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', event => event.preventDefault())
@@ -288,6 +288,7 @@ async function openWindow() {
     await checkOpenSources(win, dataDir, registerFiles)
     await checkWatchFiles(win, dataDir, registerFiles)
     await checkBackground(win, background.menu)
+    await checkWidget(win)
     const reopen = async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
@@ -298,7 +299,7 @@ async function openWindow() {
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, updateTask, analyze, storage, activity, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, updateTask, analyze, storage, activity, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -366,6 +367,11 @@ async function main() {
   ipcMain.handle('analysis:run', (event, previewId: unknown) => {
     assertMainFrame(event)
     return analysis.analyze(previewId)
+  })
+  ipcMain.handle('window:fold', (event, folded: unknown) => {
+    assertMainFrame(event)
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win) setFolded(win, folded === true)
   })
   ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)
