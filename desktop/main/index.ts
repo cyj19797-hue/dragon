@@ -26,6 +26,7 @@ import { checkTasks } from './smokeTasks'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
 import { checkSuggestFiles } from './smokeSuggestions'
+import { checkWorks } from './smokeWorks'
 import { checkWidget } from './smokeWidget'
 import { fileExtensions } from './sourceFile'
 import { createFileWatcher } from './watchFiles'
@@ -269,6 +270,9 @@ async function checkSelectWork(win: BrowserWindow) {
     const card = id => document.querySelector('[data-work="' + id + '"]')
     const home = async () => {
       if (!card(newId)) document.querySelector('.back').click()
+      // 작업이 많으면 최근 작업만 섹션에 있어 전체 목록에서 찾는다.
+      await until(() => card(newId) || document.querySelector('.show-all'))
+      if (!card(newId)) document.querySelector('.show-all').click()
       await until(() => card(newId)?.getAttribute('aria-disabled') === 'false')
     }
     const pick = id => card(id).click()
@@ -279,9 +283,9 @@ async function checkSelectWork(win: BrowserWindow) {
     const newId = ${JSON.stringify(before.workId)}
     const count = ${before.works.length}
 
-    // 앞에서 실패한 선택의 안내가 남아 있다. 작업마다 섹션이 하나씩 있어야 한다.
+    // 앞에서 실패한 선택의 안내가 남아 있다. 작업이 6개보다 많으면 최근 5개만 섹션으로 보인다.
     await home()
-    if (document.querySelectorAll('[data-work]').length !== count) return 'Sections do not match works'
+    if (document.querySelectorAll('[data-work]').length !== (count > 6 ? 5 : count)) return 'Sections do not match works'
 
     // 전환 중에 제출한 생성은 무시한다.
     form.elements.title.value = '끼어든 작업'
@@ -364,11 +368,12 @@ async function openWindow() {
     await checkDelete(win, dirname(dataDir))
     await checkArchive(win, dirname(dataDir))
     await checkTasks(win, dataDir, reopen)
+    await checkWorks(win, dataDir, reopen)
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
     await checkContent(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, analyze, storage, activity, content, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, work list, pins, analyze, storage, activity, content, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -474,6 +479,11 @@ async function main() {
   ipcMain.handle('analysis:run', (event, previewId: unknown) => {
     assertMainFrame(event)
     return analysis.analyze(previewId)
+  })
+  // 화면의 window.close()는 close 이벤트 없이 창을 없애 앱까지 끝낸다. Main에서 닫아야 창만 숨는다.
+  ipcMain.handle('window:close', event => {
+    assertMainFrame(event)
+    BrowserWindow.fromWebContents(event.sender)?.close()
   })
   ipcMain.handle('window:fold', (event, folded: unknown) => {
     assertMainFrame(event)

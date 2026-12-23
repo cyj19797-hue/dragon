@@ -59,7 +59,7 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
     const long = put('메모.TXT', '😀'.repeat(600))
     answer = { canceled: false, filePaths: [table, long, table] }
     await run(`(async () => {
-      const button = [...document.querySelectorAll('button')].find(item => item.textContent === '파일 선택')
+      const button = [...document.querySelectorAll('button')].find(item => item.textContent === '파일 추가')
       button.click()
       button.click()
       while (document.querySelectorAll('.sources li').length !== 2) await new Promise(resolve => setTimeout(resolve, 20))
@@ -72,9 +72,11 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
       while (!more(cards[1])) await new Promise(resolve => setTimeout(resolve, 20))
       return cards.map(card => [card.querySelector('.excerpt').textContent, !!more(card)])
     })()`)
+    assert(await run(`[...document.querySelectorAll('.sources li .kind.file + .type')].map(item => item.textContent).join()`) === 'CSV,TXT', 'File types were not shown')
     assert(cards[0][0] === '숙소,취소 기한\nB,' && !cards[0][1] && cards[1][1], 'Excerpts were not shown on the cards')
     const added = await getState()
     assert(added.revision === before.revision + 1 && added.updatedAt !== null, 'Version was not updated')
+    assert(added.sources.map(({ ext }) => ext).join() === 'csv,txt' && !readFileSync(join(dir, 'works', `${id}.json`), 'utf8').includes('"ext"'), 'File type was missing or saved')
     assert(added.sources.length === 2 && added.sources[0].id !== added.sources[1].id, 'Same file was added twice')
     assert(isDeepStrictEqual(added.sources.map(({ kind, title, evidence }) => [kind, title, evidence]), [
       ['file', '비교표', '숙소,취소 기한\nB,'], ['file', '메모', '😀'.repeat(500)]
@@ -129,12 +131,12 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
     // 화면은 실패를 안내하고, 다음 등록에 성공하면 안내를 지운다. 20개까지는 등록된다.
     answer = { canceled: false, filePaths: many }
     await run(`(async () => {
-      [...document.querySelectorAll('button')].find(item => item.textContent === '파일 선택').click()
+      [...document.querySelectorAll('button')].find(item => item.textContent === '파일 추가').click()
       while (!document.querySelector('#files-error')) await new Promise(resolve => setTimeout(resolve, 20))
     })()`)
     answer = { canceled: false, filePaths: many.slice(0, 18) }
     await run(`(async () => {
-      [...document.querySelectorAll('button')].find(item => item.textContent === '파일 선택').click()
+      [...document.querySelectorAll('button')].find(item => item.textContent === '파일 추가').click()
       while (document.querySelectorAll('.sources li').length !== 20) await new Promise(resolve => setTimeout(resolve, 20))
     })()`)
     assert(await run(`!document.querySelector('[role="alert"]')`), 'Error remained after selection')

@@ -3,9 +3,13 @@ import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
 import { listItems } from './briefing'
+import AllWorks from './AllWorks'
 import Activity from './flows/Activity'
 import Archive from './Archive'
 import Handover from './Handover'
+import Pin, { usePins } from './Pin'
+import Theme from './Theme'
+import { MAX_SECTIONS } from './workList'
 import Works, { toneOf } from './Works'
 
 export default function App({ api, missing, widget }: { api: IeoonApi; missing: string[]; widget: boolean }) {
@@ -22,6 +26,8 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const createPopover = useRef<HTMLDivElement>(null)
   const [all, setAll] = useState<WorkState[] | null>(null)
   const [opened, setOpened] = useState(false)
+  const [listing, setListing] = useState(false)
+  const { pins, toggle: togglePin } = usePins(state?.works ?? [])
   const [resume, setResume] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const archiveButton = useRef<HTMLButtonElement>(null)
@@ -153,14 +159,22 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const selectError = error?.from === 'select' ? error.message : ''
   const work = state?.works.find(({ id }) => id === state.workId)
   const inside = opened && !!work
+  // 작업을 지워 섹션에 모두 들어가면 목록을 닫는다.
+  if (listing && state && state.works.length <= MAX_SECTIONS) setListing(false)
 
-  // 작업을 열면 돌아가기 버튼으로, 섹션으로 돌아오면 보던 섹션으로, 작업이 없으면 작업명 입력으로 포커스를 옮긴다.
+  // 작업을 열면 돌아가기 버튼으로, 첫 화면으로 돌아오면 보던 작업으로, 작업이 없으면 작업명 입력으로 포커스를 옮긴다.
   useEffect(() => {
     if (inside === wasOpened.current) return
     wasOpened.current = inside
     const target = inside ? '.back' : '[data-work][aria-current]'
     ;(document.querySelector<HTMLElement>(target) ?? document.getElementById('work-title'))?.focus()
   }, [inside])
+
+  function showList(next: boolean) {
+    // 누른 버튼이 사라지므로 화면을 먼저 바꾼 뒤 포커스를 옮긴다.
+    flushSync(() => setListing(next))
+    document.querySelector<HTMLElement>(next ? '.all .back' : '.show-all')?.focus()
+  }
 
   const createForm = <form className="create" onSubmit={handleCreate}>
     <label htmlFor="work-title">작업명</label>
@@ -194,10 +208,14 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     content = <>
       {work && <div className="opened" hidden={!inside}>
         <Handover key={work.id} api={api} missing={missing} state={state} title={work.title} tone={toneOf(state, work.id)}
-          apply={apply} onHome={() => setOpened(false)} resume={resume && inside} onResumed={() => setResume(false)} />
+          apply={apply} onHome={() => setOpened(false)}
+          pin={state.works.length > 1 && <Pin id={work.id} title={work.title} pins={pins} onToggle={() => togglePin(work.id)} />} resume={resume && inside} onResumed={() => setResume(false)} />
       </div>}
-      {!inside && <>
-        <Works state={state} all={all} openingId={selectingId} disabled={pending} onOpen={(id, resume) => void handleOpen(id, resume)} />
+      {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError}
+        onOpen={id => void handleOpen(id)} onBack={() => showList(false)} />}
+      {!inside && !listing && <>
+        <Works state={state} all={all} openingId={selectingId} disabled={pending} pins={pins} onPin={togglePin}
+          onOpen={(id, resume) => void handleOpen(id, resume)} onShowAll={() => showList(true)} />
         {selectError && <p className="toast error" role="alert">{selectError}</p>}
       </>}
     </>
@@ -210,11 +228,11 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     <section className="panel" aria-label="이어온 인수인계">
       {/* 위젯을 끌어 옮기는 띠. 버튼보다 먼저 있어야 그 위의 버튼을 누를 수 있다. */}
       {widget && <div className="strip" aria-hidden="true" />}
-      <div className="controls">
+      <div className={inside || listing || archiving ? 'controls plain' : 'controls'}>
         {!failed && <Activity hidden={inside || folded} />}
-        {!failed && state && <button ref={archiveButton} className="quiet" hidden={inside || folded || archiving} onClick={() => setArchiving(true)}>보관함</button>}
+        {!failed && state && <button ref={archiveButton} className="quiet" hidden={inside || listing || folded || archiving} onClick={() => setArchiving(true)}>보관함</button>}
         {!failed && !!state?.works.length && <>
-          <button className="quiet" popoverTarget="create-work" hidden={inside || folded || archiving}>+ 새 작업</button>
+          <button className="quiet" popoverTarget="create-work" hidden={inside || listing || folded || archiving}>+ 새 작업</button>
           <div id="create-work" className="sheet" ref={createPopover} popover="auto"
             onToggle={event => { if (event.newState === 'open') event.currentTarget.querySelector('input')?.focus() }}>
             {createForm}
@@ -222,12 +240,13 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
         </>}
         {widget && (folded
           ? <button ref={unfoldButton} className="pill" aria-expanded={false} onClick={() => fold(false)}>
-            <span><small>{work?.title ?? '작업 없음'}</small>{next ?? '펼쳐서 보기'}</span>
+            <span><small>{work?.title ?? '작업 없음'}</small>{next ?? '크게 보기'}</span>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5l4 4 4-4" /></svg>
           </button>
-          : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>접기</button>)}
+          : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>작게 보기</button>)}
+        <Theme hidden={folded} />
         {widget && <button className="quiet close" aria-label="이어온 숨기기" title="숨겨도 계속 기록해요. 작업 표시줄(트레이)이나 메뉴 막대의 아이콘으로 다시 열어요."
-          onClick={() => window.close()}>×</button>}
+          onClick={() => void window.ieoon?.closeWindow()}>×</button>}
       </div>
       <div className="content" hidden={folded}>{content}</div>
     </section>

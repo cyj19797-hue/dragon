@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join, parse } from 'node:path'
+import { basename, extname, join, parse } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { isCategory, type ArchiveItem, type Category } from '../shared/archive'
 import { withoutExcerpt } from '../shared/recent'
@@ -15,6 +15,8 @@ import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } f
 
 const maxSources = 20
 const maxAction = 500
+// 예시 자료는 실제 파일이 없다. 형식을 넣기 전에 저장한 예시에도 보이도록 고정 ID로 찾는다. 등록한 자료의 ID는 UUID라 겹치지 않는다.
+const exampleTypes = new Map([...mockState.sources, ...mockWorks.flatMap(({ data }) => data.sources)].map(({ id, ext }) => [id, ext]))
 // 웹페이지가 문서와 파일의 자리를 다 차지하지 않게 한다.
 const maxWeb = 12
 const maxTopics = 12
@@ -121,6 +123,12 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
 
   function stateOf(id: string | null): WorkState {
     const data = { ...((id && dataById.get(id)) || emptyData()) }
+    // 경로는 Main에만 두고 확장자만 화면에 알린다.
+    const paths = new Map([...(data.files ?? []), ...(data.docs ?? [])].map(({ id, path }) => [id, path]))
+    data.sources = data.sources.map(source => {
+      const ext = extname(paths.get(source.id) ?? '').slice(1).toLowerCase() || exampleTypes.get(source.id)
+      return ext ? { ...source, ext } : source
+    })
     delete data.files
     delete data.apps
     delete data.docs

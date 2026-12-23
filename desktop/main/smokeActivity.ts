@@ -238,7 +238,7 @@ export async function checkActivity(base: string) {
     windows: [], paths: [], docs: [{ path: paper, bundle: preview, place: { unit: 'page', at: 4, of: 15 } }], lastActiveAt: new Date().toISOString()
   })
   const [doc] = store.getState().sources
-  assert(doc.kind === 'doc' && doc.title === '논문' && doc.evidence === '논문.pdf\n마지막 위치: 4쪽 (전체 15쪽)', 'Document was not listed')
+  assert(doc.kind === 'doc' && doc.ext === 'pdf' && doc.title === '논문' && doc.evidence === '논문.pdf\n마지막 위치: 4쪽 (전체 15쪽)', 'Document was not listed')
   store.addActivity(docWork, '', { windows: [], paths: [], docs: [{ path: paper, bundle: preview, place: { unit: 'page', at: 9, of: 15 } }], lastActiveAt: new Date().toISOString() })
   // 위치를 읽지 못한 날에는 전에 알던 위치를 지우지 않는다.
   store.addActivity(docWork, '', { windows: [], paths: [], docs: [{ path: paper, bundle: preview }], lastActiveAt: new Date().toISOString() })

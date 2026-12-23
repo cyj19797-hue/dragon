@@ -12,12 +12,12 @@ const empty = (): Data => ({
 })
 
 const TRIP: Source[] = [
-  { id: 's1', kind: 'file', title: '비교표', evidence: 'A와 B의 가격과 거리 입력 완료. B 취소 기한은 빈칸.' },
+  { id: 's1', kind: 'file', ext: 'xlsx', title: '비교표', evidence: 'A와 B의 가격과 거리 입력 완료. B 취소 기한은 빈칸.' },
   { id: 's2', kind: 'web', title: 'B 숙소 예약 조건', evidence: '무료 취소 기한은 객실별로 확인하세요.' }
 ]
 const DRAFTS: Source[] = [
-  { id: 'a', kind: 'file', title: '초안 A', evidence: '제목과 목차까지 적음.' },
-  { id: 'b', kind: 'file', title: '초안 B', evidence: '설문 결과를 인용함. 출처 쪽수는 빈칸.' }
+  { id: 'a', kind: 'file', ext: 'docx', title: '초안 A', evidence: '제목과 목차까지 적음.' },
+  { id: 'b', kind: 'file', ext: 'docx', title: '초안 B', evidence: '설문 결과를 인용함. 출처 쪽수는 빈칸.' }
 ]
 
 // 보관함 예시. 같은 달의 여러 작업, 해가 다른 같은 달, 분류와 완료 시각이 없는 기록도 포함한다.

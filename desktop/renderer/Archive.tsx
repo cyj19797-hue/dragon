@@ -97,7 +97,7 @@ export default function Archive({ api, state, onState, onHome }: Props) {
       {!selected.items.length && <p className="why">이 파일철에는 아직 보관한 내용이 없어요.</p>}
       <ul>{selected.items.map(item => <li key={item.id}>
         <div>
-          <p><span className="kind">{item.kind === 'work' ? '작업' : '할 일'}</span><b>{item.text}</b></p>
+          <p><span className="type">{item.kind === 'work' ? '작업' : '할 일'}</span><b>{item.text}</b></p>
           {item.kind === 'task' ? <p className="why">{item.workTitle}</p> : item.summary && <p className="why">{item.summary}</p>}
           {item.at && <p className="why">{new Date(item.at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
         </div>

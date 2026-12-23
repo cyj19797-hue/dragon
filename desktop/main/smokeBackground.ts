@@ -42,7 +42,8 @@ export async function checkBackground(win: BrowserWindow, menu: Menu, handover: 
 
     // 창을 닫아도 앱과 화면 상태가 남고 트레이에서 다시 연다.
     const before = runs
-    win.close()
+    // 화면의 × 버튼도 창만 숨겨야 한다.
+    await win.webContents.executeJavaScript(`document.querySelector('[aria-label="이어온 숨기기"]').click()`)
     await expect(false, 'Close did not hide the window')
     assert(!win.isDestroyed(), 'Close destroyed the window')
     openFromTray()
