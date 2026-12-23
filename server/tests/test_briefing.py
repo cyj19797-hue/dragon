@@ -92,7 +92,7 @@ def test_live_mode_is_reported():
 def test_model_gets_only_consented_fields():
     model = FakeModel()
     client_for(model).post("/api/briefing", json=REQUEST, headers=AUTH)
-    assert set(model.contexts[0].model_dump()) == {"title", "sources", "tasks", "answers"}
+    assert set(model.contexts[0].model_dump()) == {"title", "sources", "tasks", "answers", "recent"}
 
 
 # 모델을 부르기 전에 막는 요청
@@ -261,3 +261,17 @@ def test_bad_token_setting_stops_startup(monkeypatch, value):
     monkeypatch.setenv("IEOON_TOKENS", value)
     with pytest.raises(RuntimeError, match="IEOON_TOKENS"):
         create_app(generator=mock.generate_briefing, mode="mock")
+
+
+def test_recent_activity_contract():
+    step = {"sourceId": "app", "line": 2}
+    app = {"id": "app", "kind": "app", "title": "브라우저", "evidence": "가격표\n예약 조건"}
+    body = changed(REQUEST, sources=[*REQUEST["sources"], app], recent=[step])
+    model = FakeModel(changed(RESULT, recentText="예약 조건을 보고 있었어요."))
+    client = client_for(model)
+    response = client.post("/api/briefing", json=body, headers=AUTH)
+    assert response.json()["recentText"] == model.output["recentText"]
+    assert model.contexts[0].recent[0].model_dump() == step
+    for invalid in ([step] * 4, [changed(step, sourceId="missing")], [changed(step, line=3)]):
+        assert client.post("/api/briefing", json=changed(body, recent=invalid), headers=AUTH).status_code == 422
+    assert len(model.contexts) == 1

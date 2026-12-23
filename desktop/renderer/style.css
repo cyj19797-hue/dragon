@@ -28,7 +28,7 @@
   --text-body: 16px;
   --text-sub: 14px;
   --text-small: 12px;
-  /* 연 작업의 간격. 세 탭과 동의 화면이 모두 이 값만 쓴다. */
+  /* 연 작업의 간격. 두 탭과 동의 화면이 모두 이 값만 쓴다. */
   --pad-x: 20px;
   --pad-top: 16px;
   --pad-bottom: 20px;
@@ -110,7 +110,7 @@ main {
 .widget .panel { width: 100%; height: 100%; scrollbar-width: thin; background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
 .widget :is(.content, .opened, .works, .handover) { height: 100%; }
 .widget .strip { position: absolute; z-index: 1; inset: 0 0 auto; height: 38px; pointer-events: none; app-region: drag; }
-.widget :is(.controls button, .back, .tabs button, #create-work) { app-region: no-drag; }
+.widget :is(.controls button, .back, .tabs button, .sheet) { app-region: no-drag; }
 
 /* 접은 위젯 */
 .widget .folded { display: flex; align-items: center; padding: 8px 8px 8px 16px; app-region: drag; }
@@ -224,13 +224,16 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .resume { position: relative; z-index: 1; margin-top: 11px; background: #fff; border-color: #fff; color: var(--go); font-weight: 600; }
 [data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: #fff; }
 .about small { margin-top: 7px; }
-.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 180px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
+.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 290px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
 
+.sheet h3 { margin: 0; font-size: var(--text-body); }
+.sheet p { color: var(--soft); font-size: var(--text-sub); }
+.sheet .error { color: var(--warn); font-size: var(--text-small); }
 .create label { display: block; margin-bottom: 5px; font-size: var(--text-sub); font-weight: 600; color: var(--soft); }
 .create .row { flex-wrap: nowrap; margin: 0; }
 .create input { flex: 1; }
 .create .error { margin-top: 7px; }
-#create-work {
+.sheet {
   inset: auto;
   position-area: bottom span-left;
   width: min(380px, 90vw);
@@ -250,15 +253,22 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 /* 버튼의 안쪽 여백과 테두리(10px)만큼 당겨 글자를 제목의 왼쪽 선에 맞춘다. 탭 메뉴도 같다. */
 .back { align-self: flex-start; margin: 0 0 18px -10px; color: var(--on); }
 .side h1 { margin-bottom: 6px; font-size: var(--text-title); }
-.state, .meta { color: var(--on-soft); font-size: var(--text-small); }
-.side-next, .state + .meta { margin-top: auto; padding-top: var(--gap-section); }
-.side-next { margin-bottom: var(--gap-block); }
+.state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gap-item); color: var(--on-soft); font-size: var(--text-small); }
+.toggle { display: inline-flex; align-items: center; gap: var(--gap-item); padding: var(--gap-title) 0; background: none; border: 0; color: inherit; font-size: inherit; font-weight: 600; }
+.track { flex: none; width: 28px; height: 16px; padding: 2px; background: #7c8a84; border-radius: 8px; transition: background 150ms ease; }
+.track::after { content: ""; display: block; width: 12px; height: 12px; background: #fff; border-radius: 50%; transition: transform 150ms ease; }
+[aria-checked="true"] .track { background: #2b8a63; }
+[aria-checked="true"] .track::after { transform: translateX(12px); }
+.delete { font-size: var(--text-sub); }
+.delete button { color: var(--ink); }
+.delete .danger { color: var(--warn); }
+.delete .row { margin-top: var(--gap-item); }
+.side-next { margin: auto 0 var(--gap-block); padding-top: var(--gap-section); }
 .side-next p { font-weight: 600; line-height: 1.4; }
 .side-next button { margin-top: var(--gap-block); }
 .side[data-tone="0"] .primary { background: #fff; border-color: #fff; color: var(--go); }
 .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #2b8a63; }
-[data-tone="0"] .dot { background: #7fe0b1; }
-.dot.off, [data-tone="0"] .dot.off { background: #e0914f; }
+.dot.off { background: #e0914f; }
 .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tabs { display: flex; flex: none; gap: 2px; padding: 8px calc(var(--pad-x) - 10px) 0; }
 .widget .tabs { padding-right: 92px; }
@@ -276,6 +286,14 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .block { margin-top: var(--gap-line); padding-top: var(--gap-line); border-top: 1px solid var(--line); }
 .note { margin-bottom: var(--gap-block); padding: var(--card); font-size: var(--text-sub); border-radius: 9px; background: var(--warnbg); }
 .note .row { margin-top: var(--gap-item); }
+/* 마지막으로 하던 작업: 최근 자료를 순서대로 잇는다. */
+/* 요약이 없으면 맨 위에 오므로 선을 빼고 아래 문장과 띄운다. */
+.recent:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.recent + p { margin-top: var(--gap-block); }
+.recent .trail { display: flex; align-items: center; gap: var(--gap-item); margin-top: var(--gap-item); }
+.recent .trail span { min-width: 0; font-size: var(--text-sub); overflow-wrap: anywhere; }
+.recent .trail span + span::before { content: '→ '; color: var(--soft); }
+.recent .trail span:last-child { font-weight: 700; }
 /* 요약 문장 사이만 띄운다. 안쪽 근거 칩 목록의 li에는 걸리지 않게 바로 아래 자식만 고른다. */
 .summary > li + li { margin-top: var(--gap-block); }
 
@@ -310,9 +328,8 @@ summary::before {
 summary:hover::before { border-color: var(--ink); }
 .evidence details:has(> summary:hover) { border-color: var(--soft); }
 
-.setting, .closed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
-.setting > div:first-child, .closed span { flex: 1; min-width: 0; }
-.setting > button { flex: none; }
+.closed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+.closed span { flex: 1; min-width: 0; }
 .evidence details p, .excerpt { white-space: pre-wrap; }
 
 /* 자료 카드. 발췌를 처음부터 보여 주고, 열기는 제목 줄 끝의 작은 버튼이다. */
@@ -352,23 +369,14 @@ legend { margin-bottom: var(--gap-title); padding: 0; color: var(--soft); font-s
 dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: var(--text-sub); }
 dt { color: var(--soft); }
 
-.setting { padding-bottom: var(--gap-block); }
-.setting + .setting { padding-top: var(--gap-block); border-top: 1px solid var(--line); }
-.setting.stack { display: block; }
-.setting h3 { margin: 0; color: var(--ink); font-size: var(--text-body); }
-.setting p { color: var(--soft); font-size: var(--text-sub); }
-.setting .error { color: var(--warn); font-size: var(--text-small); }
-.setting .edit { max-width: 380px; margin-top: var(--gap-item); }
-.sites li { display: flex; gap: 12px; padding: 2px 0; }
-.setting .code { color: var(--ink); font-size: var(--text-title); font-weight: 600; line-height: 1.3; letter-spacing: .14em; font-variant-numeric: tabular-nums; }
-
 .notice { flex: none; padding: 10px var(--pad-x); border-top: 1px solid var(--line); font-size: var(--text-small); }
 
 @media (max-width: 640px) {
   main { padding: 14px; gap: 10px; }
   .works { --grow: 1; --wide: 0; flex-direction: column; height: auto; overflow: hidden auto; }
   .work { flex: 1 0 auto; flex-direction: column; gap: 9px; padding: 15px 16px; }
-  .work:first-child { padding-right: 110px; }
+  /* 오른쪽 위에 떠 있는 버튼 아래에서 시작한다. */
+  .work:first-child { padding-top: 48px; }
   .work { min-width: 0; --shown: visible; --fade: 1; }
   .about { width: auto; }
   .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; }

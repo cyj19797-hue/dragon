@@ -1,8 +1,8 @@
-import type { Briefing, FileSuggestion, OpenResult, TaskPatch, Version, WorkState } from '../shared/state'
+import type { Briefing, FileSuggestion, OpenResult, TaskPatch, AnalysisPayload, WorkState } from '../shared/state'
 import { createExample } from './example'
 
 export type Source = WorkState['sources'][number]
-export type Payload = Version & Pick<WorkState, 'sources' | 'tasks' | 'answers'> & { title: string }
+export type Payload = AnalysisPayload
 export type Failure = { error: { code: string; message: string } }
 
 // docs/파트별-인계/프론트엔드.md 3장의 window.ieoon 약속
@@ -16,10 +16,8 @@ export interface IeoonApi {
   suggestFiles(workId: string): Promise<FileSuggestion[]>
   addSuggested(workId: string, ids: string[]): Promise<WorkState>
   setPaused(workId: string, paused: boolean): Promise<WorkState>
-  setOrigins(workId: string, origins: string[]): Promise<WorkState>
   renewAccess(): Promise<unknown>
   skipQuestion(workId: string, questionId: string): Promise<WorkState>
-  getPairCode(): Promise<{ code: string; expiresAt: string }>
   preview(workId: string, sourceIds: string[]): Promise<{ previewId: string; payload: Payload }>
   analyze(previewId: string): Promise<Briefing | Failure>
   updateTask(workId: string, key: string, patch: TaskPatch): Promise<WorkState>

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
-import Capture from './flows/Capture'
 import Consent from './flows/Consent'
+import DeleteWork from './flows/DeleteWork'
 import type { Files } from './flows/FileButton'
 import Recap from './flows/Recap'
 import Sources from './flows/Sources'
 import Tasks from './flows/Tasks'
 import { briefingOf, explain, formatTime, isStale, listItems } from './briefing'
 
-export type Flow = 'recap' | 'tasks' | 'capture'
+export type Flow = 'recap' | 'tasks'
 export interface FlowProps {
   state: WorkState
   /** 실패하면 errorId를 id로 가진 안내를 띄우고 false를 돌려준다. */
@@ -23,7 +23,7 @@ export interface FlowProps {
   running: boolean
 }
 
-const FLOWS: Record<Flow, string> = { recap: '작업 요약', tasks: '체크리스트', capture: '기록 설정' }
+const FLOWS: Record<Flow, string> = { recap: '작업 요약', tasks: '체크리스트' }
 
 interface Props {
   api: IeoonApi
@@ -233,7 +233,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         ? <button className="primary" onClick={() => void renew()}>접근 권한 갱신</button>
         : <button className="primary" onClick={ask}>{fix === 'pick' ? '자료 다시 고르기' : '다시 시도'}</button>}</div>
     </div>
-  } else if (stale && flow !== 'capture') {
+  } else if (stale) {
     status = <div className="note" role="status">
       <p>요약을 만든 뒤 자료가 바뀌었어요.</p>
       <div className="row"><button className="primary" onClick={ask}>다시 분석</button></div>
@@ -245,20 +245,18 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
       <button className="back" onClick={onHome}>← 전체 작업</button>
       <h1>{title}</h1>
       <p className="state">
-        <span className={state.paused ? 'dot off' : 'dot'} aria-hidden="true" />
-        {state.paused ? '기록 멈춤' : '기록 중'}
-        {state.updatedAt && <> · <time dateTime={state.updatedAt} title="마지막 저장">{formatTime(state.updatedAt)}</time></>}
+        <button className="toggle" role="switch" aria-checked={!state.paused} aria-label="이 작업 기록"
+          onClick={() => void run((api, id, now) => api.setPaused(id, !now.paused))}>
+          <span className="track" aria-hidden="true" />{state.paused ? '기록 멈춤' : '기록 중'}
+        </button>
+        {state.updatedAt && <time dateTime={state.updatedAt} title="마지막 저장">{formatTime(state.updatedAt)}</time>}
       </p>
-      {first && <div className="side-next">
-        <b>먼저 할 일</b>
-        <p>{first.action}</p>
-        {first.sourceIds.length > 0 && <button className="primary main" onClick={() => void open(first.sourceIds)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>}
-      </div>}
-      <p className="meta">
-        {state.mode === 'mock' && '예시 데이터 · '}
-        {briefing && state.briefingAt ? <><time dateTime={state.briefingAt}>{formatTime(state.briefingAt)}</time>에 만든 요약</> : '아직 요약이 없어요'}
-      </p>
-      {missing.length > 0 && <p className="meta">예시 연결 · 일부 기능은 실제 파일이나 AI를 쓰지 않아요</p>}
+      <div className="side-next">
+        {first && <><b>먼저 할 일</b><p>{first.action}</p></>}
+        {first?.sourceIds.length ? <button className="primary main" onClick={() => void open(first.sourceIds)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>
+          : !briefing && !analysis && !asking && state.sources.length > 0 && <button className="primary main" onClick={ask}>요약 만들기</button>}
+      </div>
+      <DeleteWork run={run} title={title} />
     </aside>
 
     <div className="detail">
@@ -278,7 +276,6 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
             <Sources {...props} api={api} failedIds={failedIds} />
           </div>
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>
-          <div hidden={flow !== 'capture'}><Capture {...props} api={api} title={title} missing={missing} /></div>
         </div>
       </div>
       {notice && <p id={notice.id} className={notice.bad ? 'notice error' : 'notice'} role={notice.bad ? 'alert' : 'status'}>{notice.text}</p>}

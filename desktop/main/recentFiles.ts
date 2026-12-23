@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import { basename, dirname, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import type { FileSuggestion } from '../shared/state'
 import { fileExtensions } from './sourceFile'
+import { findWindowsRecent } from './windows'
 
 const run = promisify(execFile)
 const options = { timeout: 5000, maxBuffer: 16 * 1024 * 1024 }
@@ -20,15 +21,18 @@ export interface RecentFile {
 
 /** 사용자가 직접 관리하지 않는 폴더의 파일은 추천하지 않는다. */
 export function isUserFile(home: string, path: string) {
-  const parts = relative(home, path).split(sep)
-  return parts[0] !== '..' && parts[0] !== 'Library' &&
+  const inside = relative(home, path)
+  const parts = inside.split(sep)
+  // Windows에서 드라이브가 다르면 상대 경로로 바꿀 수 없다.
+  return !isAbsolute(inside) && parts[0] !== '..' && parts[0] !== 'Library' && parts[0].toLowerCase() !== 'appdata' &&
     !parts.some(part => part.startsWith('.') || part === 'node_modules')
 }
 
-/** macOS가 이미 기록한 사용 정보만 조회한다. 파일은 열지 않는다. */
+/** 운영체제가 이미 기록한 사용 정보만 조회한다. 파일은 열지 않는다. */
 async function findRecentFiles(): Promise<RecentFile[]> {
-  if (process.platform !== 'darwin') return []
   const home = homedir()
+  if (process.platform === 'win32') return (await findWindowsRecent(fileExtensions)).filter(({ path }) => isUserFile(home, path))
+  if (process.platform !== 'darwin') return []
   const names = fileExtensions.map(ext => `kMDItemFSName == "*.${ext}"c`).join(' || ')
   const week = '$time.now(-604800)'
   const found = await run('/usr/bin/mdfind', ['-0', '-onlyin', home,

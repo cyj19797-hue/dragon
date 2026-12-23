@@ -12,18 +12,9 @@ export const isStale = (state: WorkState) => {
 
 // 끝냈거나 지운 할 일을 나눈다. 합치는 규칙은 Main과 같은 shared/tasks.ts를 쓴다.
 export function listItems(state: WorkState) {
-  const items = listTasks({ briefing: briefingOf(state), tasks: state.tasks })
+  const items = listTasks(state)
   const pick = (wanted: typeof items[number]['status']) => items.filter(({ status }) => status === wanted)
   return { open: pick('open'), done: pick('done'), dismissed: pick('dismissed') }
-}
-
-export function toOrigin(text: string) {
-  try {
-    const url = new URL(text.includes('://') ? text.trim() : `https://${text.trim()}`)
-    return url.protocol === 'https:' && url.hostname.includes('.') && !url.username ? url.origin : null
-  } catch {
-    return null
-  }
 }
 
 export function formatTime(iso: string, now = new Date()) {

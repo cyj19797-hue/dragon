@@ -1,16 +1,24 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, systemPreferences, type IpcMainInvokeEvent } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { WorkState } from '../shared/state'
+import type { ActivityStatus, WorkState } from '../shared/state'
+import { createActivity } from './activity'
+import { createAnalysis } from './analysis'
 import { startBackground } from './background'
+import { createHandover } from './handover'
 import { mockState } from './mockState'
 import { openSources } from './openSources'
 import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
+import { checkAnalysis } from './smokeAnalysis'
+import { checkActivity } from './smokeActivity'
 import { checkBackground } from './smokeBackground'
+import { popupOf, showPopup } from './popup'
 import { checkOpenSources } from './smokeOpen'
+import { checkDelete, checkPause } from './smokeManage'
+import { checkPopup } from './smokePopup'
 import { checkTasks } from './smokeTasks'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
@@ -56,6 +64,63 @@ function refresh(paths?: string[]) {
   syncWatcher(store.watchedPaths())
   if (!store.refreshFiles(paths)) return
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('state:changed', store.getState())
+}
+
+// 인증 창을 만들기 전까지는 개발용 환경 변수로만 서버를 정한다.
+const analysis = createAnalysis(getStore, () => ({
+  url: process.env.IEOON_SERVER_URL ?? 'http://127.0.0.1:8000', token: process.env.IEOON_ACCESS_TOKEN ?? ''
+}))
+
+const canReadWindows = process.platform === 'darwin' || process.platform === 'win32'
+// Windows는 창 제목을 읽는 데 따로 권한이 필요 없다.
+const allowed = () => process.platform === 'win32' || (canReadWindows && systemPreferences.isTrustedAccessibilityClient(false))
+const activity = createActivity({
+  file: join(dataDir, 'activity.json'),
+  // 권한이 없거나 잠겼으면 창을 읽지 않는다.
+  idle: () => !allowed() || powerMonitor.getSystemIdleState(60) === 'locked' ? Infinity : powerMonitor.getSystemIdleTime()
+})
+const handover = createHandover({
+  activity, getStore, group: analysis.group, analyze: analysis.analyzeWork,
+  notify: () => {
+    if (!store) return
+    syncWatcher(store.watchedPaths())
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send('state:changed', store.getState())
+      win.webContents.send('activity:changed', activityStatus())
+    }
+  }
+})
+function activityStatus(): ActivityStatus {
+  const { consented, paused, count, handledUntil } = activity.status()
+  return {
+    supported: canReadWindows, consented, paused, count, ...handover.status(),
+    allowed: allowed(),
+    handledUntil: handledUntil ? new Date(handledUntil).toISOString() : null
+  }
+}
+
+/** 한 번 동의하면 그 뒤로는 켜고, 기록하고, 정리하는 일을 모두 알아서 한다. */
+function startRecording() {
+  activity.consent()
+  // 개발용 Electron은 이 폴더를 모른 채 켜지므로 설치한 앱에서만 등록한다.
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true })
+  // 권한이 없으면 macOS가 설정 화면으로 안내한다.
+  if (process.platform === 'darwin' && !smoke) systemPreferences.isTrustedAccessibilityClient(true)
+}
+
+/** 동의하기 전에는 켤 때마다 한 번 묻는다. */
+async function askConsent() {
+  const [win] = BrowserWindow.getAllWindows()
+  if (!canReadWindows || smoke || !win || activity.status().consented) return
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question', buttons: ['동의하고 시작', '나중에'], defaultId: 0, cancelId: 1,
+    message: '하던 일을 자동으로 기록할까요?',
+    detail: '쓰는 앱의 이름, 창 제목, 열어 둔 파일을 이 PC에 7일 동안 기록해요. 다시 켜거나 잠금을 풀면 앱 이름, 창 제목과 .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요.\n\n' +
+      '화면을 찍거나 키 입력을 기록하지 않아요. 메신저, 메일, 비밀번호 앱과 시크릿 창은 빼요. PC를 켜면 자동으로 시작하며, 첫 화면 오른쪽 위의 ‘기록 중’에서 언제든 멈출 수 있어요.'
+  })
+  if (response !== 0) return
+  startRecording()
+  for (const item of BrowserWindow.getAllWindows()) item.webContents.send('activity:changed', activityStatus())
 }
 
 function registerFiles(id: unknown, paths: string[]) {
@@ -254,15 +319,20 @@ async function openWindow() {
     await checkWatchFiles(win, dataDir, registerFiles)
     await checkBackground(win, background.menu)
     await checkWidget(win)
+    await checkPopup(win, background.menu)
     const reopen = async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
       win.webContents.reload()
       await loaded
     }
+    await checkPause(win, dirname(dataDir))
+    await checkDelete(win, dirname(dataDir))
     await checkTasks(win, dataDir, reopen)
+    await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, updateTask, storage, React')
+    await checkActivity(dirname(dataDir))
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, updateTask, analyze, storage, activity, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -298,6 +368,19 @@ async function main() {
     assertMainFrame(event)
     return getStore().selectWork(id)
   })
+  ipcMain.handle('work:pause', (event, id: unknown, paused: unknown) => {
+    assertMainFrame(event)
+    const state = getStore().setPaused(id, paused)
+    syncWatcher(getStore().watchedPaths())
+    return state
+  })
+  ipcMain.handle('work:delete', (event, id: unknown) => {
+    assertMainFrame(event)
+    activity.forget(getStore().getWindows(id), getStore().getDocs(id).map(({ path }) => path))
+    const state = getStore().deleteWork(id)
+    syncWatcher(getStore().watchedPaths())
+    return state
+  })
   ipcMain.handle('files:select', async (event, id: unknown) => {
     assertMainFrame(event)
     getStore().requireRecording(id)
@@ -323,16 +406,55 @@ async function main() {
     assertMainFrame(event)
     return getStore().updateTask(id, key, patch)
   })
+  ipcMain.handle('analysis:preview', (event, id: unknown, sourceIds: unknown) => {
+    assertMainFrame(event)
+    return analysis.preview(id, sourceIds)
+  })
+  ipcMain.handle('analysis:run', (event, previewId: unknown) => {
+    assertMainFrame(event)
+    return analysis.analyze(previewId)
+  })
   ipcMain.handle('window:fold', (event, folded: unknown) => {
     assertMainFrame(event)
     const win = BrowserWindow.fromWebContents(event.sender)
     if (win) setFolded(win, folded === true)
   })
-  ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
+  ipcMain.handle('sources:open', async (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)
-    return openSources(getStore().getFiles(id), sourceIds)
+    const result = await openSources(getStore().getFiles(id), getStore().getApps(id), getStore().getDocs(id), sourceIds)
+    // 열지 못한 자료가 있으면 안내를 볼 수 있게 앱 창을 그대로 둔다.
+    if (result.failed.length) return result
+    try {
+      await showPopup(popupOf(getStore().getWork(id), result.opened))
+    } catch (error) {
+      console.warn('요약 팝업을 띄우지 못했어요. 자료는 열었어요.', error)
+    }
+    return result
   })
-  start()
+  ipcMain.handle('activity:get', event => {
+    assertMainFrame(event)
+    return activityStatus()
+  })
+  ipcMain.handle('activity:do', async (event, action: unknown) => {
+    assertMainFrame(event)
+    if (action === 'consent') startRecording()
+    else if (action === 'pause') activity.setPaused(true)
+    else if (action === 'resume') activity.setPaused(false)
+    else if (action === 'clear') activity.clear()
+    else if (action === 'summarize') await handover.run(true)
+    else if (action !== 'allow') throw new Error('Unknown action')
+    if (process.platform === 'darwin' && !smoke && action === 'allow') systemPreferences.isTrustedAccessibilityClient(true)
+    return activityStatus()
+  })
+  openWindow().then(askConsent).catch(fail)
+  if (canReadWindows && !smoke) {
+    // 지난번에 켜 두었을 때의 기록을 정리한다. 새 기록은 다음 정리에 들어간다.
+    void handover.run()
+    activity.start()
+    powerMonitor.on('lock-screen', activity.flush)
+    powerMonitor.on('unlock-screen', () => void handover.run())
+    app.on('before-quit', activity.stop)
+  }
   // 감지를 놓쳤거나 폴더가 다시 생긴 경우를 위해 창으로 돌아올 때 한 번 더 확인한다.
   app.on('browser-window-focus', () => refresh())
 }
@@ -340,7 +462,7 @@ async function main() {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
-if (smoke) setTimeout(() => app.exit(1), 30000)
+if (smoke) setTimeout(() => app.exit(1), 60000)
 // 잠금은 userData 폴더 단위다. 두 프로세스가 같은 파일을 서로 덮어쓰지 않게 한다.
 if (app.requestSingleInstanceLock()) main().catch(fail)
 else {

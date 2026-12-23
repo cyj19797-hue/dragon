@@ -37,7 +37,7 @@ export default function Works({ state, all, openingId, disabled, onOpen }: Props
         <button className="work-open" data-work={id} aria-current={current || undefined} aria-disabled={disabled}
           aria-describedby={`about-${id}`} onClick={() => onOpen(id)}>
           <span className="work-name">{title}</span>
-          <small>{openingId === id ? '여는 중이에요' : data?.updatedAt ? formatTime(data.updatedAt) : ''}</small>
+          <small>{openingId === id ? '여는 중이에요' : data?.updatedAt ? formatTime(data.lastActiveAt ?? data.updatedAt) : ''}</small>
         </button>
         <div className="about">
           <div id={`about-${id}`}>

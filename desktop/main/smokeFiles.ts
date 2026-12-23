@@ -1,8 +1,9 @@
 import { dialog, type BrowserWindow } from 'electron'
-import { mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
+import { linkFile } from './smokeLink'
 import { openStore } from './workStore'
 
 function assert(ok: boolean, message: string): asserts ok {
@@ -89,19 +90,18 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
     // 내용이 바뀐 파일은 링크로 골라도 같은 자료로 갱신한다. EUC-KR로 저장한 한글도 읽는다.
     writeFileSync(table, Uint8Array.of(0xb0, 0xa1, 0x2c, 0x42))
     const link = join(folder, 'link.csv')
-    symlinkSync(table, link)
-    const updated = await pick(link)
+    const updated = await pick(linkFile(table, link) ? link : table)
     assert(updated.revision === added.revision + 1 && updated.sources.length === 2, 'Changed file was not updated')
     assert(isDeepStrictEqual(updated.sources[0], { ...added.sources[0], evidence: '가,B' }), 'Changed file lost its id')
 
     // 하나라도 등록할 수 없으면 함께 고른 정상 파일도 등록하지 않는다.
     const good = put('정상.md', '# 정상')
     const hidden = join(folder, 'hidden.md')
-    symlinkSync(put('비밀.pem', 'x'), hidden)
+    const linked = linkFile(put('비밀.pem', 'x'), hidden)
     const directory = join(folder, '폴더.md')
     mkdirSync(directory)
     await rejects('Unsupported extension', good, put('문서.pdf', 'x'))
-    await rejects('Link to an unsupported file', good, hidden)
+    if (linked) await rejects('Link to an unsupported file', good, hidden)
     await rejects('Directory', good, directory)
     await rejects('Missing file', good, join(folder, '없음.md'))
     await rejects('Binary file', good, put('이진.txt', Uint8Array.of(65, 0, 66)))
