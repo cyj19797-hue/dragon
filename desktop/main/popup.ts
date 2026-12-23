@@ -62,7 +62,7 @@ b { display: block; color: #4e5c54; font-size: 12px; }
 small { display: block; margin-top: 9px; color: #4e5c54; font-size: 11.5px; text-align: right; }
 </style><body class="${recent ? 'recent' : ''}"><h1>${escape(title)}</h1>${row('', summary)}
 ${recent ? row('마지막으로 하던 작업', recent.text || trail) : ''}
-${recent?.text ? '<p class="trail">' + escape(trail) + '</p>' : ''}
+${recent?.text && recent.labels.length > 1 ? '<p class="trail">' + escape(trail) + '</p>' : ''}
 ${row('멈춘 곳', stoppedAt)}${row('먼저 할 일', next)}<small>누르면 닫혀요</small></body></html>`
 }
 

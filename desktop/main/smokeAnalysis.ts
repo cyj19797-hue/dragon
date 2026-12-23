@@ -52,7 +52,8 @@ export async function checkAnalysis(
   try {
     const data = JSON.parse(saved)
     data.sources.push({ id: 'recent-app', kind: 'app', title: '브라우저', evidence: '가격표\n예약 조건' })
-    data.recent = [{ sourceId: 'recent-app', line: 2 }]
+    data.sources.push({ id: 'recent-doc', kind: 'doc', title: '비교표', evidence: '비교표.xlsx' })
+    data.recent = [{ sourceId: 'recent-app', line: 1 }, { sourceId: 'recent-doc', line: 1 }, { sourceId: 'recent-app', line: 2 }]
     data.sources[0].evidence = `/Users/me/표.csv\n${data.sources[0].evidence}`
     writeFileSync(file, JSON.stringify(data))
     await run(`window.ieoon.selectWork(${JSON.stringify(workId)})`)
@@ -80,7 +81,7 @@ export async function checkAnalysis(
 
     const stale = await preview(workId, ids)
     const one = await preview(workId, [ids[0]])
-    assert(!one.payload.recent && stale.payload.recent?.[0].line === 2, 'Recent references escaped source selection')
+    assert(!one.payload.recent && stale.payload.recent?.[2].line === 2, 'Recent references escaped source selection')
     assert(one.payload.sources.length === 1 && one.payload.sources[0].evidence.startsWith('[가림]'), 'Preview is not the redacted selection')
     assert(codeOf(await analyze(stale.previewId)) === 'OUTDATED' && codeOf(await analyze(null)) === 'OUTDATED', 'Old preview was accepted')
     assert(requests.length === 0, 'Preview sent a request')
@@ -168,6 +169,12 @@ export async function checkAnalysis(
     })`)
     assert(shown.includes(rerun.recentText) && shown.endsWith('예약 조건'), 'Recent context missing under summary')
 
+    // 짧은 이동과 왕복은 자료 자체만 보내고 최근 순서는 로컬에 남긴다.
+    for (const recent of [data.recent.slice(0, 1), data.recent.slice(0, 2), [data.recent[0], data.recent[1], data.recent[0]]]) {
+      writeFileSync(file, JSON.stringify({ ...data, recent }))
+      await reopen()
+      assert(!('recent' in (await preview(workId, ids)).payload), 'Simple activity triggered extra AI context')
+    }
     await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
     assert(await attempt() === 'AI_UNAVAILABLE', 'Stopped server was not reported')
   } finally {

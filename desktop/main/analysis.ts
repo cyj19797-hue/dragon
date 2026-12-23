@@ -1,6 +1,7 @@
 import { net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { AnalysisError, AnalysisPayload, Briefing, Preview } from '../shared/state'
+import { needsRecentAI } from '../shared/recent'
 import { redact } from './redact'
 import { isBriefing } from './workSchema'
 import type { WorkStore } from './workStore'
@@ -89,10 +90,7 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
         .map(({ questionId, sourceId }) => ({ questionId, sourceId }))
     }
     // 일부 자료만 보낼 때 중간 단계를 생략해 잘못된 순서를 만들지 않는다.
-    if (data.recent?.length && data.recent.every(({ sourceId, line }) => {
-      const source = payload.sources.find(source => source.id === sourceId)
-      return source?.evidence.split('\n')[line - 1]?.trim()
-    })) payload.recent = data.recent
+    if (needsRecentAI({ sources: payload.sources, recent: data.recent })) payload.recent = data.recent
     if (Buffer.byteLength(JSON.stringify(payload)) > maxBody) throw new Error('보낼 내용이 너무 많아요. 자료를 줄여 주세요.')
     return payload
   }
