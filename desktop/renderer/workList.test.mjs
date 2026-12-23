@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { itemsOf, recentWorks, searchWorks, sortWorks } from './workList.ts'
+import { itemsOf, pinFirst, recentWorks, searchWorks, sortWorks } from './workList.ts'
 
 const data = (workId, updatedAt, lastActiveAt) => ({ workId, updatedAt, lastActiveAt })
 const state = (all, workId = null) => ({
@@ -36,6 +36,12 @@ test('고정한 작업은 고정한 순서대로 앞에 두고, 연 작업의 �
   assert.deepEqual(pick(['w1', 'w6']), ['w1', 'w6', 'w7', 'w5', 'w4'])
   assert.deepEqual(pick(['w3', '지운 작업', 'w2', 'w1', 'w0'], 'w4'), ['w3', 'w2', 'w1', 'w0', 'w4'])
   assert.deepEqual(pick(['w4', 'w3', 'w2', 'w1', 'w0']), ['w4', 'w3', 'w2', 'w1', 'w7'])
+})
+
+test('작업이 적으면 고정한 작업만 앞으로 옮기고 나머지 순서는 그대로 둔다', () => {
+  const items = itemsOf(state(all), all)
+  assert.deepEqual(ids(pinFirst(items, ['가', '라'])), ['가', '라', '다', '나 새 작업', '가 손상'])
+  assert.deepEqual(ids(pinFirst(items, [])), ids(items))
 })
 
 test('작업 이름을 대소문자와 앞뒤 공백, 자모 분리에 상관없이 찾는다', () => {

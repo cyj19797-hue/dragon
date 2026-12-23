@@ -68,7 +68,20 @@ export async function checkWorks(win: BrowserWindow, dir: string, reopen: () => 
     const six = [5, 4, 3, 2, 1, 0].map(number => works[number])
     await open(six, 'many-0')
     await expect(id(5, 4, 3, 2, 1, 0), 'Six works are not all sections')
-    assert(await run(`!document.querySelector('.show-all, .pin')`), 'Six works have a list button or pins')
+    assert(await run(`!document.querySelector('.show-all')`), 'Six works have a list button')
+
+    // 핀을 누른 순서대로 앞에 고정한다. 6개 이하면 나머지 순서는 그대로다.
+    const pin = (number: number) => run(`(() => {
+      const button = document.querySelector('.work:has([data-work="many-${number}"]) .pin')
+      button.click()
+      return document.activeElement === button
+    })()`)
+    await pin(1)
+    await pin(4)
+    await expect(id(1, 4, 5, 3, 2, 0), 'Few works were not pinned in clicked order')
+    await pin(1)
+    await pin(4)
+    await expect(id(5, 4, 3, 2, 1, 0), 'Few works were not unpinned')
 
     // 7개부터는 최근 5개와 전체 작업 보기만 있고, 연 작업은 항상 보인다.
     await open([works[6], ...six], 'many-6')
@@ -144,12 +157,7 @@ export async function checkWorks(win: BrowserWindow, dir: string, reopen: () => 
     await until(`document.activeElement.matches('.show-all')`, 'Back did not return to sections')
     await expect(id(0, 1, 2, 3, 7), 'Unexpected sections for many works')
 
-    // 핀을 누른 순서대로 앞에 고정하고, 네 개가 차면 더 고정할 수 없다. 앱을 다시 켜도 남는다.
-    const pin = (number: number) => run(`(() => {
-      const button = document.querySelector('.work:has([data-work="many-${number}"]) .pin')
-      button.click()
-      return document.activeElement === button
-    })()`)
+    // 작업이 많아도 고정한 순서대로 앞에 오고, 네 개가 차면 더 고정할 수 없다. 앱을 다시 켜도 남는다.
     assert(await pin(3), 'Pin lost focus')
     await expect(id(3, 0, 1, 2, 7), 'First pin is not in front')
     await pin(1)

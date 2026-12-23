@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
 import { briefingOf, formatTime, isStale, listItems } from './briefing'
-import { itemsOf, MAX_PINS, MAX_SECTIONS, recentWorks } from './workList'
+import { itemsOf, MAX_PINS, MAX_SECTIONS, pinFirst, recentWorks } from './workList'
 
 interface Props {
   state: WorkState
@@ -48,7 +48,7 @@ export default function Works({ state, all, openingId, disabled, onOpen, onShowA
   // 지운 작업은 고정에서도 뺀다.
   const pins = saved.filter(pin => every.some(({ id }) => id === pin))
   const many = every.length > MAX_SECTIONS
-  const items = many ? recentWorks(every, state.workId, pins) : every
+  const items = many ? recentWorks(every, state.workId, pins) : pinFirst(every, pins)
 
   function handlePin(id: string, button: HTMLButtonElement) {
     const next = pins.includes(id) ? pins.filter(pin => pin !== id) : [...pins, id]
@@ -73,7 +73,7 @@ export default function Works({ state, all, openingId, disabled, onOpen, onShowA
           <span className="work-name">{title}</span>
           <small>{openingId === id ? '여는 중이에요' : time ? formatTime(time) : ''}</small>
         </button>
-        {many && <button className="pin" aria-pressed={pinned} aria-label={`${title} 앞에 고정`} disabled={full}
+        {every.length > 1 && <button className="pin" aria-pressed={pinned} aria-label={`${title} 앞에 고정`} disabled={full}
           title={full ? `${MAX_PINS}개까지 고정할 수 있어요.` : pinned ? '고정 풀기' : '앞에 고정'}
           onClick={event => handlePin(id, event.currentTarget)}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5.5 1.5h5M6.5 1.5v5L4 9.5h8L9.5 6.5v-5M8 9.5v5" /></svg>
