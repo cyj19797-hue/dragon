@@ -45,7 +45,19 @@ export async function checkBackground(win: BrowserWindow, menu: Menu) {
     await expect(false, 'Second close did not hide the window')
     powerMonitor.emit('unlock-screen')
     await expect(true, 'Unlock did not reopen a closed window')
-    win.hide()
+
+    // 전체 화면을 빠져나온 뒤 숨기되, 그 사이 잠금을 풀었으면 계속 보여 준다.
+    const { isFullScreen, setFullScreen } = win
+    win.isFullScreen = () => true
+    win.setFullScreen = () => {}
+    win.close()
+    powerMonitor.emit('unlock-screen')
+    win.emit('leave-full-screen')
+    await expect(true, 'Late full screen exit hid the window')
+    win.close()
+    win.emit('leave-full-screen')
+    await expect(false, 'Full screen close did not hide the window')
+    Object.assign(win, { isFullScreen, setFullScreen })
   } finally {
     app.focus = originalFocus
   }
