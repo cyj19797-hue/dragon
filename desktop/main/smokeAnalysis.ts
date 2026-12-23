@@ -20,6 +20,9 @@ export async function checkAnalysis(
     ['표는 https://example.org/a?b=1 참고', '표는 [가림] 참고'], ['파일 /Users/me/표.csv, 끝', '파일 [가림], 끝'],
     ['/한글/경로', '[가림]'], ['C:\\Users\\me 와 \\\\server\\x', '[가림] 와 [가림]'], ['비밀번호: 가나 다\n다음 줄', '[가림]\n다음 줄'],
     [`키 sk-${'a'.repeat(20)}`, '키 [가림]'], ['Bearer abc.def', '[가림]'],
+    ['`/Users/me/표.csv` 참고', '`[가림]` 참고'], ['~/Documents/a.md', '[가림]'], ['(/etc/hosts)', '([가림])'],
+    ['위치 /Users/me/My Docs/표 1.csv 확인', '위치 [가림] 확인'], ['C:\\My Docs\\a.txt 확인', '[가림] 확인'],
+   
     [`www.x.kr"sk-${'a'.repeat(20)}`, '[가림]"[가림]'], [`secret=x\n${'x'}AKIA${'A'.repeat(16)}`, `[가림]\nxAKIA${'A'.repeat(16)}`], ['가격 12/28, 1박 9만/2인', '가격 12/28, 1박 9만/2인']
   ]) assert(redact(text) === expected, `Unexpected redaction: ${redact(text)}`)
 
@@ -114,6 +117,19 @@ export async function checkAnalysis(
     const edited = await getState()
     assert(isDeepStrictEqual(edited.briefing, before.briefing) && edited.tasks.length === 1, 'Late response replaced the user edit')
 
+    // 먼저 보낸 분석이 늦게 끝나면 그사이 저장된 새 결과를 유지한다.
+    const rerun = { ...answer, tasksRevision: edited.tasksRevision }
+    const held: ServerResponse[] = []
+    reply = response => { held.push(response) }
+    const slow = attempt()
+    for (let tries = 0; tries < 150 && !held.length; tries++) await new Promise(resolve => setTimeout(resolve, 20))
+    send({ ...rerun, summary: [{ text: '나중에 보낸 요약', sourceIds: [ids[0]] }] })
+    assert(await attempt() === null, 'Second analysis failed')
+    held[0].writeHead(200, { 'X-Briefing-Mode': 'live' }).end(JSON.stringify(rerun))
+    assert(await slow === 'OUTDATED', 'Older analysis replaced a newer one')
+    const latest = await getState()
+    assert(latest.briefing?.summary[0].text === '나중에 보낸 요약', 'Newer briefing was lost')
+
     // 저장에 실패하면 이전 요약을 유지한다.
     const next = { ...answer, tasksRevision: edited.tasksRevision }
     send(next)
@@ -122,7 +138,7 @@ export async function checkAnalysis(
     assert(await attempt() === 'SAVE_FAILED', 'Failed save was reported as success')
     rmdirSync(file)
     renameSync(`${file}.bak`, file)
-    assert(isDeepStrictEqual(await getState(), edited), 'Failed save changed state')
+    assert(isDeepStrictEqual(await getState(), latest), 'Failed save changed state')
 
     // 성공: 보여 준 내용만 보내고, 약속한 필드만 저장하며, 재실행 후에도 남는다.
     send({ ...next, extra: 'x' })

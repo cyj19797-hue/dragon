@@ -66,6 +66,9 @@ function checkBriefing(value: unknown, payload: AnalysisPayload): Briefing | nul
 export function createAnalysis(getStore: () => WorkStore, getConfig: () => ServerConfig) {
   // 마지막 미리보기만 보낼 수 있다. 보여 준 내용과 보내는 내용이 같도록 payload를 Main에 둔다.
   let pending: Preview | undefined
+  // 먼저 보낸 분석이 나중에 끝나도 그사이 저장된 새 결과를 덮지 않게 보낸 순서를 센다.
+  let sent = 0
+  const savedOrder = new Map<string, number>()
 
   function preview(target: unknown, sourceIds: unknown): Preview {
     pending = undefined
@@ -107,6 +110,7 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
     const { url, token } = getConfig()
     if (!token) return fail('UNAUTHORIZED')
 
+    const order = ++sent
     let mode: string | null
     let body: unknown
     try {
@@ -131,9 +135,10 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
     // 고정 응답인지 실제 AI인지 모르면 구분해 표시할 수 없으므로 쓰지 않는다.
     if (!briefing || (mode !== 'mock' && mode !== 'live')) return fail('INVALID_MODEL_OUTPUT')
     // 기다리는 동안 자료나 할 일이 바뀌었거나 작업이 지워졌으면 늦은 응답이다.
-    if (!isCurrent(payload)) return fail('OUTDATED')
+    if (!isCurrent(payload) || (savedOrder.get(payload.workId) ?? 0) > order) return fail('OUTDATED')
     try {
       getStore().saveBriefing(briefing, mode)
+      savedOrder.set(payload.workId, order)
     } catch {
       return fail('SAVE_FAILED')
     }
