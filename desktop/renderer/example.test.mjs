@@ -3,16 +3,15 @@ import test from 'node:test'
 import { createExample } from './example.ts'
 import { categories, groupArchive } from '../shared/archive.ts'
 
-test('보관함 예시는 모든 분류와 여러 달에 걸쳐 있고, 수정은 해당 예시에만 남는다', async () => {
+test('보관함 예시는 모든 분류와 주별 파일철을 채우고, 수정은 해당 예시에만 남는다', async () => {
   const { api } = createExample('archive')
   const items = await api.getArchive()
   assert.equal(items.filter(item => item.kind === 'work').length, 10)
   assert.equal(items.filter(item => item.kind === 'task').length, 14)
   assert.deepEqual(groupArchive(items, 'category').map(group => group.key), [...categories, ''])
-  const months = groupArchive(items, 'date')
-  assert.equal(months[0].key, '2026-12')
-  assert.equal(months.at(-2).key, '2025-12')
-  assert.equal(months.at(-1).key, '')
+  const weeks = groupArchive(items, 'date')
+  assert.ok(weeks.every(group => group.items.length > 0))
+  assert.ok(weeks.at(-1).items.some(item => !item.at))
 
   const work = items.find(item => item.kind === 'work')
   await api.setCategory(work.id, '여행')

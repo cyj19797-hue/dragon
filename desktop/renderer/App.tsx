@@ -211,7 +211,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
           apply={apply} onHome={() => setOpened(false)}
           pin={state.works.length > 1 && <Pin id={work.id} title={work.title} pins={pins} onToggle={() => togglePin(work.id)} />} resume={resume && inside} onResumed={() => setResume(false)} />
       </div>}
-      {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError}
+      {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError} pins={pins}
         onOpen={id => void handleOpen(id)} onBack={() => showList(false)} />}
       {!inside && !listing && <>
         <Works state={state} all={all} openingId={selectingId} disabled={pending} pins={pins} onPin={togglePin}
@@ -243,7 +243,9 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
             <span><small>{work?.title ?? '작업 없음'}</small>{next ?? '크게 보기'}</span>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5l4 4 4-4" /></svg>
           </button>
-          : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>작게 보기</button>)}
+          : <button ref={foldButton} className="quiet fold" aria-expanded aria-label="작게 보기" title="작게 보기" onClick={() => fold(true)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 10h-4V6M20 4l-6 6M6 14h4v4M10 14l-6 6" /></svg>
+          </button>)}
         <Theme hidden={folded} />
         {widget && <button className="quiet close" aria-label="이어온 숨기기" title="숨겨도 계속 기록해요. 작업 표시줄(트레이)이나 메뉴 막대의 아이콘으로 다시 열어요."
           onClick={() => void window.ieoon?.closeWindow()}>×</button>}

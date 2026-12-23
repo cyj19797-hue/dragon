@@ -1,4 +1,4 @@
-import type { ArchiveGroup, Category } from '../shared/archive'
+import { isCategory, type ArchiveGroup, type Category } from '../shared/archive'
 
 // 파일철을 꺼내기 전에도 탭의 그림으로 분류를 찾을 수 있다.
 const icons: Record<Category, string> = {
@@ -10,23 +10,15 @@ const icons: Record<Category, string> = {
   기타: 'M5 12h1 M12 12h1 M19 12h1'
 }
 
-export function folderName(key: string, monthly: boolean) {
-  if (!monthly) return key || '미분류'
-  if (!key) return '날짜 모름'
-  const [year, month] = key.split('-')
-  return `${year}년 ${Number(month)}월`
-}
-
 interface Props {
   groups: ArchiveGroup[]
-  monthly: boolean
   total: number
   onOpen: (key: string) => void
 }
 
 const colors = ['#e4b668', '#9dc881', '#409c72', '#167453', '#f2c456', '#e38950', '#a59d83']
 
-export default function ArchiveBox({ groups, monthly, total, onOpen }: Props) {
+export default function ArchiveBox({ groups, total, onOpen }: Props) {
   return <svg className="archive-box" viewBox="0 0 500 370" role="group" aria-label="보관 파일철"
     stroke="#27291f" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round">
     <defs>
@@ -51,7 +43,7 @@ export default function ArchiveBox({ groups, monthly, total, onOpen }: Props) {
         const depth = groups.length === 1 ? .5 : index / (groups.length - 1)
         const tab = 12 + 186 * depth
         const outline = `M0 8Q0 0 8 0H${tab}q5 0 8-6l6-12q2-5 8-5h34q6 0 8 5l6 12q3 6 8 6H284q8 0 8 8v230H0Z`
-        const name = folderName(key, monthly)
+        const name = key || '미분류'
         const ink = index === 2 || index === 3 ? '#fff9df' : '#302d20'
         const edge = `hsl(from ${colors[index]} h calc(s * .8) calc(l * .67))`
         return <g key={key} className="archive-folder" data-group={key} role="button" tabIndex={0}
@@ -68,10 +60,10 @@ export default function ArchiveBox({ groups, monthly, total, onOpen }: Props) {
             <path d={outline} transform="translate(3 1)" fill={edge} />
             <path d={outline} fill={colors[index]} />
             <path d={outline} fill="url(#paper)" stroke="none" />
-            {monthly || !key
-              ? <text x={tab + 39} y="-4" textAnchor="middle" fill={ink} stroke="none" fontWeight="700">{monthly && key ? key.slice(5) : '?'}</text>
-              : <path transform={`translate(${tab + 29} -21) scale(.84)`} fill="none" stroke={ink}
-                strokeWidth={key === '기타' ? 4 : 2} d={icons[key as Category]} />}
+            {isCategory(key)
+              ? <path transform={`translate(${tab + 29} -21) scale(.84)`} fill="none" stroke={ink}
+                strokeWidth={key === '기타' ? 4 : 2} d={icons[key]} />
+              : <text x={tab + 39} y="-5" textAnchor="middle" fill={ink} stroke="none" fontSize="14" fontWeight="700">{key || '?'}</text>}
             <g className="folder-label" fill={ink} stroke="none">
               <text x="21" y="48" fontSize="32" fontWeight="800" letterSpacing="-1">{name}</text>
               <text x="269" y="46" textAnchor="end" fontSize="18" fontWeight="600">{items.length}건</text>

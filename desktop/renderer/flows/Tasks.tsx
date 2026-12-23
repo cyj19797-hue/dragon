@@ -65,7 +65,7 @@ export default function Tasks({ state, run, open, go }: FlowProps) {
     {dismissed.length > 0 && <>
       <h3 className="gap">삭제한 일</h3>
       <ul>{dismissed.map(({ key, action }) => <li key={key} className="closed">
-        <span>{action}</span>
+        <span><s>{action}</s></span>
         <button className="text" onClick={() => void setStatus(key, 'open')} aria-label={`${action} 되돌리기`}>되돌리기</button>
       </li>)}</ul>
     </>}
