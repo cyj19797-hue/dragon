@@ -53,7 +53,7 @@ const checkBriefing = shape({
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
   recent: optional(list(shape({ sourceId: isText, line: isCount }))),
-  sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText })),
+  sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText, ext: optional(isText) })),
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
   apps: optional(list(shape({ id: isText, bundle: isText }))),
   docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace) }))), lastActiveAt: optional(isText),

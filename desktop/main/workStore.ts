@@ -13,6 +13,8 @@ import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } f
 
 const maxSources = 20
 const maxAction = 500
+// 예시 자료는 실제 파일이 없다. 형식을 넣기 전에 저장한 예시에도 보이도록 고정 ID로 찾는다. 등록한 자료의 ID는 UUID라 겹치지 않는다.
+const exampleTypes = new Map([...mockState.sources, ...mockWorks.flatMap(({ data }) => data.sources)].map(({ id, ext }) => [id, ext]))
 
 function emptyData(): WorkData {
   return {
@@ -118,7 +120,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     // 경로는 Main에만 두고 확장자만 화면에 알린다.
     const paths = new Map([...(data.files ?? []), ...(data.docs ?? [])].map(({ id, path }) => [id, path]))
     data.sources = data.sources.map(source => {
-      const ext = extname(paths.get(source.id) ?? '').slice(1).toLowerCase()
+      const ext = extname(paths.get(source.id) ?? '').slice(1).toLowerCase() || exampleTypes.get(source.id)
       return ext ? { ...source, ext } : source
     })
     delete data.files

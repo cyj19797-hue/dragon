@@ -41,7 +41,7 @@ export interface WorkState extends Omit<Version, 'workId'> {
   paused: boolean
   origins: string[]
   updatedAt: string | null
-  /** ext는 실제 파일의 확장자(점 없는 소문자)다. Main이 경로에서 읽어 화면에만 보내고, 저장하거나 서버에 보내지 않는다. */
+  /** ext는 실제 파일의 확장자(점 없는 소문자)다. Main이 경로에서 읽어 화면에만 보내고 서버에는 보내지 않는다. 예시 자료는 가상의 형식을 쓴다. */
   sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; ext?: string }[]
   tasks: Task[]
   answers: { questionId: string; sourceId: string }[]

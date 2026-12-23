@@ -10,8 +10,8 @@ export const mockWorks: { id: string; title: string; data: WorkData }[] = [
       ...common, revision: 6, tasksRevision: 1,
       updatedAt: '2026-12-22T22:40:00+09:00', briefingAt: '2026-12-22T22:41:00+09:00',
       sources: [
-        { id: 'r1', kind: 'file', title: '보고서 초안', evidence: '1장 배경 작성 완료. 2장 연도별 추이는 제목만 있음. 참고 문헌 비어 있음.' },
-        { id: 'r2', kind: 'file', title: '연도별 수치', evidence: '연도, 가구 수, 비율. 최근 2년의 비율 칸이 비어 있음.' },
+        { id: 'r1', kind: 'file', ext: 'docx', title: '보고서 초안', evidence: '1장 배경 작성 완료. 2장 연도별 추이는 제목만 있음. 참고 문헌 비어 있음.' },
+        { id: 'r2', kind: 'file', ext: 'xlsx', title: '연도별 수치', evidence: '연도, 가구 수, 비율. 최근 2년의 비율 칸이 비어 있음.' },
         { id: 'r3', kind: 'web', title: '1인 가구 통계 안내', evidence: '연도별 가구 수와 비율은 통계표에서 내려받을 수 있습니다.' }
       ],
       tasks: [{ key: 'r1:refs', evidenceHash: 'sample-v1', action: '참고 문헌에 통계 출처 적기', status: 'done', userEdited: false }],
@@ -35,7 +35,7 @@ export const mockWorks: { id: string; title: string; data: WorkData }[] = [
       ...common, revision: 5, tasksRevision: 0,
       updatedAt: '2026-12-23T09:20:00+09:00', briefingAt: '2026-12-21T20:15:00+09:00',
       sources: [
-        { id: 'l1', kind: 'file', title: '노트북 후보', evidence: 'A 1.2kg 139만 원, B 1.4kg 119만 원, C 1.3kg 129만 원. C의 배터리 시간은 빈칸.' },
+        { id: 'l1', kind: 'file', ext: 'xlsx', title: '노트북 후보', evidence: 'A 1.2kg 139만 원, B 1.4kg 119만 원, C 1.3kg 129만 원. C의 배터리 시간은 빈칸.' },
         { id: 'l2', kind: 'web', title: 'C 노트북 제품 정보', evidence: '배터리 사용 시간은 사용 환경에 따라 다를 수 있습니다.' }
       ],
       tasks: [],
@@ -54,8 +54,8 @@ export const mockWorks: { id: string; title: string; data: WorkData }[] = [
       ...common, revision: 3, tasksRevision: 0,
       updatedAt: '2026-12-22T18:05:00+09:00', briefingAt: '2026-12-22T18:06:00+09:00',
       sources: [
-        { id: 't1', kind: 'file', title: '발표 대본 A', evidence: '문제 제시부터 시작. 도입과 마무리까지 작성함.' },
-        { id: 't2', kind: 'file', title: '발표 대본 B', evidence: '시연부터 시작. 마무리 문장은 아직 없음.' }
+        { id: 't1', kind: 'file', ext: 'docx', title: '발표 대본 A', evidence: '문제 제시부터 시작. 도입과 마무리까지 작성함.' },
+        { id: 't2', kind: 'file', ext: 'docx', title: '발표 대본 B', evidence: '시연부터 시작. 마무리 문장은 아직 없음.' }
       ],
       tasks: [],
       briefing: {
@@ -74,8 +74,8 @@ export const mockWorks: { id: string; title: string; data: WorkData }[] = [
       ...common, revision: 4, tasksRevision: 2,
       updatedAt: '2026-12-20T16:30:00+09:00', briefingAt: '2026-12-20T16:32:00+09:00',
       sources: [
-        { id: 'c1', kind: 'file', title: '12월 회비 내역', evidence: '회원 20명 중 17명 납부. 간식비 영수증 금액은 빈칸.' },
-        { id: 'c2', kind: 'file', title: '정산 공지 초안', evidence: '총수입까지 작성. 지출 합계와 남은 금액은 비어 있음.' }
+        { id: 'c1', kind: 'file', ext: 'xlsx', title: '12월 회비 내역', evidence: '회원 20명 중 17명 납부. 간식비 영수증 금액은 빈칸.' },
+        { id: 'c2', kind: 'file', ext: 'hwp', title: '정산 공지 초안', evidence: '총수입까지 작성. 지출 합계와 남은 금액은 비어 있음.' }
       ],
       tasks: [
         { key: 'c1:snack', evidenceHash: 'sample-v1', action: '간식비 영수증 찾아서 금액 적기', status: 'open', userEdited: true },
