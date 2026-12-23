@@ -8,7 +8,7 @@
 python3 -m venv server/.venv
 server/.venv/bin/pip install -r server/requirements-test.txt -r server/ai/requirements.txt
 server/.venv/bin/python -m pytest server -q       # 모델을 호출하지 않음
-server/.venv/bin/python -m server.ai.evaluate     # 실제 모델 호출, 요금 발생
+server/.venv/bin/python -m server.ai.evaluate 2   # 상황마다 2번씩 실제 모델 호출, 약 $0.25
 ```
 
 서버는 `IEOON_BRIEFING_MODE=live`로 실행합니다.
@@ -31,3 +31,9 @@ server/.venv/bin/python -m server.ai.evaluate     # 실제 모델 호출, 요금
 4. 확인 질문에 답하면 고르지 않은 초안은 다음 분석에서 빠집니다.
 
 18초 안에 답이 없으면 504, 제공자 오류와 키 누락은 503입니다. 자동 재시도는 하지 않습니다. 로그에는 모델 이름, 종료 이유, 토큰 수만 남습니다.
+
+## 문장 규칙
+
+- `summary`의 첫 문장은 작업 전체의 흐름, 마지막 문장은 멈춘 곳입니다. 한 문장이면 둘을 함께 담습니다. 이어서 붙이면 미니 팝업에 그대로 쓸 수 있습니다.
+- 창 제목만 있는 작업(PPT, PDF, 엑셀 등)은 만들던 문서와 찾아보던 자료까지만 말하고, 작성했거나 끝냈다고 말하지 않습니다.
+- 구체적인 할 일을 만들 수 없으면 제안하지 않습니다.
