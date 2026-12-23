@@ -13,9 +13,11 @@ server/.venv/bin/python -m server.ai.evaluate     # 실제 모델 호출, 요금
 
 서버는 `IEOON_BRIEFING_MODE=live`로 실행합니다.
 
+인증은 둘 중 하나면 됩니다. 개인 PC에서는 `ant auth login`으로 로그인하면 키 없이 동작합니다([설치 안내](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). 배포 서버에는 `ANTHROPIC_API_KEY`를 설정합니다.
+
 | 환경 변수 | 값 |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | Claude API 키. 서버에만 두고 저장소나 문서에 적지 않습니다. |
+| `ANTHROPIC_API_KEY` | Claude API 키. 로그인했다면 없어도 됩니다. 서버에만 두고 저장소나 문서에 적지 않습니다. |
 | `IEOON_AI_MODEL` | 기본 `claude-sonnet-5-6`. 연결 확인만 할 때는 더 싼 `claude-haiku-5-5` |
 | `IEOON_AI_EFFORT` | 추론 강도. 기본 `low` |
 
