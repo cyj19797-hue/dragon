@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron .",
-    "lint": "eslint main preload renderer electron.vite.config.ts",
+    "lint": "eslint main preload renderer shared electron.vite.config.ts",
     "test": "npm run build && electron . --ieoon-smoke"
   },
   "dependencies": {
