@@ -1,4 +1,5 @@
 import { BrowserWindow, screen } from 'electron'
+import { recentOf } from '../shared/recent'
 import { listTasks } from '../shared/tasks'
 import { describePlace } from './places'
 import type { WorkStore } from './workStore'
@@ -8,6 +9,7 @@ export interface PopupContent {
   title: string
   /** 직전까지 하던 흐름. 없으면 표시하지 않는다. */
   summary?: string | null
+  recent?: ReturnType<typeof recentOf>
   /** 이 자료에서 멈춘 곳. 예: 12번 슬라이드를 편집하고 있었어요. */
   stoppedAt?: string | null
   /** 먼저 할 일 하나. */
@@ -17,6 +19,7 @@ export interface PopupContent {
 /** 저장된 요약과 할 일로 팝업 내용을 만든다. 멈춘 곳은 방금 연 문서의 마지막 위치다. */
 export function popupOf({ id, title, data }: ReturnType<WorkStore['getWork']>, opened: string[] = []): PopupContent {
   const briefing = data.briefing?.workId === id ? data.briefing : null
+  const recent = recentOf({ ...data, workId: id })
   const places = opened.flatMap(sourceId => {
     const place = data.docs?.find(doc => doc.id === sourceId)?.place
     const name = data.sources.find(source => source.id === sourceId)?.title
@@ -24,7 +27,8 @@ export function popupOf({ id, title, data }: ReturnType<WorkStore['getWork']>, o
   })
   return {
     title,
-    summary: briefing?.summary.slice(0, 3).map(({ text }) => text).join(' '),
+    recent,
+    summary: briefing?.summary.slice(0, recent ? 1 : 3).map(({ text }) => text).join(' '),
     stoppedAt: places.slice(0, 3).join(', ') || null,
     next: listTasks({ ...data, workId: id }).find(({ status }) => status === 'open')?.action
   }
@@ -32,12 +36,16 @@ export function popupOf({ id, title, data }: ReturnType<WorkStore['getWork']>, o
 
 const width = 340
 const margin = 24
-const maxHeight = 320
+const maxHeight = 400
 let current: BrowserWindow | undefined
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 
-function page({ title, summary, stoppedAt, next }: PopupContent) {
+function page({ title, summary, recent, stoppedAt, next }: PopupContent) {
+  const trail = recent ? recent.labels.map(label => {
+    const chars = Array.from(label)
+    return chars.length > 14 ? chars.slice(0, 13).join('') + '…' : label
+  }).join(' → ') : ''
   const row = (label: string, text?: string | null) => text?.trim() ? `<p class="${label ? 'row' : ''}">${label && `<b>${label}</b>`}${escape(text.trim())}</p>` : ''
   return `<!DOCTYPE html><html lang="ko"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>이어온 요약</title>
@@ -45,12 +53,17 @@ function page({ title, summary, stoppedAt, next }: PopupContent) {
 * { box-sizing: border-box; margin: 0; }
 html { overflow: hidden; background: #f9faf5; cursor: pointer; user-select: none; }
 body { padding: 14px 16px 12px; border: 1px solid #b6c3b9; border-left: 4px solid #20372e; color: #17211e; font: 13.5px/1.5 "Instrument Sans", "SUITE", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
-h1 { margin-bottom: 5px; font-size: 15px; font-weight: 700; line-height: 1.35; }
+h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; font-size: 15px; font-weight: 700; line-height: 1.35; }
 p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .row { margin-top: 8px; -webkit-line-clamp: 3; }
 b { display: block; color: #4e5c54; font-size: 12px; }
+.recent p:not(.row) { -webkit-line-clamp: 2; }
+.trail { color: #345949; font-size: 12px; font-weight: 600; margin-top: 3px; }
 small { display: block; margin-top: 9px; color: #4e5c54; font-size: 11.5px; text-align: right; }
-</style><body><h1>${escape(title)}</h1>${row('', summary)}${row('멈춘 곳', stoppedAt)}${row('먼저 할 일', next)}<small>누르면 닫혀요</small></body></html>`
+</style><body class="${recent ? 'recent' : ''}"><h1>${escape(title)}</h1>${row('', summary)}
+${recent ? row('마지막으로 하던 작업', recent.text || trail) : ''}
+${recent?.text ? '<p class="trail">' + escape(trail) + '</p>' : ''}
+${row('멈춘 곳', stoppedAt)}${row('먼저 할 일', next)}<small>누르면 닫혀요</small></body></html>`
 }
 
 export const isPopup = (win: BrowserWindow) => win === current

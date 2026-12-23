@@ -35,6 +35,7 @@ const checkIndex = shape({
 
 const checkBriefing = shape({
   ...version, workId: isText,
+  recentText: optional(nullable(isText)),
   summary: list(shape({ text: isText, sourceIds: list(isText) })),
   suggestions: list(shape({
     key: isText, action: isText, evidenceHash: isText, reason: isText, sourceIds: list(isText)
@@ -46,6 +47,7 @@ const checkBriefing = shape({
 
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
+  recent: optional(list(shape({ sourceId: isText, line: isCount }))),
   sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText })),
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
   apps: optional(list(shape({ id: isText, bundle: isText }))),

@@ -15,7 +15,14 @@ export interface Task {
 /** 사용자가 바꿀 수 있는 값. */
 export type TaskPatch = Partial<Pick<Task, 'action' | 'status'>>
 
+/** 최근 활동을 기존 자료의 근거 줄(1부터 시작)로 가리킨다. */
+export interface RecentStep {
+  sourceId: string
+  line: number
+}
+
 export interface Briefing extends Version {
+  recentText?: string | null
   summary: { text: string; sourceIds: string[] }[]
   suggestions: (Pick<Task, 'key' | 'action' | 'evidenceHash'> & {
     reason: string
@@ -42,6 +49,7 @@ export interface WorkState extends Omit<Version, 'workId'> {
   briefing: Briefing | null
   /** 자동 기록에서 이 작업을 마지막으로 한 시각. */
   lastActiveAt?: string
+  recent?: RecentStep[]
 }
 
 /** 활동 자동 기록의 상태. */
@@ -78,6 +86,7 @@ export interface OpenResult {
 /** 외부 서버로 보내는 내용 전체. 경로, 주소, 인증정보는 넣지 않는다. */
 export interface AnalysisPayload extends Version, Pick<WorkState, 'sources' | 'tasks' | 'answers'> {
   title: string
+  recent?: RecentStep[]
 }
 
 export interface Preview {

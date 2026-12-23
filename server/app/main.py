@@ -166,6 +166,7 @@ def create_app(
     @app.post(
         "/api/briefing",
         response_model=BriefingResponse,
+        response_model_exclude_unset=True,
         responses={
             200: {"headers": {"X-Briefing-Mode": {"schema": {"enum": ["mock", "live"], "type": "string"}}}},
             **{status: {"description": code} for status, (code, _) in ERRORS.items()},
@@ -196,7 +197,7 @@ def create_app(
         except (ValueError, RecursionError, ClientDisconnect):
             return error(422)
 
-        context = BriefingContext(title=body.title, sources=body.sources, tasks=body.tasks, answers=body.answers)
+        context = BriefingContext(title=body.title, sources=body.sources, tasks=body.tasks, answers=body.answers, recent=body.recent)
         try:
             async with asyncio.timeout(analysis_timeout):
                 raw = await generator(context)
@@ -214,7 +215,7 @@ def create_app(
         response.headers["X-Briefing-Mode"] = mode
         response.headers["Cache-Control"] = "no-store"
         return BriefingResponse(
-            **result.model_dump(),
+            **result.model_dump(exclude=set() if context.recent and result.recentText else {"recentText"}),
             workId=body.workId,
             revision=body.revision,
             tasksRevision=body.tasksRevision,

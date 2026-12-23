@@ -242,10 +242,11 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   /** 자동 기록을 작업에 더한다. 작업이 없으면 만들고, 그 작업을 선택한 뒤 ID를 돌려준다. */
-  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], lastActiveAt }: {
+  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], recent: trail = [], lastActiveAt }: {
     windows: { app: string; bundle: string; title: string }[]
     paths: string[]
     docs?: { path: string; bundle: string; place?: Place }[]
+    recent?: { path?: string; bundle: string; title: string }[]
     lastActiveAt: string
   }): string {
     if (target === null) createWork(title)
@@ -283,8 +284,24 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
         apps.push({ id: sourceId, bundle })
       }
     }
+    // 실제로 저장된 자료만 가리킨다. 경로와 창 제목을 별도로 복제하지 않는다.
+    const recent: NonNullable<WorkState['recent']> = []
+    for (const item of trail) {
+      const sourceId = item.path ? docs.find(doc => doc.path === item.path)?.id
+        : apps.find(app => app.bundle === item.bundle)?.id
+      const source = sources.find(source => source.id === sourceId)
+      if (!source) {
+        recent.length = 0
+        continue
+      }
+      const line = item.path ? 1 : source.evidence.split('\n').indexOf(item.title) + 1
+      const previous = recent.at(-1)
+      // 자료 제한으로 빠진 활동을 건너뛰어 서로 다른 구간을 연결하지 않는다.
+      if (!line) recent.length = 0
+      else if (previous?.sourceId !== source.id || previous.line !== line) recent.push({ sourceId: source.id, line })
+    }
     const next: WorkData = {
-      ...data, sources, apps, docs, lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
+      ...data, sources, apps, docs, recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
     }
     write(dataFile(id), next)
     dataById.set(id, next)

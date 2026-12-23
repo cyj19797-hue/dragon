@@ -55,6 +55,8 @@ function checkBriefing(value: unknown, payload: AnalysisPayload): Briefing | nul
   // 약속하지 않은 필드는 저장하지 않는다.
   return {
     workId, revision, tasksRevision,
+    ...(payload.recent?.length && value.recentText?.trim() && Array.from(value.recentText).length <= 80
+      ? { recentText: value.recentText.trim() } : {}),
     summary: summary.map(({ text, sourceIds }) => ({ text, sourceIds })),
     suggestions: suggestions.map(({ key, evidenceHash, action, reason, sourceIds }) => ({ key, evidenceHash, action, reason, sourceIds })),
     question: question && {
@@ -86,6 +88,11 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
       answers: data.answers.filter(({ sourceId }) => picked.has(sourceId))
         .map(({ questionId, sourceId }) => ({ questionId, sourceId }))
     }
+    // 일부 자료만 보낼 때 중간 단계를 생략해 잘못된 순서를 만들지 않는다.
+    if (data.recent?.length && data.recent.every(({ sourceId, line }) => {
+      const source = payload.sources.find(source => source.id === sourceId)
+      return source?.evidence.split('\n')[line - 1]?.trim()
+    })) payload.recent = data.recent
     if (Buffer.byteLength(JSON.stringify(payload)) > maxBody) throw new Error('보낼 내용이 너무 많아요. 자료를 줄여 주세요.')
     return payload
   }

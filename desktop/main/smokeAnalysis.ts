@@ -51,6 +51,8 @@ export async function checkAnalysis(
 
   try {
     const data = JSON.parse(saved)
+    data.sources.push({ id: 'recent-app', kind: 'app', title: '브라우저', evidence: '가격표\n예약 조건' })
+    data.recent = [{ sourceId: 'recent-app', line: 2 }]
     data.sources[0].evidence = `/Users/me/표.csv\n${data.sources[0].evidence}`
     writeFileSync(file, JSON.stringify(data))
     await run(`window.ieoon.selectWork(${JSON.stringify(workId)})`)
@@ -78,6 +80,7 @@ export async function checkAnalysis(
 
     const stale = await preview(workId, ids)
     const one = await preview(workId, [ids[0]])
+    assert(!one.payload.recent && stale.payload.recent?.[0].line === 2, 'Recent references escaped source selection')
     assert(one.payload.sources.length === 1 && one.payload.sources[0].evidence.startsWith('[가림]'), 'Preview is not the redacted selection')
     assert(codeOf(await analyze(stale.previewId)) === 'OUTDATED' && codeOf(await analyze(null)) === 'OUTDATED', 'Old preview was accepted')
     assert(requests.length === 0, 'Preview sent a request')
@@ -118,7 +121,7 @@ export async function checkAnalysis(
     assert(isDeepStrictEqual(edited.briefing, before.briefing) && edited.tasks.length === 1, 'Late response replaced the user edit')
 
     // 먼저 보낸 분석이 늦게 끝나면 그사이 저장된 새 결과를 유지한다.
-    const rerun = { ...answer, tasksRevision: edited.tasksRevision }
+    const rerun = { ...answer, recentText: '예약 조건을 보고 있었어요.', tasksRevision: edited.tasksRevision }
     const held: ServerResponse[] = []
     reply = response => { held.push(response) }
     const slow = attempt()
@@ -128,10 +131,11 @@ export async function checkAnalysis(
     held[0].writeHead(200, { 'X-Briefing-Mode': 'live' }).end(JSON.stringify(rerun))
     assert(await slow === 'OUTDATED', 'Older analysis replaced a newer one')
     const latest = await getState()
+    assert(latest.briefing?.recentText === rerun.recentText, 'Recent sentence not saved')
     assert(latest.briefing?.summary[0].text === '나중에 보낸 요약', 'Newer briefing was lost')
 
     // 저장에 실패하면 이전 요약을 유지한다.
-    const next = { ...answer, tasksRevision: edited.tasksRevision }
+    const next = rerun
     send(next)
     renameSync(file, `${file}.bak`)
     mkdirSync(file)
@@ -153,6 +157,16 @@ export async function checkAnalysis(
       after.briefingAt !== edited.briefingAt, 'Briefing was not saved')
     await reopen()
     assert(isDeepStrictEqual(await getState(), after), 'Briefing was not restored')
+    const shown = await run(`new Promise(resolve => {
+      let left = 100
+      const check = () => {
+        const recent = document.querySelector('.summary + .recent')
+        if (recent || !--left) resolve(recent?.textContent ?? '')
+        else setTimeout(check, 20)
+      }
+      check()
+    })`)
+    assert(shown.includes(rerun.recentText) && shown.endsWith('예약 조건'), 'Recent context missing under summary')
 
     await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
     assert(await attempt() === 'AI_UNAVAILABLE', 'Stopped server was not reported')
