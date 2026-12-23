@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, syml
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
+import { readSourceFile } from './sourceFile'
 import { openStore } from './workStore'
 
 function assert(ok: boolean, message: string): asserts ok {
@@ -89,6 +90,9 @@ export async function checkWatchFiles(win: BrowserWindow, dir: string, add: (id:
     rmSync(table)
     symlinkSync(join(folder, '다른 글.md'), table)
   })
+  let refused = false
+  try { readSourceFile(table, true) } catch { refused = true }
+  assert(refused && readSourceFile(table).text === '비공개', 'Swapped link was not refused')
   rmSync(table)
   await expectChange('Restored file', () => writeFileSync(table, '숙소,기한\nB,12/31'))
 

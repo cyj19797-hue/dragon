@@ -58,9 +58,11 @@ export function excerpt(text: string, before?: string[], after: string[] = []) {
 }
 
 /** 사용자가 고른 파일의 실제 경로, 표시 이름, 내용을 읽는다. 내용은 발췌한 뒤 버린다. */
-export function readSourceFile(selected: string) {
+export function readSourceFile(selected: string, registered = false) {
   try {
     const path = resolveSourcePath(selected)
+    // 등록한 뒤 다른 파일을 가리키는 링크로 바뀌었으면 사용자가 고른 파일이 아니므로 읽지 않는다.
+    if (registered && path !== selected) throw new Error('Registered file was replaced')
     const text = decode(readHead(path))
     if (text.includes('\0')) throw new Error('Not a text file')
     // macOS 파일 이름은 자모가 분리돼 있을 수 있어 합친다.

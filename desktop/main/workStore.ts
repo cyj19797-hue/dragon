@@ -190,7 +190,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
   function addFiles(target: unknown, paths: string[]): WorkState {
     const { id, data } = requireRecording(target)
-    mergeFiles(id, data, paths.map(readSourceFile))
+    mergeFiles(id, data, paths.map(path => readSourceFile(path)))
     return getState()
   }
 
@@ -200,13 +200,13 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   /** 등록한 파일을 다시 읽는다. 읽지 못한 파일은 마지막 발췌를 유지한다. 바뀐 작업이 있으면 true를 반환한다. */
-  function refreshFiles(paths = watchedPaths()) {
+  function refreshFiles(saved?: string[]) {
+    // 저장을 알린 뒤 일시정지됐을 수 있어 지금 기록 중인 파일만 남긴다.
+    const paths = watchedPaths().filter(path => !saved || saved.includes(path))
     const read = new Map<string, ReturnType<typeof readSourceFile>>()
     for (const path of paths) {
       try {
-        const file = readSourceFile(path)
-        // 등록한 뒤 다른 파일을 가리키는 링크로 바뀌었으면 사용자가 고른 파일이 아니다.
-        if (file.path === path) read.set(path, file)
+        read.set(path, readSourceFile(path, true))
       } catch { /* 옮기거나 지운 파일은 열 때 안내한다. */ }
     }
     let changed = false
