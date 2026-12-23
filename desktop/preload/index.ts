@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ArchiveItem, Category } from '../shared/archive'
-import type { ActivityStatus, AnalysisError, Briefing, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
+import type { ActivityStatus, AnalysisError, Briefing, EditPlan, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
   platform: process.platform,
@@ -13,6 +13,11 @@ const api = {
   setPaused: (workId: string, paused: boolean): Promise<WorkState> => ipcRenderer.invoke('work:pause', workId, paused),
   /** 작업과 그 활동 기록을 지운다. 원본 파일은 그대로 둔다. */
   deleteWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:delete', workId),
+  renameWork: (workId: string, title: string): Promise<WorkState> => ipcRenderer.invoke('work:rename', workId, title),
+  /** 합치거나 옮긴 결과를 미리 본다. applyEdit에 planId를 줘야 실제로 바뀐다. */
+  planMerge: (keepId: string, removeId: string): Promise<EditPlan> => ipcRenderer.invoke('work:plan-merge', keepId, removeId),
+  planMove: (fromId: string, sourceIds: string[], toId: string): Promise<EditPlan> => ipcRenderer.invoke('work:plan-move', fromId, sourceIds, toId),
+  applyEdit: (planId: string): Promise<WorkState> => ipcRenderer.invoke('work:apply-edit', planId),
   /** 끝낸 작업을 보관함으로 옮기거나 되돌린다. 요약과 할 일은 남는다. */
   archiveWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:archive', workId),
   restoreWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:restore', workId),

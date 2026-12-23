@@ -20,6 +20,7 @@ import { checkBackground } from './smokeBackground'
 import { checkContent } from './smokeContent'
 import { popupOf, showPopup } from './popup'
 import { checkOpenSources } from './smokeOpen'
+import { checkEdit } from './smokeEdit'
 import { checkArchive, checkDelete, checkPause } from './smokeManage'
 import { checkPopup } from './smokePopup'
 import { checkTasks } from './smokeTasks'
@@ -367,13 +368,14 @@ async function openWindow() {
     await checkPause(win, dirname(dataDir))
     await checkDelete(win, dirname(dataDir))
     await checkArchive(win, dirname(dataDir))
+    await checkEdit(win, dirname(dataDir))
     await checkTasks(win, dataDir, reopen)
     await checkWorks(win, dataDir, reopen)
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
     await checkContent(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, work list, pins, analyze, storage, activity, content, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, edit, updateTask, work list, pins, analyze, storage, activity, content, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -423,6 +425,24 @@ async function main() {
     activity.forget(getStore().getWindows(id), getStore().getDocs(id).map(({ path }) => path), getStore().getWeb(id).map(({ page }) => page))
     pdf.clear()
     const state = getStore().deleteWork(id)
+    syncWatcher(getStore().watchedPaths())
+    return state
+  })
+  ipcMain.handle('work:rename', (event, id: unknown, title: unknown) => {
+    assertMainFrame(event)
+    return getStore().renameWork(id, title)
+  })
+  ipcMain.handle('work:plan-merge', (event, keepId: unknown, removeId: unknown) => {
+    assertMainFrame(event)
+    return getStore().planMerge(keepId, removeId)
+  })
+  ipcMain.handle('work:plan-move', (event, fromId: unknown, sourceIds: unknown, toId: unknown) => {
+    assertMainFrame(event)
+    return getStore().planMove(fromId, sourceIds, toId)
+  })
+  ipcMain.handle('work:apply-edit', (event, planId: unknown) => {
+    assertMainFrame(event)
+    const state = getStore().applyEdit(planId)
     syncWatcher(getStore().watchedPaths())
     return state
   })

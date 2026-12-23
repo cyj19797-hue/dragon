@@ -103,6 +103,24 @@ export interface OpenResult {
   failed: string[]
 }
 
+/** 합치거나 옮기기 전에 보여 주는 결과. 확인한 planId로만 실행할 수 있다. */
+export interface EditPlan {
+  planId: string
+  kind: 'merge' | 'move'
+  /** 자료를 받고 남는 작업. */
+  target: { id: string; title: string }
+  /** 합치면 없어지는 작업, 또는 자료를 내주는 작업. */
+  source: { id: string; title: string }
+  /** 실행한 뒤 target에 남는 자료와 열린 할 일의 수. */
+  sources: number
+  tasks: number
+  duplicates: string[]
+  dropped: string[]
+  droppedTopics: string[]
+  /** 실행한 뒤 target의 기록이 멈춰 있는지. */
+  paused: boolean
+}
+
 /** 외부 서버로 보내는 내용 전체. 경로, 주소, 인증정보는 넣지 않는다. */
 export interface AnalysisPayload extends Version, Pick<WorkState, 'sources' | 'tasks' | 'answers'> {
   title: string

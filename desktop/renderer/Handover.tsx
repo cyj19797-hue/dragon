@@ -3,6 +3,7 @@ import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
 import Consent from './flows/Consent'
 import DeleteWork from './flows/DeleteWork'
+import EditWork from './flows/EditWork'
 import type { Files } from './flows/FileButton'
 import Recap from './flows/Recap'
 import Sources from './flows/Sources'
@@ -235,7 +236,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
     </div>
   } else if (stale) {
     status = <div className="note" role="status">
-      <p>요약을 만든 뒤 자료가 바뀌었어요.</p>
+      <p>요약을 만든 뒤 작업 내용이 바뀌었어요.</p>
       <div className="row"><button onClick={ask}>다시 분석</button></div>
     </div>
   }
@@ -259,6 +260,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         {first?.sourceIds.length ? <button className="primary main" onClick={() => void open(first.sourceIds)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>
           : !briefing && !analysis && !asking && state.sources.length > 0 && <button className="primary main" onClick={ask}>요약 만들기</button>}
       </div>
+      <EditWork api={api} run={run} state={state} title={title} />
       <DeleteWork run={run} title={title} />
     </aside>
 
@@ -276,7 +278,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
           {status}
           <div hidden={flow !== 'recap'}>
             {state.sources.length > 0 && <Recap {...props} />}
-            <Sources {...props} failedIds={failedIds} />
+            <Sources {...props} api={api} failedIds={failedIds} />
           </div>
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>
         </div>

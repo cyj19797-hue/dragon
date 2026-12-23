@@ -22,13 +22,13 @@ export default function Recap({ state, run, open, show, ask, running }: FlowProp
   const { question } = briefing
   const answer = question && state.answers.find(({ questionId }) => questionId === question.id)
   return <>
-    <h3>여기까지 했어요</h3>
+    {briefing.summary.length > 0 && <><h3>여기까지 했어요</h3>
     <ol className="summary">
       {briefing.summary.map(({ text, sourceIds }, index) => <li key={index}>
         <p>{text}</p>
         <Refs ids={sourceIds} sources={state.sources} open={open} />
       </li>)}
-    </ol>
+    </ol></>}
     {trail}
 
     {question && !answer && <div className="block">

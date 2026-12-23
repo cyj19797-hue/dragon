@@ -1,6 +1,7 @@
 import type { ArchiveItem, Category } from '../shared/archive'
-import type { Briefing, Task, WorkState } from '../shared/state'
+import type { Briefing, EditPlan, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks.ts'
+import { mergeWorks, moveSources } from '../shared/workEdit.ts'
 import type { IeoonApi, Payload, Source } from './bridge'
 
 type Data = Omit<WorkState, 'works' | 'workId'>
@@ -106,6 +107,7 @@ export function createExample(scene: string | null) {
   // Main과 연결된 동안에는 Main만 버전을 올린다. 예시가 따로 올리면 Main의 미리보기와 어긋난다.
   let step = 1
   const previews = new Map<string, Payload>()
+  let planned: { planId: string; run: () => void } | undefined
   const listeners = new Set<(state: WorkState) => void>()
 
   const read = (id: string) => {
@@ -123,6 +125,18 @@ export function createExample(scene: string | null) {
     patch(id, { ...change, revision: read(id).revision + step, updatedAt: new Date().toISOString() })
   const decide = (id: string, change: Partial<Data>) =>
     patch(id, { ...change, tasksRevision: read(id).tasksRevision + step })
+
+  const workOf = (id: string) => ({ id, title: works.find(work => work.id === id)?.title ?? '', data: read(id) })
+  const plan = (kind: EditPlan['kind'], target: ReturnType<typeof workOf>, source: ReturnType<typeof workOf>, after: Data,
+    result: Pick<EditPlan, 'duplicates' | 'dropped' | 'droppedTopics'>, run: () => void): EditPlan => {
+    const planId = crypto.randomUUID()
+    planned = { planId, run }
+    return {
+      planId, kind, target: { id: target.id, title: target.title }, source: { id: source.id, title: source.title },
+      sources: after.sources.length, tasks: listTasks({ ...after, workId: target.id }).filter(({ status }) => status === 'open').length,
+      duplicates: result.duplicates, dropped: result.dropped, droppedTopics: result.droppedTopics, paused: after.paused
+    }
+  }
 
   const api: IeoonApi = {
     async getState() {
@@ -214,6 +228,35 @@ export function createExample(scene: string | null) {
       if (workId === id) workId = works[0]?.id ?? null
       return current()
     },
+    async renameWork(id, title) {
+      works = works.map(work => work.id === id ? { id, title: title.trim() } : work)
+      return patch(id, { revision: read(id).revision + step })
+    },
+    async planMerge(keepId, removeId) {
+      const [keep, remove] = [workOf(keepId), workOf(removeId)]
+      const { data, ...result } = mergeWorks(keep, remove, { now: new Date().toISOString() })
+      return plan('merge', keep, remove, data, result, () => {
+        saved.set(keepId, data)
+        saved.delete(removeId)
+        removed.add(removeId)
+        works = works.filter(work => work.id !== removeId)
+        workId = keepId
+      })
+    },
+    async planMove(fromId, sourceIds, toId) {
+      const [from, to] = [workOf(fromId), workOf(toId)]
+      const { from: rest, to: after, ...result } = moveSources(from, sourceIds, to, { now: new Date().toISOString() })
+      return plan('move', to, from, after, result, () => {
+        saved.set(fromId, rest)
+        saved.set(toId, after)
+      })
+    },
+    async applyEdit(planId) {
+      if (planned?.planId !== planId) throw new Error('바뀔 내용을 다시 확인해 주세요.')
+      planned.run()
+      planned = undefined
+      return current()
+    },
     async archiveWork(id) {
       const work = works.find(item => item.id === id)
       if (work) archived = [...archived, { ...work, at: new Date().toISOString() }]
@@ -269,5 +312,5 @@ export function createExample(scene: string | null) {
     else if (workId && !saved.has(workId)) saved.set(workId, empty())
     return current()
   }
-  return { api, sync, overlay }
+  return { api, sync, overlay, forget: () => changes.clear() }
 }

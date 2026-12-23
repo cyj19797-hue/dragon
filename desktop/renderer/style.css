@@ -415,6 +415,16 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .delete > button:hover { border-color: transparent; color: var(--on); }
 .delete .danger { color: var(--warn); }
 .delete .row { margin-top: var(--gap-item); }
+/* 이름 변경과 합치기. 삭제 버튼 바로 위에 붙는다. */
+.arrange + .delete { margin-top: 0; padding-top: 0; }
+.arrange label, .move label { display: block; margin: var(--gap-item) 0 4px; font-size: var(--text-sub); font-weight: 600; }
+.arrange :is(input, select), .move select { width: 100%; color: var(--ink); }
+.arrange .primary { color: var(--on-accent); }
+.plan { margin-top: var(--gap-item); font-size: var(--text-sub); line-height: 1.45; }
+.plan ul { margin: 4px 0 0; padding-left: 16px; list-style: disc; }
+.sources .plan li { padding: 0; background: none; border: 0; }
+.sources .plan li + li { margin-top: 0; }
+.move { margin-top: var(--gap-block); padding: var(--card); border: 1px solid var(--line); border-radius: 9px; }
 /* 먼저 할 일은 작업 이름 바로 아래에 두고, 작업 삭제만 맨 아래로 내린다. */
 .side-next:not(:empty) { margin-top: var(--gap-section); }
 .side-next b { margin-bottom: var(--gap-item); font-size: var(--text-sub); }

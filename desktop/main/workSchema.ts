@@ -21,6 +21,10 @@ export interface WorkIndex extends Pick<WorkState, 'workId'> {
   version: 1
   /** archivedAt이 있으면 보관한 작업이다. 첫 화면에서 빼고 보관함에만 보인다. */
   works: { id: string; title: string; category?: Category | null; archivedAt?: string }[]
+  /** 사용자가 합치거나 옮겨 정한 자료의 자리. 자동 분류보다 먼저 따른다. key에 경로가 있어 화면에는 보내지 않는다. */
+  placements?: { key: string; workId: string }[]
+  /** 합쳐서 없어진 작업의 ID와 남은 작업의 ID. 늦게 끝난 자동 분류가 옛 ID를 써도 남은 작업을 찾는다. */
+  merged?: { from: string; to: string }[]
 }
 
 type Check = (value: unknown) => boolean
@@ -40,7 +44,8 @@ const isId: Check = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.te
 const version = { revision: isCount, tasksRevision: isCount }
 
 const checkIndex = shape({
-  version: oneOf(1), works: list(shape({ id: isId, title: isText, category: optional(nullable(isCategory)), archivedAt: optional(isText) })), workId: nullable(isText)
+  version: oneOf(1), works: list(shape({ id: isId, title: isText, category: optional(nullable(isCategory)), archivedAt: optional(isText) })), workId: nullable(isText),
+  placements: optional(list(shape({ key: isText, workId: isId }))), merged: optional(list(shape({ from: isId, to: isId })))
 })
 
 const checkBriefing = shape({

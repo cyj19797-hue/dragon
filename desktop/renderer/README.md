@@ -31,7 +31,7 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 할 일 나누기, 시각 표시 같은 계산은 `briefing.ts`에, 최근 작업 고르기와 정렬, 검색은 `workList.ts`에 있습니다. 작업의 시각은 `lastActiveAt`, 없으면 `updatedAt`이고, 시각이 없거나 읽지 못한 작업은 항상 맨 아래에 둡니다. 고른 정렬과 고정한 작업의 ID는 `localStorage`의 `ieoon.sort`, `ieoon.pins`에 남습니다. 계산과 예시 연결은 desktop 폴더에서 다음 명령으로 검사합니다.
 
 ```powershell
-node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs renderer/recent.test.mjs renderer/archive.test.mjs renderer/sourceType.test.mjs renderer/workList.test.mjs
+node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs renderer/recent.test.mjs renderer/archive.test.mjs renderer/sourceType.test.mjs renderer/workList.test.mjs renderer/topics.test.mjs renderer/workEdit.test.mjs
 ```
 
 색은 `style.css`의 `:root` 변수만 씁니다. 기본은 다크모드이고, 라이트모드 값은 `:root[data-theme="light"]`에 있습니다. 오른쪽 위의 해·달 버튼(`Theme.tsx`)이 `<html data-theme>`을 바꾸고 선택을 이 기기에 저장합니다. 미니 팝업은 `main/popup.ts`가 이 값을 읽어 따라가며, 색은 그 파일에 따로 적으므로 함께 고칩니다.

@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { extname, join, sep } from 'node:path'
 import { isCategory } from '../shared/archive'
 import type { AnalysisError, Briefing } from '../shared/state'
+import { placeKeys } from '../shared/workEdit'
 import type { Activity, Entry } from './activity'
 import { excerptPage, excerptPdf, type Excerpt } from './excerpts'
 import { mockState } from './mockState'
@@ -89,6 +90,39 @@ export function isGroups(value: unknown, windows: Window[], workIds: string[]): 
   return used.every(id => ids.has(id)) && new Set(used).size === used.length && works.every(({ workId, title, activityIds }) =>
     typeof title === 'string' && !!title.trim() && title.length <= 500 && activityIds.length > 0 &&
     (workId === null || workIds.includes(workId)))
+}
+
+/** AI가 나눈 결과보다 사용자가 정한 자리를 먼저 따른다. 기다리는 동안 합친 작업은 남은 작업으로 바꾼다. */
+export function arrange(groups: Group[], windows: Window[], store: Pick<WorkStore, 'placeOfWork' | 'resolveWork'>, realPath: (path?: string) => string | undefined): Group[] {
+  const result: Group[] = []
+  const byWork = new Map<string, Group>()
+  const add = (workId: string | null, group: Group, activityIds: string[]) => {
+    const own = new Set(activityIds)
+    const topics = Array.isArray(group.topics) ? (group.topics as { name?: unknown; activityIds?: unknown }[]).flatMap(topic =>
+      Array.isArray(topic?.activityIds) ? [{ name: topic.name, activityIds: topic.activityIds.filter(id => own.has(id as string)) }] : []) : []
+    const known = workId === null ? undefined : byWork.get(workId)
+    if (known) {
+      known.activityIds.push(...activityIds)
+      ;(known.topics as unknown[]).push(...topics)
+      return
+    }
+    const next: Group = { ...group, workId, activityIds: [...activityIds], topics }
+    result.push(next)
+    if (workId !== null) byWork.set(workId, next)
+  }
+  for (const group of groups) {
+    const target = group.workId === null ? null : store.resolveWork(group.workId)
+    const split = new Map<string | null, string[]>()
+    for (const id of group.activityIds) {
+      const { path, page, bundle, title } = windows.find(item => item.id === id)!
+      const real = realPath(path) ?? path
+      const keys = [...(real ? [placeKeys.file(real)] : []), ...(page ? [placeKeys.page(page)] : []), ...(real ? [] : [placeKeys.title(bundle, title)])]
+      const place = store.placeOfWork(keys) ?? target
+      split.set(place, [...(split.get(place) ?? []), id])
+    }
+    for (const [workId, activityIds] of split) add(workId, group, activityIds)
+  }
+  return result
 }
 
 /** 사용자가 쓰는 문서의 실제 경로. 문서가 아니거나 지웠으면 없다. */
@@ -185,7 +219,7 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
     const known = [
       ...store.getArchivedWorks().map(work => ({ ...work, archived: true })),
       ...store.getAllStates().map(({ workId, works, topics }) => ({ id: workId!, title: works.find(({ id }) => id === workId)!.title, topics, archived: false }))
-    ].filter(({ id }) => id !== mockState.workId).slice(-50).map(({ id, title, topics, archived }) =>
+    ].filter(({ id }) => id !== mockState.workId || store.isArranged(id)).slice(-50).map(({ id, title, topics, archived }) =>
       ({ id, title: redact(title), ...(topics?.length && { topics: topics.map(({ name }) => name) }), ...(archived && { archived }) }))
     const current = () => activity.generation() === started
     const excerpts = await readExcerpts(windows, store)
@@ -216,7 +250,7 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
     const keys = windowKeys(entries)
     const saved: string[] = []
     // 가장 최근까지 하던 일을 마지막에 저장해 첫 화면에서 선택되게 한다.
-    for (const { workId, title, activityIds, category, topics } of [...answer.body.works].reverse()) {
+    for (const { workId, title, activityIds, category, topics } of arrange(answer.body.works, windows, store, path => documentPath(home, path)).reverse()) {
       // 멈춘 작업의 활동은 버린다. 기다리는 동안 멈추거나 지운 작업도 마찬가지다.
       if (workId !== null && !isRecording(workId)) continue
       // 보관하기 전의 활동은 끝낸 일이라 버리고, 보관한 뒤에 다시 한 일은 새 작업으로 만든다.
