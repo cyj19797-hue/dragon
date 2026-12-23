@@ -53,6 +53,7 @@ export default function ArchiveBox({ groups, monthly, total, onOpen }: Props) {
         const outline = `M0 8Q0 0 8 0H${tab}q5 0 8-6l6-12q2-5 8-5h34q6 0 8 5l6 12q3 6 8 6H284q8 0 8 8v230H0Z`
         const name = folderName(key, monthly)
         const ink = index === 2 || index === 3 ? '#fff9df' : '#302d20'
+        const edge = `hsl(from ${colors[index]} h calc(s * .8) calc(l * .67))`
         return <g key={key} className="archive-folder" data-group={key} role="button" tabIndex={0}
           aria-label={`${name} ${items.length}건`} transform={`translate(${35 + 120 * depth} ${197 - 96 * depth}) skewY(8)`}
           onClick={() => onOpen(key)} onKeyDown={event => {
@@ -63,8 +64,8 @@ export default function ArchiveBox({ groups, monthly, total, onOpen }: Props) {
           }}>
           {/* 그림만 위로 올리고 마우스 영역은 원래 자리에 둬서 양방향으로 넘길 수 있게 한다. */}
           <path d={outline} fill="transparent" stroke="none" />
-          <g className="folder-paper" pointerEvents="none">
-            <path d={outline} transform="translate(3 1)" fill="#27291f" />
+          <g className="folder-paper" pointerEvents="none" stroke={edge}>
+            <path d={outline} transform="translate(3 1)" fill={edge} />
             <path d={outline} fill={colors[index]} />
             <path d={outline} fill="url(#paper)" stroke="none" />
             {monthly || !key
