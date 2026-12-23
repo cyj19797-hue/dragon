@@ -35,6 +35,17 @@ export interface Briefing extends Version {
   } | null
 }
 
+/** 하루 동안 이 작업에서 한 일. */
+export interface DayRecord {
+  /** 기기의 현지 날짜. 예: 2026-12-23 */
+  date: string
+  ms: number
+  /** 최근에 한 주제가 앞이다. 주제를 모르는 시간은 ms에만 들어간다. */
+  topics: { name: string; ms: number }[]
+  /** 그날 마지막으로 본 자료의 이름과 위치. 위치를 확인하지 못했으면 없다. */
+  last: { title: string; place?: string; at: number }
+}
+
 export interface WorkState extends Omit<Version, 'workId'> {
   works: { id: string; title: string }[]
   workId: string | null
@@ -45,6 +56,8 @@ export interface WorkState extends Omit<Version, 'workId'> {
   sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; ext?: string; /** 다시 열 수 있는 웹페이지인지. */ canOpen?: boolean; /** 작업 안의 세부 주제. 자동 기록에만 있다. */ topic?: string }[]
   /** 세부 주제와 그 주제에 쓴 시간. 최근에 한 것이 앞이다. */
   topics?: { name: string; minutes: number }[]
+  /** 날짜별 기록. 최근 날짜가 앞이다. 이 기능 전에 쌓인 시간은 날짜를 알 수 없어 넣지 않는다. */
+  days?: DayRecord[]
   tasks: Task[]
   answers: { questionId: string; sourceId: string }[]
   briefingAt: string | null

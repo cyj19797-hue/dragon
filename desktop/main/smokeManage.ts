@@ -26,7 +26,7 @@ async function summarize(dir: string, store: ReturnType<typeof openStore>, group
   let sent = ''
   const analyzed: string[] = []
   await createHandover({
-    activity, getStore: () => store, notify: () => {},
+    activity, getStore: () => store, notify: () => {}, retryDelays: [],
     group: async body => { sent = JSON.stringify(body); during(); return { body: { works: [group] } } },
     analyze: async id => { analyzed.push(id); return { error: { code: 'TIMEOUT', message: '' } } }
   }).run()

@@ -5,6 +5,7 @@ import Consent from './flows/Consent'
 import DeleteWork from './flows/DeleteWork'
 import type { Files } from './flows/FileButton'
 import Recap from './flows/Recap'
+import Days from './flows/Days'
 import Sources from './flows/Sources'
 import Tasks from './flows/Tasks'
 import { briefingOf, explain, formatTime, isStale, listItems } from './briefing'
@@ -276,6 +277,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
           {status}
           <div hidden={flow !== 'recap'}>
             {state.sources.length > 0 && <Recap {...props} />}
+            <Days state={state} />
             <Sources {...props} failedIds={failedIds} />
           </div>
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>

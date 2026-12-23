@@ -151,7 +151,7 @@ export async function checkContent(base: string) {
   const sent: string[] = []
   let during = () => {}
   const handover = createHandover({
-    activity, getStore: () => store, notify: () => {}, pdf, home,
+    activity, getStore: () => store, notify: () => {}, pdf, home, retryDelays: [],
     group: async body => {
       sent.push(JSON.stringify(body))
       during()

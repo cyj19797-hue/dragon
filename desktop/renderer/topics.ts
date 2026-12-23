@@ -19,3 +19,15 @@ export function formatSpent(minutes: number) {
   const hours = Math.floor(minutes / 60)
   return [hours && `${hours}시간`, minutes % 60 && `${minutes % 60}분`].filter(Boolean).join(' ')
 }
+
+/** 밀리초로 쌓은 시간을 분 단위로 적는다. */
+export function formatMs(ms: number) {
+  return formatSpent(Math.round(ms / 60_000)) || '1분 미만'
+}
+
+/** 2026-12-23을 12월 23일 (수)로 적는다. 올해가 아니면 연도를 붙인다. */
+export function dayLabel(date: string, year = new Date().getFullYear()) {
+  const [y, m, d] = date.split('-').map(Number)
+  const week = '일월화수목금토'[new Date(y, m - 1, d).getDay()]
+  return `${y === year ? '' : `${y}년 `}${m}월 ${d}일 (${week})`
+}

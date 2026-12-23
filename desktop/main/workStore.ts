@@ -4,8 +4,9 @@ import { basename, extname, join, parse } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { isCategory, type ArchiveItem, type Category } from '../shared/archive'
 import { withoutExcerpt } from '../shared/recent'
-import type { Briefing, Task, WorkState } from '../shared/state'
+import type { Briefing, DayRecord, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
+import { mergeDays } from './days'
 import { mockState } from './mockState'
 import { mockWorks } from './mockWorks'
 import type { Scroll } from './place'
@@ -136,6 +137,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     delete data.done
     delete data.seen
     delete data.summaryPending
+    delete data.countedUntil
     return { ...data, works: works.filter(work => !work.archivedAt).map(({ id, title }) => ({ id, title })), workId: id }
   }
 
@@ -317,7 +319,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   /** 자동 기록을 작업에 더한다. 작업이 없으면 만들고, 그 작업을 선택한 뒤 ID를 돌려준다. */
-  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt, category, pathTopics, topics: spent = [] }: {
+  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt, category, pathTopics, topics: spent = [], days = [], countedUntil }: {
     windows: { app: string; bundle: string; title: string; url?: string; topic?: string }[]
     paths: string[]
     docs?: { path: string; bundle: string; place?: Place; excerpt?: string[]; topic?: string }[]
@@ -329,6 +331,9 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     pathTopics?: Map<string, string>
     /** 이번에 한 세부 주제와 쓴 시간(분). 최근에 한 것이 뒤에 온다. */
     topics?: { name: string; minutes: number }[]
+    /** 이번에 한 일을 날짜별로 나눈 것과, 그 시간을 센 마지막 시각. */
+    days?: DayRecord[]
+    countedUntil?: number
   }): string {
     if (target === null) createWork(title)
     else selectWork(target)
@@ -437,6 +442,8 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       seen: [...(data.seen ?? []).filter(id => !touched.has(id)), ...touched].filter(id => kept.has(id)),
       // 분류와 같은 파일에 함께 남겨야 앱이 바로 꺼져도 요약할 작업을 다시 찾는다.
       summaryPending: true,
+      // 쓴 시간과 센 시각을 한 번에 저장해 같은 활동을 다시 분류해도 두 번 더하지 않는다.
+      ...(days.length && { days: mergeDays(data.days, days) }), ...(countedUntil && { countedUntil }),
       recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
     }
     write(dataFile(id), next)

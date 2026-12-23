@@ -1,15 +1,17 @@
 import { homedir } from 'node:os'
-import { extname, join, sep } from 'node:path'
+import { basename, extname, join, sep } from 'node:path'
 import { isCategory } from '../shared/archive'
 import type { AnalysisError, Briefing, Failure, OrganizeProgress } from '../shared/state'
 import type { Activity, Entry } from './activity'
+import { splitDays } from './days'
 import { excerptPage, excerptPdf, type Excerpt } from './excerpts'
 import { mockState } from './mockState'
 import type { PdfReader } from './pdfText'
-import { resolveDocument, type Place } from './places'
+import { describePlace, resolveDocument, type Place } from './places'
 import { isUserFile } from './recentFiles'
 import { redact } from './redact'
 import { fileExtensions } from './sourceFile'
+import { pageKeyOf } from './webAddress'
 import type { WorkStore } from './workStore'
 
 const minWindowMs = 5000
@@ -266,10 +268,16 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
       const used = windows.filter(({ id, to }) => activityIds.includes(id) && (!archivedAt || to > Date.parse(archivedAt)))
       if (!used.length) continue
       const topicById = topicsOf(topics)
+      // 저장한 뒤 정리 표시를 남기기 전에 꺼졌으면 같은 활동이 다시 온다. 이미 센 시간은 뺀다.
+      const counted = Math.max(archivedAt ? Date.parse(archivedAt) : 0, (workId !== null && !archivedAt && store.getWork(workId).data.countedUntil) || 0)
+      const usedKeys = new Set(used.map(({ key }) => key))
+      const parts = entries.flatMap((entry, index) => usedKeys.has(keys[index]) && entry.to > counted
+        ? [{ ...entry, key: keys[index], from: Math.max(entry.from, counted) }] : [])
       const spentBy = new Map<string, number>()
-      for (const { id, spent } of used) {
+      for (const { id, key } of used) {
         const name = topicById.get(id)
-        if (!name) continue
+        const spent = parts.reduce((sum, part) => part.key === key ? sum + part.to - part.from : sum, 0)
+        if (!name || !spent) continue
         const before = spentBy.get(name) ?? 0
         // 최근에 한 주제가 뒤로 가게 다시 넣는다.
         spentBy.delete(name)
@@ -304,11 +312,22 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
         const item = byWindow.get(keys[index])
         return item && latest - to <= recentMs ? [item] : []
       })
+      const lastPart = new Map(parts.map(part => [part.key, part]))
+      const days = splitDays(parts.map(part => {
+        const { key, title, place, page, url, from, to } = part
+        const { path, topic } = byWindow.get(key)!
+        // 웹의 위치는 마지막 것만 알고 있어 그 페이지를 마지막으로 본 구간에만 쓴다.
+        const id = page ?? (url && pageKeyOf(url))
+        const scroll = id && lastPart.get(key) === part ? activity.placeOf(id) : undefined
+        const where = place ? describePlace(place) : scroll?.y ? `페이지의 약 ${Math.min(100, Math.round(scroll.y / scroll.height * 100))}% 지점` : undefined
+        return { key, from, to, topic, title: path ? basename(path).normalize('NFC') : title, place: where }
+      }))
       saved.unshift(store.addActivity(archivedAt ? null : workId, title, {
         windows: others.map(({ id, app, bundle, title, url }) => ({ app, bundle, title, url, topic: topicById.get(id) })), paths: [...new Set(paths)], docs: [...docs.values()], web,
         recent, lastActiveAt: new Date(latest).toISOString(), ...(isCategory(category) && { category }),
         pathTopics: new Map(used.flatMap(({ id, path }) => path && topicById.has(id) ? [[path, topicById.get(id)!]] : [])),
-        topics: [...spentBy].map(([name, spent]) => ({ name, minutes: Math.round(spent / 60_000) }))
+        topics: [...spentBy].map(([name, spent]) => ({ name, minutes: Math.round(spent / 60_000) })),
+        days, countedUntil: until
       }))
     }
     activity.handled(until)

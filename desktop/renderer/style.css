@@ -531,6 +531,14 @@ summary:hover::before { border-color: var(--ink); }
 /* 요약 카드(흰 바탕)보다 한 단계 낮게 보이도록 바탕을 옅게 하고 제목을 14px로 둔다. */
 /* 위아래 여백을 같게 보이도록 아래는 발췌의 줄 간격(약 2px)만큼 덜 준다. */
 .sources li { padding: var(--card); padding-bottom: calc(var(--gap-block) - 2px); background: var(--surface-weak); border: 1px solid var(--line); border-radius: 9px; }
+.days li + li { margin-top: var(--gap-block); }
+.days h4 { display: flex; align-items: baseline; gap: var(--gap-item); font-size: var(--text-body); font-weight: 600; }
+.days h4 small, .days .last { color: var(--soft); font-size: var(--text-small); }
+.days h4 small { font-weight: 500; }
+.days .last b { font-weight: 500; }
+.days li > h4, .days li > p { margin: 0; }
+.days li > p { margin-top: 4px; overflow-wrap: anywhere; }
+.days > button { margin-top: var(--gap-block); }
 .topic + .topic { margin-top: var(--gap-block); }
 .topic h4 { display: flex; align-items: baseline; gap: var(--gap-item); margin-bottom: var(--gap-title); font-size: var(--text-body); font-weight: 600; }
 .topic h4 small { color: var(--soft); font-size: var(--text-small); font-weight: 500; }

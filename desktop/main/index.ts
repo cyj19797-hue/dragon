@@ -16,6 +16,7 @@ import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
 import { checkAnalysis } from './smokeAnalysis'
 import { checkActivity } from './smokeActivity'
+import { checkDays } from './smokeDays'
 import { checkRecovery } from './smokeRecovery'
 import { checkBackground } from './smokeBackground'
 import { checkContent } from './smokeContent'
@@ -374,8 +375,9 @@ async function openWindow() {
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
     await checkRecovery(dirname(dataDir))
+    await checkDays(dirname(dataDir))
     await checkContent(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, work list, pins, analyze, storage, activity, recovery, content, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, work list, pins, analyze, storage, activity, recovery, days, content, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
