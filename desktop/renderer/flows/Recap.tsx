@@ -2,7 +2,7 @@ import type { FlowProps } from '../Handover'
 import { briefingOf, listItems } from '../briefing'
 import { Refs } from './Evidence'
 
-export default function Recap({ state, run, open, go, show, ask, running }: FlowProps) {
+export default function Recap({ state, run, go, show, ask, running }: FlowProps) {
   const briefing = briefingOf(state)
   if (!briefing) return <>
     <p>아직 이 작업의 요약이 없어요. 자료를 확인하고 보내면 어디까지 했는지 정리해 드려요.</p>
@@ -42,10 +42,7 @@ export default function Recap({ state, run, open, go, show, ask, running }: Flow
       <p className="first">{first.action}</p>
       {first.reason && <p className="why">{first.reason}</p>}
       <Refs ids={first.sourceIds} sources={state.sources} show={show} />
-      <div className="row">
-        {first.sourceIds.length > 0 && <button className="primary" onClick={() => open(first.sourceIds)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>}
-        <button className="text" onClick={() => go('tasks')}>{rest.length ? `남은 할 일 ${rest.length}개 더 보기` : '체크리스트 보기'}</button>
-      </div>
+      <button className="text" onClick={() => go('tasks')}>{rest.length ? `남은 할 일 ${rest.length}개 더 보기` : '체크리스트 보기'}</button>
     </div>}
   </>
 }

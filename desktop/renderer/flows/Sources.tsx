@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { IeoonApi, Source } from '../bridge'
 import type { FlowProps } from '../Handover'
 import { briefingOf, listItems } from '../briefing'
-import { Kind } from './Evidence'
+import { SourceName } from './Evidence'
 import FileButton from './FileButton'
 import Suggestions from './Suggestions'
 
@@ -34,8 +34,7 @@ function Card({ source, lead, failed, onOpen }: { source: Source; lead: boolean;
   const { id, kind, title, evidence } = source
   return <li id={`source-${id}`} tabIndex={-1}>
     <div className="source-title">
-      <Kind kind={kind} />
-      <b>{title}</b>
+      <SourceName kind={kind}><b>{title}</b></SourceName>
       {lead && <small className="kind lead">먼저 할 일</small>}
       {/* 웹 자료는 Main이 아직 주소를 저장하지 않아 열 수 없다. */}
       {kind === 'file' && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">↗</button>}

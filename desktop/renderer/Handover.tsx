@@ -249,6 +249,11 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         {state.paused ? '기록 멈춤' : '기록 중'}
         {state.updatedAt && <> · <time dateTime={state.updatedAt} title="마지막 저장">{formatTime(state.updatedAt)}</time></>}
       </p>
+      {first && <div className="side-next">
+        <b>먼저 할 일</b>
+        <p>{first.action}</p>
+        {first.sourceIds.length > 0 && <button className="primary main" onClick={() => void open(first.sourceIds)}>이어하기 · 자료 {first.sourceIds.length}개 ↗</button>}
+      </div>}
       <p className="meta">
         {state.mode === 'mock' && '예시 데이터 · '}
         {briefing && state.briefingAt ? <><time dateTime={state.briefingAt}>{formatTime(state.briefingAt)}</time>에 만든 요약</> : '아직 요약이 없어요'}
