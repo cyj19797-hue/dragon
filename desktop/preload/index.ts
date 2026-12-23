@@ -8,6 +8,8 @@ const api = {
   getAllStates: (): Promise<WorkState[]> => ipcRenderer.invoke('state:all'),
   createWork: (title: string): Promise<WorkState> => ipcRenderer.invoke('work:create', title),
   selectWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:select', workId),
+  /** 이 작업의 기록만 멈추거나 재개한다. */
+  setPaused: (workId: string, paused: boolean): Promise<WorkState> => ipcRenderer.invoke('work:pause', workId, paused),
   selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),
   suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
   addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),

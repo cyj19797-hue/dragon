@@ -152,6 +152,27 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return work
   }
 
+  /** 이 작업의 기록만 멈추거나 재개한다. 멈춘 동안 바뀐 내용은 재개해도 가져오지 않는다. */
+  function setPaused(target: unknown, paused: unknown): WorkState {
+    if (typeof paused !== 'boolean') throw new Error('기록 설정이 올바르지 않아요.')
+    const { id, data } = requireWork(target)
+    if (data.paused === paused) return getState()
+    const next: WorkData = { ...data, paused }
+    if (!paused && data.files) {
+      // 지금 내용을 새 기준으로 삼아 다음 변경부터 기록한다.
+      next.files = data.files.map(file => {
+        try {
+          return { ...file, lines: hashLines(readSourceFile(file.path, true).text) }
+        } catch {
+          return file
+        }
+      })
+    }
+    write(dataFile(id), next)
+    dataById.set(id, next)
+    return getState()
+  }
+
   /** 등록된 파일의 실제 경로다. Main 밖으로 보내지 않는다. */
   function getFiles(target: unknown) {
     return requireWork(target).data.files ?? []
@@ -314,7 +335,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, getAllStates, createWork, selectWork, requireRecording, getFiles, getApps, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { getState, getAllStates, createWork, selectWork, setPaused, requireRecording, getFiles, getApps, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

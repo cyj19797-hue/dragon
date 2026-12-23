@@ -74,8 +74,16 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     }
     notify()
     const store = getStore()
-    // 멈춘 작업과 처음부터 들어 있는 예시 작업에는 실제 기록을 넣지 않는다.
-    const known = store.getAllStates().filter(({ workId, paused }) => !paused && workId !== mockState.workId).slice(-50)
+    const isRecording = (id: string) => {
+      try {
+        return !store.getWork(id).data.paused
+      } catch {
+        return false
+      }
+    }
+    // 처음부터 들어 있는 예시 작업에는 실제 기록을 넣지 않는다.
+    // 멈춘 작업은 함께 알려 준다. 빼면 그 작업의 활동이 새 작업으로 다시 만들어진다.
+    const known = store.getAllStates().filter(({ workId }) => workId !== mockState.workId).slice(-50)
       .map(({ workId, works }) => ({ id: workId!, title: redact(works.find(({ id }) => id === workId)!.title) }))
     const answer = await group({
       activities: windows.map(({ id, app, title, spent }) => ({ id, app, title, minutes: Math.round(spent / 60_000) })), works: known
@@ -90,6 +98,8 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     const saved: string[] = []
     // 가장 최근까지 하던 일을 마지막에 저장해 첫 화면에서 선택되게 한다.
     for (const { workId, title, activityIds } of [...answer.body.works].reverse()) {
+      // 멈춘 작업의 활동은 버린다. 기다리는 동안 멈추거나 지운 작업도 마찬가지다.
+      if (workId !== null && !isRecording(workId)) continue
       const used = windows.filter(({ id }) => activityIds.includes(id))
       const paths = used.flatMap(({ path }) =>
         path && isUserFile(home, path) && fileExtensions.includes(extname(path).slice(1).toLowerCase()) ? [path] : [])
@@ -102,6 +112,7 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     notify()
     for (const id of saved) {
       if (activity.generation() !== started) return
+      if (!isRecording(id)) continue
       const result = await analyze(id)
       if ('error' in result) error = result.error.message
       notify()
