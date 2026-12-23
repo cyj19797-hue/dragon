@@ -1,11 +1,11 @@
 import type { BrowserWindow } from 'electron'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createActivity, type Sample } from './activity'
 import { createAnalysis } from './analysis'
 import { isExcluded, readExclusions, siteOf } from './exclusions'
 import { createHandover } from './handover'
-import { openStore } from './workStore'
+import { evidenceHashes, openStore } from './workStore'
 
 function assert(ok: boolean, message: string): asserts ok {
   if (!ok) throw new Error(message)
@@ -30,10 +30,124 @@ function checkRules(dir: string) {
   ] as const) assert(isExcluded(rules, target) === expected, `Unexpected exclusion: ${JSON.stringify(target)}`)
 }
 
+/** 여러 자료가 한 작업에 섞였을 때 제외한 것만 빠지는지 확인한다. */
+async function checkMixed(base: string) {
+  const home = join(base, 'mixed')
+  for (const name of ['비밀', '공개']) mkdirSync(join(home, name), { recursive: true })
+  const at = (name: string) => join(home, name)
+  const [secret, open, draft] = [at('비밀/일기.md'), at('공개/계획.md'), at('공개/초안.md')]
+  for (const path of [secret, open, draft]) writeFileSync(path, '처음 내용')
+  let time = Date.now() - 60 * 60_000
+  let front: Sample | null = null
+  const store = openStore(at('store'), undefined, target => activity.excludes(target))
+  const activity = createActivity({ file: at('activity.json'), sample: async () => front, idle: () => 0, now: () => time, beforeResume: () => store.skipChanges() })
+  const use = async (sample: Sample, seconds = 40) => {
+    front = sample
+    for (let passed = 0; passed < seconds; passed += 5) {
+      time += 5000
+      await activity.tick()
+    }
+  }
+  const edit = (path: string, title: string): Sample => ({ app: 'Code', bundle: 'win.code', title, path })
+  let target: string | null = null
+  let sent = ''
+  const handover = createHandover({
+    activity, home, getStore: () => store, notify: () => {}, retryDelays: [],
+    group: async body => {
+      sent = JSON.stringify(body)
+      const { activities } = body as { activities: { id: string }[] }
+      return { body: { works: [{ workId: target, title: '섞인 작업', activityIds: activities.map(({ id }) => id), topics: [{ name: '메모', activityIds: activities.map(({ id }) => id) }] }] } }
+    },
+    analyze: async () => ({ error: { code: 'TIMEOUT', message: '' } })
+  })
+  const analysis = createAnalysis(() => store, () => ({ url: '', token: '' }), () => true, () => activity.exclusions())
+  const payload = (id: string) => {
+    const hidden = store.hiddenSources(id)
+    return JSON.stringify(analysis.preview(id, store.getWork(id).data.sources.map(source => source.id).filter(source => !hidden.has(source))).payload)
+  }
+  activity.consent()
+
+  // 정리하기 전에 본 파일을 멈춘 동안 고쳤으면 그 내용은 가져오지 않는다.
+  await use(edit(draft, '초안.md - Code'))
+  await use(edit(secret, '일기.md - Code'))
+  await use(edit(open, '계획.md - Code'))
+  await use(page('영상 제목', 'https://youtube.com/a'))
+  await use(page('여행 지도', 'https://example.org/b'))
+  activity.setPaused(true)
+  writeFileSync(draft, '멈춘 동안 쓴 비밀')
+  utimesSync(draft, new Date(time + 60_000), new Date(time + 60_000))
+  for (const path of [secret, open]) utimesSync(path, new Date(time - 60 * 60_000), new Date(time - 60 * 60_000))
+  time += 5 * 60_000
+  activity.setPaused(false)
+  await handover.run(true)
+  const id = store.getState().workId!
+  target = id
+  const titles = store.getState().sources.map(({ evidence }) => evidence)
+  assert(titles.includes('초안') && !titles.join().includes('멈춘 동안') && titles.join().includes('처음 내용'), `Paused edit was read: ${titles}`)
+
+  // 폴더와 사이트를 제외하면 여러 창을 모은 앱 자료에서도 그 제목만 빠진다.
+  const before = analysis.preview(id, store.getState().sources.map(source => source.id))
+  activity.exclude('folders', at('비밀'))
+  const late = await analysis.analyze(before.previewId)
+  assert('error' in late && late.error.code === 'OUTDATED', 'Preview from before the exclusion was sent')
+  store.outdateHidden()
+  activity.exclude('sites', 'youtube.com')
+  store.outdateHidden()
+  assert(!/일기|영상 제목/.test(payload(id)) && payload(id).includes('계획.md - Code') && payload(id).includes('여행 지도'), 'Excluded title was sent')
+
+  // 제외한 자료에서 끝낸 할 일은 새 요약에서 빠진 뒤에도 보내지 않고, 다른 자료의 할 일은 보낸다.
+  const sourceOf = (path: string) => store.getState().sources.find(source => source.id === store.getFiles(id).find(file => file.path === path)?.id)!
+  const task = (key: string, path: string) => ({ key, action: `${key} 할 일`, status: 'done' as const, evidenceHash: evidenceHashes(sourceOf(path).id, sourceOf(path).evidence)[0], userEdited: false })
+  store.getWork(id).data.tasks.push(task('숨김', secret), task('공개', open))
+  assert(!payload(id).includes('숨김 할 일') && payload(id).includes('공개 할 일'), 'Task from an excluded source was sent')
+  const link = (path: string, text: string) => ({ text, sourceIds: [sourceOf(path).id] })
+  const { revision, tasksRevision } = store.getWork(id).data
+  store.saveBriefing({ workId: id, revision, tasksRevision, summary: [link(secret, '숨길 요약'), link(open, '보낼 요약')], suggestions: [], question: null }, 'mock')
+  assert(store.getUncategorized().find(work => work.id === id)?.summary === '보낼 요약', 'Excluded summary was shared')
+
+  // 파일을 연 앱을 제외하면 자동으로 찾은 파일도 읽거나 보내지 않고, 직접 고른 파일은 남는다.
+  store.addFiles(id, [open])
+  activity.exclude('apps', { bundle: 'win.code', name: 'Code' })
+  store.outdateHidden()
+  assert(store.watchedPaths().join() === open && !payload(id).includes('초안'), 'File from an excluded app was read')
+  assert(!activity.apps().some(({ name }) => name === 'Code'), 'Excluded app stayed in the log')
+
+  // 다시 시작할 때 읽지 못한 파일은 나중에 읽혀도 멈춘 동안의 변경을 기록하지 않는다.
+  activity.setPaused(true)
+  writeFileSync(open, '잠긴 동안 고침')
+  renameSync(open, `${open}.locked`)
+  activity.setPaused(false)
+  renameSync(`${open}.locked`, open)
+  assert(!store.refreshFiles() && !sourceOf(open).evidence.includes('잠긴'), 'Change behind a lock was recorded')
+  writeFileSync(open, '다시 시작한 뒤 고침')
+  assert(store.refreshFiles() && sourceOf(open).evidence.includes('다시 시작한 뒤'), 'Later change was missed')
+
+  // 모든 자료를 제외한 작업은 분류 요청에 이름과 주제도 넣지 않는다.
+  activity.exclude('apps', { bundle: chrome, name: 'Chrome' })
+  activity.exclude('folders', at('공개'))
+  await use({ app: '메모장', bundle: 'win.notepad', title: '장보기' }, 90)
+  target = null
+  await handover.run(true)
+  assert(sent.includes('장보기') && !sent.includes('섞인 작업'), 'Excluded work was shared')
+  assert(store.getUncategorized().every(work => work.id !== id || work.summary === ''), 'Excluded work was categorized')
+
+  // 크롬을 제외하면 확장이 보낸 본문과 위치도 받지 않는다.
+  activity.setContent(true)
+  activity.addOrigins([], true)
+  assert(!activity.addPage({ id: 'p', origin: 'https://example.org', title: '글', excerpt: '본문' }), 'Page from excluded Chrome was saved')
+
+  // 작업만 지울 때 아직 정리하지 않은 활동은 이름이 같아도 남고, 정리한 활동은 모두 없어진다.
+  await use({ app: '메모장', bundle: 'win.notepad', title: '장보기' })
+  activity.forgetHandled()
+  store.deleteAll()
+  assert(activity.pending().length === 1 && activity.status().count === 1, 'Unsorted activity was erased')
+}
+
 /** 제외 목록, 시간제 일시정지, 삭제 범위를 확인한다. */
 export async function checkPrivacy(win: BrowserWindow, base: string, reopen: () => Promise<void>) {
   const dir = realpathSync.native(mkdtempSync(join(base, 'privacy-')))
   checkRules(dir)
+  await checkMixed(dir)
   const home = join(dir, 'home')
   for (const name of ['비밀', '공개']) mkdirSync(join(home, name), { recursive: true })
   const secret = join(home, '비밀', '일기.pdf')
@@ -139,7 +253,7 @@ export async function checkPrivacy(win: BrowserWindow, base: string, reopen: () 
   activity.exclude('folders', join(home, '비밀'))
   writeFileSync(note, '제외한 동안')
   assert(!store.refreshFiles() && !store.watchedPaths().length, 'Excluded file was read')
-  store.skipChanges(path => activity.excludes({ path }))
+  store.skipChanges(target => activity.excludes(target))
   activity.include('folders', join(home, '비밀'))
   assert(!store.refreshFiles() && evidence() === '처음', 'Change during exclusion was recorded')
 

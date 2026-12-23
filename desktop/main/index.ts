@@ -84,7 +84,7 @@ function refresh(paths?: string[]) {
 // 인증 창을 만들기 전까지는 개발용 환경 변수로만 서버를 정한다.
 const analysis = createAnalysis(getStore, () => ({
   url: process.env.IEOON_SERVER_URL ?? 'http://127.0.0.1:8000', token: process.env.IEOON_ACCESS_TOKEN ?? ''
-}), () => activity.status().content)
+}), () => activity.status().content, () => activity.exclusions())
 
 const canReadWindows = process.platform === 'darwin' || process.platform === 'win32'
 // Windows는 창 제목을 읽는 데 따로 권한이 필요 없다.
@@ -628,7 +628,10 @@ async function main() {
     const { apps, sites, folders } = activity.exclusions()
     if (kind === 'apps') {
       const app = apps.find(({ bundle }) => bundle === id)
-      if (app) activity.include('apps', app)
+      if (app) {
+        getStore().skipChanges(target => activity.excludes(target))
+        activity.include('apps', app)
+      }
     } else if (kind === 'sites') {
       const site = sites.find(item => item === id)
       if (site) activity.include('sites', site)
@@ -636,7 +639,7 @@ async function main() {
       const folder = folders.find(path => folderId(path) === id)
       // 제외한 동안 고친 내용은 해제해도 가져오지 않는다.
       if (folder) {
-        getStore().skipChanges(path => activity.excludes({ path }))
+        getStore().skipChanges(target => activity.excludes(target))
         activity.include('folders', folder)
       }
     } else throw new Error('Unknown exclusion')
@@ -649,10 +652,7 @@ async function main() {
     if (!Array.isArray(scopes) || !scopes.length || !scopes.every(scope => known.includes(scope))) throw new Error('지울 정보를 골라 주세요.')
     const works = getStore()
     // 정리 중이면 늦은 결과가 지운 내용을 되살리지 않게 먼저 기록 쪽을 비운다. 비울 때마다 진행 중인 정리가 무효가 된다.
-    if (scopes.includes('works')) {
-      const ids = works.listWorks()
-      activity.forget(ids.flatMap(id => works.getWindows(id)), ids.flatMap(id => works.getDocs(id).map(({ path }) => path)), ids.flatMap(id => works.getWeb(id).map(({ page }) => page)))
-    }
+    if (scopes.includes('works')) activity.forgetHandled()
     if (scopes.includes('activity')) activity.clear()
     if (scopes.includes('excerpts')) activity.clearPages()
     pdf.clear()

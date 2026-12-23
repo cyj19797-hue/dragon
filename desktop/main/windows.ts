@@ -177,7 +177,7 @@ function Test-Open($h, $title, $sites) {
   $address = Read-Value $box
   if (-not $address) { return $false }
   if ($address -notmatch '^(?:file:///)?[a-z]:/') {
-    $site = (($address -replace '^[a-z][a-z0-9+.\\-]*://', '') -split '[/?#]')[0] -replace '^.*@', '' -replace ':\\d+$', ''
+    $site = (($address -replace '^[a-z][a-z0-9+.\\-]*://', '') -split '[/?#]')[0] -replace '^.*@', '' -replace ':\\d+$', '' -replace '\\.$', ''
     foreach ($item in $sites) {
       if ($site -eq $item -or $site.EndsWith(".$item", [StringComparison]::OrdinalIgnoreCase)) { $script:blocked["$h|$title"] = $true; return $false }
     }

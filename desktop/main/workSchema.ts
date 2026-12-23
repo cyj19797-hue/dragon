@@ -5,9 +5,9 @@ import { isPlace, type Place } from './places'
 
 export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   /** 파일 자료의 실제 경로와 줄별 지문. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
-  files?: { id: string; path: string; lines?: string[] }[]
+  files?: { id: string; path: string; lines?: string[]; /** 자동으로 찾은 파일을 연 앱. */ bundle?: string; /** 다음에 읽는 내용은 변경으로 보지 않고 기준으로만 삼는다. */ skip?: boolean }[]
   /** 앱 자료를 다시 열 때 쓰는 앱 식별자와 브라우저에서 마지막으로 본 주소. 화면에는 보내지 않는다. */
-  apps?: { id: string; bundle: string; url?: string }[]
+  apps?: { id: string; bundle: string; url?: string; /** 창 제목마다 어느 파일과 주소에서 왔는지. */ from?: { title: string; path?: string; url?: string }[] }[]
   /** 내용을 읽지 않는 문서의 실제 경로, 쓰던 앱, 마지막 위치. */
   docs?: { id: string; path: string; bundle: string; place?: Place; excerptAt?: number }[]
   /** 확장이 읽은 웹페이지의 식별값과 주소. 화면에는 보내지 않는다. */
@@ -72,8 +72,8 @@ const checkData = shape({
   days: optional(list(shape({
     date: isText, ms: isCount, topics: list(shape({ name: isText, ms: isCount })), last: optional(shape({ title: isText, place: optional(isText), at: isCount }))
   }))),
-  files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
-  apps: optional(list(shape({ id: isText, bundle: isText, url: optional(isText) }))),
+  files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)), bundle: optional(isText), skip: optional(isFlag) }))),
+  apps: optional(list(shape({ id: isText, bundle: isText, url: optional(isText), from: optional(list(shape({ title: isText, path: optional(isText), url: optional(isText) }))) }))),
   docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace), excerptAt: optional(isCount) }))),
   web: optional(list(shape({ id: isText, page: isText, origin: isText, bundle: isText, url: optional(isText), scroll: optional(isScroll), excerptAt: optional(isCount) }))), lastActiveAt: optional(isText),
   done: optional(list(shape({ key: isText, evidenceHash: isText, action: isText, at: isText }))),

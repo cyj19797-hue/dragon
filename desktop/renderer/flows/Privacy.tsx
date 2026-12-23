@@ -47,7 +47,7 @@ export function Exclusions({ status, update }: Props) {
       </select>}
       <button onClick={() => void update(() => native.exclude('folders'))}>폴더 제외</button>
     </div>
-    <p className="why">제외하면 7일 동안 두는 활동 기록에서 해당 항목도 지워요. 이미 만든 작업과 요약은 남지만, 그 안의 제외한 자료는 다음 분석부터 보내지 않아요.
+    <p className="why">제외하면 7일 동안 두는 활동 기록과 작업의 앱 자료에서 해당 창 제목도 지워요. 이미 만든 작업과 요약은 남지만, 그 안의 제외한 자료는 다음 분석부터 보내지 않아요.
       {excluded.sites.length > 0 && ' 사이트를 제외한 동안에는 주소를 확인할 수 없는 브라우저 화면도 기록하지 않아요. 제외하기 전에 주소 없이 남은 창 제목은 사이트를 알 수 없으니, 걱정되면 아래에서 활동 기록을 지워 주세요.'}
       {excluded.folders.length > 0 && ' 앱이 파일 위치를 알려 주지 않으면 제외한 폴더의 파일도 창 제목이 남을 수 있어요.'}</p>
   </section>
@@ -55,7 +55,7 @@ export function Exclusions({ status, update }: Props) {
 
 const SCOPES: Record<EraseScope, { label: string; gone: string; kept: string }> = {
   activity: { label: '활동 기록', gone: '최근 7일의 앱 이름, 창 제목, 파일 위치와 확장에서 읽어 둔 웹 본문', kept: '활동 기록(앱 이름, 창 제목, 파일 위치)' },
-  works: { label: '저장된 작업과 요약', gone: '보관함을 포함한 모든 작업의 이름, 자료 목록, 요약, 할 일, 날짜별 기록과 그 작업에 묶인 활동 기록', kept: '작업 이름, 자료 목록, 요약, 할 일, 날짜별 기록과 보관함' },
+  works: { label: '저장된 작업과 요약', gone: '보관함을 포함한 모든 작업의 이름, 자료 목록, 요약, 할 일, 날짜별 기록, 작업에 든 본문 발췌와 이미 정리한 활동 기록', kept: '작업 이름, 자료 목록, 요약, 할 일, 날짜별 기록과 보관함' },
   excerpts: { label: '본문 발췌', gone: 'PDF와 웹페이지에서 읽어 둔 글', kept: 'PDF와 웹페이지에서 읽어 둔 글' }
 }
 
@@ -85,7 +85,9 @@ export function Erase({ status, update }: Props) {
       <p><b>남아요</b></p>
       <ul>
         <li>내 PC의 원본 파일과 기록 설정(동의, 제외 목록)</li>
-        {kept.map(scope => <li key={scope}>{SCOPES[scope].kept}</li>)}
+        {kept.map(scope => <li key={scope}>{scope === 'activity' && scopes.includes('works') ? '아직 정리하지 않은 활동 기록'
+          : scope === 'excerpts' && scopes.includes('works') ? '아직 정리하지 않은 활동의 웹 본문'
+            : scope === 'excerpts' && scopes.includes('activity') ? '작업에 든 PDF와 웹 본문 발췌' : SCOPES[scope].kept}</li>)}
         {!scopes.includes('works') && <li>이미 만든 요약 문장과 직접 등록한 파일의 발췌는 작업에 남아요.</li>}
         {scopes.includes('works') && !scopes.includes('activity') && <li>아직 정리하지 않은 활동은 다음 정리 때 새 작업이 될 수 있어요.</li>}
         <li>이미 AI 서버로 보낸 내용은 여기서 지울 수 없어요.</li>

@@ -40,6 +40,9 @@ function identity(data: WorkData, { id, kind, topic }: Source) {
 const trailOf = (data: WorkData) => (data.recent ?? []).map(({ sourceId, line }) =>
   ({ sourceId, text: data.sources.find(({ id }) => id === sourceId)?.evidence.split('\n')[line - 1] }))
 
+/** 자료의 줄이 바뀐 뒤 최근 흐름이 같은 줄을 가리키게 한다. */
+export const relocate = (next: WorkData, before: WorkData) => locate(next, trailOf(before))
+
 function locate(data: WorkData, trail: ReturnType<typeof trailOf>) {
   const recent: NonNullable<WorkData['recent']> = []
   for (const { sourceId, text } of trail) {
@@ -118,8 +121,10 @@ function combine(target: Work, incoming: Work, hashes: EditOptions['hashes']) {
       const item = from[name]?.find(detail => detail.id === source.id)
       if (!item) continue
       const before = next[name]?.find(detail => detail.id === id)
-      if (before && !newer) continue
-      next[name] = [...(next[name] ?? []).filter(detail => detail.id !== id), { ...item, id }] as never
+      const latest = before && !newer ? before : { ...item, id }
+      // 창 제목마다 어느 파일과 주소에서 왔는지는 양쪽 것을 모두 남긴다.
+      const origins = [before, item].flatMap(detail => detail && 'from' in detail ? detail.from ?? [] : [])
+      next[name] = [...(next[name] ?? []).filter(detail => detail.id !== id), { ...latest, ...(origins.length && { from: origins }) }] as never
     }
   }
   const mapped = (id: string) => ids.get(id) ?? id
@@ -133,9 +138,13 @@ function combine(target: Work, incoming: Work, hashes: EditOptions['hashes']) {
   const toBriefing = to.briefing?.workId === target.id ? to.briefing : null
   const fromBriefing = from.briefing?.workId === incoming.id ? from.briefing : null
   const own = new Map([...to.tasks, ...(toBriefing?.suggestions ?? [])].map(({ key, evidenceHash }) => [key, evidenceHash]))
+  // 같은 자료의 같은 줄에서 나온 할 일은 key가 달라도 같은 일이다. 한쪽에서 끝냈으면 끝낸 일로 합친다.
+  const byHash = new Map([...own].map(([key, evidenceHash]) => [evidenceHash, key]))
   const keys = new Map<string, string>()
   for (const { key, evidenceHash } of [...from.tasks, ...(fromBriefing?.suggestions ?? [])]) {
-    if (own.has(key) && own.get(key) !== rehash(evidenceHash) && !keys.has(key)) keys.set(key, crypto.randomUUID())
+    const twin = byHash.get(rehash(evidenceHash))
+    if (twin !== undefined) keys.set(key, twin)
+    else if (own.has(key) && !keys.has(key)) keys.set(key, crypto.randomUUID())
   }
   const renamed = <T extends { key: string; evidenceHash: string }>(item: T): T =>
     ({ ...item, key: keys.get(item.key) ?? item.key, evidenceHash: rehash(item.evidenceHash) })
@@ -239,7 +248,10 @@ export function moveSources(from: Work, sourceIds: string[], to: Work, { now, ha
   const briefing = data.briefing?.workId === from.id ? data.briefing : null
   const goes = (item: { sourceIds: string[] }) => item.sourceIds.length > 0 && item.sourceIds.every(id => moving.has(id))
   const suggestions = briefing?.suggestions.filter(goes) ?? []
-  const keys = new Set(suggestions.map(({ key }) => key))
+  // 다시 요약하면 끝낸 할 일은 제안에서 빠진다. 그때는 근거 지문으로 옮기는 자료의 할 일인지 찾는다.
+  const linked = new Set(briefing?.suggestions.map(({ key }) => key))
+  const evidence = new Set(hashes ? data.sources.filter(({ id }) => moving.has(id)).flatMap(source => hashes(source.id, source.evidence)) : [])
+  const keys = new Set([...suggestions, ...[...data.tasks, ...(data.done ?? [])].filter(item => !linked.has(item.key) && evidence.has(item.evidenceHash))].map(({ key }) => key))
   // 사용 시간은 자료가 아니라 주제마다 있어, 그 주제의 자료가 모두 갈 때만 옮긴다.
   const stay = data.sources.filter(({ id }) => !moving.has(id))
   const leaving = new Set(data.sources.filter(({ id, topic }) => moving.has(id) && !stay.some(source => source.topic === topic)).map(({ topic }) => topic))

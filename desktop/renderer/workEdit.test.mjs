@@ -122,3 +122,22 @@ test('날짜별 기록은 합치면 더하고, 옮기면 그 주제의 시간만
   const total = days => days.reduce((sum, { ms }) => sum + ms, 0)
   assert.equal(total(moved.from.days) + total(moved.to.days), total(a.data.days) + total(b.data.days))
 })
+
+test('같은 줄의 할 일은 합치면 하나가 되고, 옮기면 끝낸 기록도 따라간다', () => {
+  const hashes = (id, evidence) => [`${id}:${evidence}`]
+  const work = (id, status) => ({ id, data: {
+    revision: 0, tasksRevision: 0, paused: false, origins: [], updatedAt: null, answers: [], briefing: null, briefingAt: null, mode: null,
+    sources: [{ id: `${id}1`, kind: 'file', title: '계획', evidence: '표 사기' }, { id: `${id}2`, kind: 'file', title: '메모', evidence: id }],
+    files: [{ id: `${id}1`, path: '/계획.md' }, { id: `${id}2`, path: `/${id}.md` }],
+    tasks: [{ key: `${id}-key`, action: '표 사기', status, evidenceHash: `${id}1:표 사기`, userEdited: false }],
+    ...(status === 'done' && { done: [{ key: `${id}-key`, evidenceHash: `${id}1:표 사기`, action: '표 사기', at: '2026-12-22T00:00:00.000Z' }] })
+  } })
+  const now = '2026-12-23T00:00:00.000Z'
+  for (const [keep, remove] of [[work('a', 'open'), work('b', 'done')], [work('a', 'done'), work('b', 'open')]]) {
+    const { data } = mergeWorks(keep, remove, { now, hashes })
+    assert.deepEqual(data.tasks.map(({ key, status }) => [key, status]), [['a-key', 'done']])
+  }
+  const empty = { id: 'c', data: { ...work('c', 'open').data, sources: [], files: [], tasks: [] } }
+  const moved = moveSources(work('b', 'done'), ['b1'], empty, { now, hashes })
+  assert.deepEqual([moved.from.tasks.length, moved.from.done.length, moved.to.tasks[0].status, moved.to.done.length], [0, 0, 'done', 1])
+})

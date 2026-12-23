@@ -92,6 +92,25 @@ export async function checkEdit(win: BrowserWindow, base: string) {
   assert(refuses(() => store.applyEdit(failed.planId)), 'Failed move was reported as done')
   failing = ''
   assert(!openStore(storeDir).getDocs(mathWork).length, 'Failed move changed the works')
+  // 내준 작업을 되돌리지 못하면 받은 작업도 그대로 둔다. 다시 열어도 자료가 어느 한쪽에는 있어야 한다.
+  const lossy = join(dir, 'lossy')
+  let writes: string[] | undefined
+  const broken = openStore(lossy, (file, value) => {
+    if (writes) {
+      if (file.endsWith('index.json')) throw new Error('Disk is full')
+      if (writes.includes(file)) throw new Error('File is locked')
+      writes.push(file)
+    }
+    writeJson(file, value)
+  })
+  const giver = broken.addActivity(null, '내줄 작업', { windows: [], paths: [], docs: [{ path: math, bundle: 'win.acrobat' }], lastActiveAt: new Date().toISOString() })
+  const taker = broken.createWork('받을 작업').workId!
+  const stuck = broken.planMove(giver, broken.getDocs(giver).map(({ id }) => id), taker)
+  writes = []
+  assert(refuses(() => broken.applyEdit(stuck.planId)), 'Stuck move was reported as done')
+  writes = undefined
+  for (const target of [broken, openStore(lossy)]) assert([giver, taker].some(id => pathsOf(target, id).includes(math)), 'Failed rollback lost the source')
+
   store.applyEdit(store.planMove(first, [mathSource], mathWork).planId)
 
   // 다시 열고 AI가 다르게 나눠도 사용자가 정한 이름과 자리를 지킨다.

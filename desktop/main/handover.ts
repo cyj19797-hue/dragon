@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, join, sep } from 'node:path'
 import { isCategory } from '../shared/archive'
@@ -132,7 +133,8 @@ export function arrange(groups: Group[], windows: Window[], store: Pick<WorkStor
     for (const id of group.activityIds) {
       const { path, page, bundle, title } = windows.find(item => item.id === id)!
       const real = realPath(path) ?? path
-      const keys = [...(real ? [placeKeys.file(real)] : []), ...(page ? [placeKeys.page(page)] : []), ...(real ? [] : [placeKeys.title(bundle, title)])]
+      const keys = [...(real ? [placeKeys.file(real)] : []), ...(page ? [placeKeys.page(page)] : []), // md처럼 앱 자료로 남는 파일은 창 제목으로 정한 자리도 따른다.
+        ...(realPath(path) ? [] : [placeKeys.title(bundle, title)])]
       const place = store.placeOfWork(keys) ?? target
       split.set(place, [...(split.get(place) ?? []), id])
     }
@@ -203,8 +205,18 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
     groupFailure = attempt(problem, tries)
   }
 
+  function changedInPause(path: string, entries: Entry[]) {
+    const pausedAt = activity.pausedAt()
+    if (pausedAt === undefined || !entries.some(entry => entry.path === path && entry.from < pausedAt)) return false
+    try {
+      return statSync(path).mtimeMs >= pausedAt
+    } catch {
+      return true
+    }
+  }
+
   /** 분류하기 전에 이 PC에서 자료마다 짧은 근거를 뽑는다. */
-  async function readExcerpts(windows: Window[], store: WorkStore) {
+  async function readExcerpts(windows: Window[], entries: Entry[], store: WorkStore) {
     const found = new Map<string, Excerpt>()
     if (!activity.reads()) return found
     const pages = new Map(activity.pages().map(page => [page.id, page]))
@@ -217,7 +229,7 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
         continue
       }
       const path = documentPath(home, window.path)
-      if (!pdf || !path || extname(path).toLowerCase() !== '.pdf' || ++count > maxPdfs) continue
+      if (!pdf || !path || extname(path).toLowerCase() !== '.pdf' || changedInPause(window.path!, entries) || ++count > maxPdfs) continue
       const place = window.place ?? store.placeOf(path)
       const excerpt = await excerptPdf(pdf.read, path, place?.unit === 'page' ? place.at : undefined)
       if (!activity.reads()) return new Map<string, Excerpt>()
@@ -257,10 +269,12 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
     const known = [
       ...store.getArchivedWorks().map(work => ({ ...work, archived: true })),
       ...store.getAllStates().map(({ workId, works, topics }) => ({ id: workId!, title: works.find(({ id }) => id === workId)!.title, topics, archived: false }))
-    ].filter(({ id }) => id !== mockState.workId || store.isArranged(id)).slice(-50).map(({ id, title, topics, archived }) =>
+    ].filter(({ id }) => id !== mockState.workId || store.isArranged(id))
+      // 기록에서 제외한 자료뿐인 작업과 그 자료의 주제는 알리지 않는다.
+      .flatMap(work => store.isShared(work.id) ? [{ ...work, topics: work.topics?.filter(({ name }) => store.isShared(work.id, name)) }] : []).slice(-50).map(({ id, title, topics, archived }) =>
       ({ id, title: redact(title), ...(topics?.length && { topics: topics.map(({ name }) => name) }), ...(archived && { archived }) }))
     const current = () => activity.generation() === started
-    const excerpts = await readExcerpts(windows, store)
+    const excerpts = await readExcerpts(windows, entries, store)
     if (!current()) return []
     const activities = windows.map(({ id, key, app, title, spent }) => {
       const topicExcerpt = excerpts.get(key)?.topic
@@ -357,8 +371,11 @@ export function createHandover({ activity, getStore, group, analyze, notify, pdf
         return { key, from, to, topic, title: path ? basename(path).normalize('NFC') : title, place: where }
       }))
       saved.unshift(store.addActivity(archivedAt ? null : workId, title, {
-        windows: others.map(({ id, app, bundle, title, url }) => ({ app, bundle, title, url, topic: topicById.get(id) })), paths: [...new Set(paths)], docs: [...docs.values()], web,
+        windows: others.map(({ id, app, bundle, title, url, path }) => ({ app, bundle, title, url, path, topic: topicById.get(id) })), paths: [...new Set(paths)], docs: [...docs.values()], web,
         recent, lastActiveAt: new Date(latest).toISOString(), ...(isCategory(category) && { category }),
+        pathBundles: new Map(used.flatMap(({ path, bundle }) => path ? [[path, bundle]] : [])),
+        // 멈추기 전에 본 파일을 멈춘 동안 고쳤으면 그 내용은 가져오지 않고 이름만 남긴다.
+        nameOnly: new Set(paths.filter(path => changedInPause(path, entries))),
         pathTopics: new Map(used.flatMap(({ id, path }) => path && topicById.has(id) ? [[path, topicById.get(id)!]] : [])),
         topics: [...spentBy].map(([name, spent]) => ({ name, minutes: Math.round(spent / 60_000) })),
         days, countedUntil: until
