@@ -3,7 +3,7 @@ import type { IeoonApi } from '../bridge'
 import type { FlowProps } from '../Handover'
 import { toOrigin } from '../briefing'
 
-export default function Capture({ state, run, go, api, title, missing }: FlowProps & { api: IeoonApi; title: string; missing: string[] }) {
+export default function Capture({ state, run, show, api, title, missing }: FlowProps & { api: IeoonApi; title: string; missing: string[] }) {
   // 앱에서 예시로 대신하면 기록은 계속되는데 멈추거나 지운 것처럼 보인다. Main에 생길 때까지 막는다.
   const blocked = (name: keyof IeoonApi) => !!window.ieoon && missing.includes(name)
   const [siteError, setSiteError] = useState('')
@@ -43,7 +43,7 @@ export default function Capture({ state, run, go, api, title, missing }: FlowPro
     </div>
     <div className="setting">
       <div><h3>파일</h3><p>{state.sources.filter(({ kind }) => kind === 'file').map(source => source.title).join(', ') || '고른 파일이 없어요.'}</p></div>
-      <button onClick={() => go('assets')}>자료 관리</button>
+      <button onClick={() => show()}>자료 관리</button>
     </div>
     <div className="setting stack">
       <h3>허용 사이트</h3>

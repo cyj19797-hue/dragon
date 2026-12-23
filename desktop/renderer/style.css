@@ -26,7 +26,7 @@
   --text-body: 16px;
   --text-sub: 14px;
   --text-small: 12px;
-  /* 연 작업의 간격. 네 탭과 동의 화면이 모두 이 값만 쓴다. */
+  /* 연 작업의 간격. 세 탭과 동의 화면이 모두 이 값만 쓴다. */
   --pad-x: 20px;
   --pad-top: 16px;
   --pad-bottom: 20px;
@@ -62,7 +62,7 @@ body {
   overflow-wrap: anywhere;
 }
 :focus-visible { outline: 2px solid #16735a; outline-offset: 2px; }
-h2:focus-visible, div:focus-visible { outline: 0; }
+h2:focus-visible, div:focus-visible, li:focus-visible { outline: 0; }
 
 main {
   display: grid;
@@ -205,7 +205,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 }
 .about p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-body); line-height: 1.45; }
 .about .about-next { margin-top: 11px; -webkit-line-clamp: 3; font-weight: 600; }
-.about b, .side-next b { display: block; color: var(--on-soft); font-size: var(--text-small); font-weight: 600; }
+.about b { display: block; color: var(--on-soft); font-size: var(--text-small); font-weight: 600; }
 .resume { position: relative; z-index: 1; margin-top: 11px; background: #fff; border-color: #fff; color: var(--go); font-weight: 600; }
 [data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: #fff; }
 .about small { margin-top: 7px; }
@@ -237,10 +237,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 .back:hover { border-color: currentColor; }
 .side h1 { margin-bottom: 6px; font-size: var(--text-title); }
 .state, .meta { color: var(--on-soft); font-size: var(--text-small); }
-.side-next { margin: auto 0 14px; padding-top: 18px; }
-.side-next p { font-weight: 600; line-height: 1.4; }
-.side-next button { margin-top: 11px; }
-.side[data-tone="0"] .primary { background: #fff; border-color: #fff; color: var(--go); }
+.state + .meta { margin-top: auto; padding-top: var(--gap-section); }
 .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #2b8a63; }
 [data-tone="0"] .dot { background: #7fe0b1; }
 .dot.off, [data-tone="0"] .dot.off { background: #e0914f; }
@@ -266,14 +263,18 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 
 .kind { display: inline-block; margin-right: 7px; padding: 0 6px; border: 1px solid var(--edge-line); border-radius: 5px; color: var(--soft); font-size: var(--text-small); font-weight: 500; }
 .kind.web { border-color: #a9bfd0; color: #2f5570; }
+.kind.lead { border-color: var(--go); color: var(--go); }
 .evidence { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin: var(--gap-item) 0; }
+/* 누르면 자료 카드로 가는 근거 이름. 펼치는 칩과 달리 바탕이 없다. */
+.ref { padding: var(--gap-title) var(--gap-item); background: transparent; color: var(--soft); }
+.ref:hover { color: var(--ink); }
 /* 여백은 제목 줄에 둔다. 상자에 두면 테두리 근처를 눌러도 펼쳐지지 않는다. */
 .evidence details { background: #ffffffb8; border: 1px solid var(--line); border-radius: 8px; font-size: var(--text-sub); }
 .evidence summary { padding: var(--chip); }
 .evidence li:has([open]) { flex-basis: 100%; }
 .evidence details p { padding: 0 var(--gap-block) var(--gap-item); color: var(--soft); }
 
-/* 펼치는 제목 줄. 근거 칩과 자료 카드가 같은 화살표와 반응을 쓴다. */
+/* 펼치는 제목 줄 */
 summary { display: flex; align-items: center; gap: var(--gap-item); border-radius: 8px; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 summary::before {
@@ -289,22 +290,27 @@ summary::before {
 [open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 summary:hover::before { border-color: var(--ink); }
 summary .kind { flex: none; margin-right: 0; }
-.evidence details:has(> summary:hover), .sources li:has(summary:hover) { border-color: var(--soft); }
+.evidence details:has(> summary:hover) { border-color: var(--soft); }
 
-.sources li, .setting, .closed, .suggestions label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+.setting, .closed, .suggestions label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
 .setting > div:first-child, .closed span { flex: 1; min-width: 0; }
-.sources details { flex: 1; min-width: 0; }
-.sources details p, .evidence details p { white-space: pre-wrap; }
-/* ‘열기’ 버튼과 같은 높이다. 버튼이 없는 웹 자료도 카드 높이가 같다. */
-.sources > * + * { margin-top: var(--gap-block); }
-.sources summary { min-height: calc(var(--text-sub) * 1.55 + 8px); }
-.sources .error, #files-error { flex-basis: 100%; }
-/* 펼쳐도 ‘열기’ 버튼이 제목 줄 높이에 그대로 있게 위쪽에 맞춘다. */
-.sources li { align-items: flex-start; padding: 6px 12px; background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
+.setting > button { flex: none; }
+.evidence details p, .excerpt { white-space: pre-wrap; }
+
+/* 자료 카드. 발췌를 처음부터 보여 주고, 열기는 제목 줄 끝의 작은 버튼이다. */
+.sources li { padding: var(--chip); background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
 .sources li + li { margin-top: var(--gap-item); }
-.sources li > button, .setting > button { flex: none; }
-/* 카드 안이라 기본 버튼보다 작다. 바꾸면 위 summary의 높이도 맞춘다. */
-.sources li > button { padding: 3px 10px; }
+/* 근거 이름을 눌러 옮겨 온 카드. 바탕은 잠깐만 물들고, 테두리는 포커스가 있는 동안 남는다. */
+.sources li:focus { border-color: var(--go); animation: arrive 1.6s var(--ease); }
+@keyframes arrive { from { background: var(--pick); } }
+.source-title { display: flex; align-items: center; gap: var(--gap-item); }
+.source-title b { min-width: 0; }
+.source-title .kind { flex: none; margin-right: 0; }
+/* 버튼이 없는 웹 자료와 제목 줄 높이가 같도록 위아래 여백만큼 되돌린다. */
+.source-title button { flex: none; margin: calc(-1 * var(--gap-title)) calc(-1 * var(--gap-item)) calc(-1 * var(--gap-title)) auto; padding: var(--gap-title) var(--gap-item); }
+.excerpt { color: var(--soft); font-size: var(--text-sub); }
+.excerpt.short { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.sources .row > :not(button) { flex-basis: 100%; }
 
 .task { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--gap-block); }
 .task + .task { margin-top: var(--gap-block); }
