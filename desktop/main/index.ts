@@ -83,7 +83,7 @@ const activity = createActivity({
   idle: () => !allowed() || powerMonitor.getSystemIdleState(60) === 'locked' ? Infinity : powerMonitor.getSystemIdleTime()
 })
 const pdf = createPdfReader()
-const web = createWebReceiver({ activity, notify: () => broadcast() })
+const web = createWebReceiver({ activity, file: join(dataDir, 'web.json'), notify: () => broadcast() })
 const handover = createHandover({
   activity, pdf, getStore, group: analysis.group, analyze: analysis.analyzeWork,
   notify: broadcast
@@ -133,7 +133,7 @@ async function askConsent() {
   const { response } = await dialog.showMessageBox(win, {
     type: 'question', buttons: ['본문 일부도 분석', '이름만 기록'], defaultId: 1, cancelId: 1,
     message: '보던 PDF와 웹페이지의 일부도 읽을까요?',
-    detail: '무슨 주제를 어디까지 봤는지 알려 드리려면 본문이 필요해요. PDF는 첫 쪽과 마지막으로 본 쪽(글이 적으면 옆 쪽까지), 웹은 크롬 확장에서 직접 허용한 사이트의 화면에 보이는 글만 읽어요.\n\n' +
+    detail: '무슨 주제를 어디까지 봤는지 알려 드리려면 본문이 필요해요. PDF는 첫 쪽과 마지막으로 본 쪽(글이 적으면 옆 쪽까지), 웹은 크롬 확장에서 직접 고른 사이트나 모든 사이트의 화면에 보이는 글만 읽어요. 모든 사이트를 골라도 메일, 은행, 메신저, 로그인 화면과 시크릿 창은 빼요.\n\n' +
       '자료마다 최대 500자를 이 PC에 7일 동안 두고, 정리할 때 AI 서버로 보내요. 연락처와 인증정보는 가리고, 원본 파일, 경로, 웹 주소는 보내지 않아요. ‘기록 중’에서 언제든 끌 수 있고, 끄면 읽어 둔 글을 지워요.'
   })
   setContent(response === 0)
@@ -488,10 +488,16 @@ async function main() {
   })
   ipcMain.handle('site:remove', (event, origin: unknown) => {
     assertMainFrame(event)
-    if (typeof origin !== 'string' || !activity.origins().includes(origin)) throw new Error('Unknown site')
-    web.endRun()
-    activity.removeOrigin(origin)
-    getStore().dropExcerpts(item => item.origin === origin, true)
+    if (origin === '*') {
+      web.endRun()
+      activity.removeAllSites()
+      getStore().dropExcerpts(item => !!item.origin && !activity.origins().includes(item.origin), true)
+    } else {
+      if (typeof origin !== 'string' || !activity.origins().includes(origin)) throw new Error('Unknown site')
+      web.endRun()
+      activity.removeOrigin(origin)
+      getStore().dropExcerpts(item => item.origin === origin, true)
+    }
     broadcast()
     return activityStatus()
   })

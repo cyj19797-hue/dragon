@@ -44,3 +44,13 @@ test("HTTP 오류의 상태와 연결 코드 오류를 구분한다", () => {
   assert.equal(errorState(0, "activity"), "offline");
   assert.equal(errorState(500, "session"), "failed");
 });
+
+test("모든 사이트에서도 메일, 금융, 대화, 내부 주소를 제외하고 자료 사이트는 남긴다", async () => {
+  const { sensitiveHost } = await import("../rules.mjs");
+  for (const host of ["mail.naver.com", "web.whatsapp.com", "obank.kbstar.com", "accounts.google.com", "chatgpt.com", "www.gov.kr", "192.168.0.1", "localhost"]) {
+    assert.equal(sensitiveHost(host), true, host);
+  }
+  for (const host of ["ko.wikipedia.org", "kostat.go.kr", "go.dev", "blog.naver.com", "github.com", "cardiology.org"]) {
+    assert.equal(sensitiveHost(host), false, host);
+  }
+});

@@ -1,7 +1,9 @@
-import { randomInt, randomUUID } from 'node:crypto'
+import { createHash, randomInt, randomUUID } from 'node:crypto'
+import { readFileSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { redactBody } from './excerpts'
 import type { Activity } from './activity'
+import { writeJson } from './workStore'
 
 // extension/manifest.json의 key로 정해지는 고정 ID다.
 const extensionOrigin = 'chrome-extension://lhdilobahelnlnmfhnmekenhacefdjbk'
@@ -21,6 +23,11 @@ function isSensitive(path: string) {
     /(?:^|[^a-z0-9])(?:log[-_ ]?(?:in|on)|sign[-_ ]?(?:in|up|on)|sso|oauth2?|auth(?:enticate|orize)?|(?:my[-_ ]?)?accounts?|check[-_ ]?out|payments?|billing|passwords?|reset)(?:$|[^a-z0-9])/i.test(path)
 }
 
+// extension/rules.mjs의 목록과 같아야 한다.
+const sensitiveNames = /(?:^|[.-])(?:mail|webmail|gmail|outlook|messages?|messenger|chat|whatsapp|telegram|discord|slack|teams|zoom|bank|banking|card|pay|payments?|paypal|toss|wallet|invest|securities|stock|insurance|login|signin|auth|sso|accounts?|passwords?|1password|bitwarden|lastpass|health|hospital|clinic|hometax|porn|sex|xvideos|xnxx)(?=[.-]|$)|bank|kakao(?:talk|pay)|chatgpt|claude\.ai|gemini\.google|instagram|facebook|^(?:www\.)?gov\.kr$/i
+const isSensitiveHost = (host: string) => !host.includes('.') || /^[\d.]+$|^\[|\.(?:local|internal|lan)$/.test(host) || sensitiveNames.test(host)
+const hash = (text: string) => createHash('sha256').update(text).digest('hex')
+
 const isOrigin = (value: unknown): value is string => {
   try {
     const url = new URL(value as string)
@@ -32,34 +39,57 @@ const isOrigin = (value: unknown): value is string => {
 
 interface Options {
   activity: Activity
+  /** 다시 켜도 연결을 이어 가기 위한 파일. 토큰은 지문만 둔다. */
+  file?: string
   port?: number
   /** 연결 상태가 바뀌면 화면에 알린다. */
   notify?: () => void
 }
 
 /** Chrome 확장이 읽은 화면을 이 PC 안에서만 받는다. 본문 분석을 켠 동안에만 연다. */
-export function createWebReceiver({ activity, port = 43127, notify = () => {} }: Options) {
+export function createWebReceiver({ activity, file, port = 43127, notify = () => {} }: Options) {
   let server: Server | undefined
   let failed = false
   let code: { value: string; until: number; tries: number } | undefined
-  let token: string | undefined
-  let run: { id: string; origins: string[]; receipts: Map<string, object> } | undefined
+  let tokenHash: string | undefined
+  let run: { id: string; origins: string[]; all: boolean; receipts: Map<string, object> } | undefined
+  if (file) {
+    try {
+      const saved = JSON.parse(readFileSync(file, 'utf8')) as { tokenHash?: unknown; run?: { id?: unknown; origins?: unknown; all?: unknown } | null }
+      if (typeof saved.tokenHash === 'string') tokenHash = saved.tokenHash
+      const { id, origins, all } = saved.run ?? {}
+      if (tokenHash && typeof id === 'string' && Array.isArray(origins) && origins.every(isOrigin)) run = { id, origins, all: all === true, receipts: new Map() }
+    } catch { /* 없거나 손상됐으면 다시 연결한다. */ }
+  }
+  function remember() {
+    if (!file) return
+    try {
+      if (tokenHash) writeJson(file, { tokenHash, run: run ? { id: run.id, origins: run.origins, all: run.all } : null })
+      else rmSync(file, { force: true })
+    } catch {
+      console.warn('Chrome 연결을 저장하지 못했어요. 다시 켜면 새로 연결해야 해요.')
+    }
+  }
   let revision = 0
 
   function handle(method: string, path: string, body: Record<string, unknown>): [number, object?] {
     if (path === '/session' && method === 'GET') {
       const recording = !!run && activity.reads()
-      if (!recording) run = undefined
-      return [200, { workId: 'auto', title: '자동 기록', origins: activity.origins(), sessionId: run?.id ?? null, recording }]
+      return [200, {
+        workId: 'auto', title: '자동 기록', origins: activity.origins(), all: activity.allSites(), sessionId: run?.id ?? null, recording,
+        run: run ? { origins: run.origins, all: run.all } : null
+      }]
     }
     if (method !== 'POST') return [404]
     if (path === '/start') {
       if (body.workId !== 'auto' || !activity.reads()) return [409]
       const { origins } = body
-      if (!Array.isArray(origins) || !origins.length || origins.length > 50 || !origins.every(isOrigin)) return [422]
+      const all = body.all === true
+      if (!Array.isArray(origins) || !(all || origins.length) || origins.length > 50 || !origins.every(isOrigin)) return [422]
       // 사용자가 확장에서 고르고 Chrome 권한까지 허용한 사이트다.
-      activity.addOrigins(origins)
-      run = { id: randomUUID(), origins, receipts: new Map() }
+      activity.addOrigins(origins, all)
+      run = { id: randomUUID(), origins, all, receipts: new Map() }
+      remember()
       notify()
       return [200, { sessionId: run.id }]
     }
@@ -67,6 +97,7 @@ export function createWebReceiver({ activity, port = 43127, notify = () => {} }:
     if (!run || body.sessionId !== run.id || (path === '/activity' && !activity.reads())) return [409]
     if (path === '/pause') {
       run = undefined
+      remember()
       notify()
       return [200, { recording: false }]
     }
@@ -79,7 +110,9 @@ export function createWebReceiver({ activity, port = 43127, notify = () => {} }:
       return [422]
     }
     if (url.protocol !== 'https:' || url.href !== address || url.search || url.hash || url.username || url.password || isSensitive(url.pathname)) return [422]
-    if (!run.origins.includes(url.origin) || !activity.origins().includes(url.origin)) return [403]
+    const chosen = run.origins.includes(url.origin) && activity.origins().includes(url.origin)
+    if (!chosen && !(run.all && activity.allSites())) return [403]
+    if (!chosen && isSensitiveHost(url.hostname)) return [422]
     if (typeof eventId !== 'string' || !eventId || eventId.length > 100 || typeof pageKey !== 'string' || !/^[a-f0-9]{32}$/.test(pageKey) ||
       typeof title !== 'string' || title.length > 300 || typeof excerpt !== 'string' || !excerpt.trim() || excerpt.length > 500 ||
       typeof capturedAt !== 'string' || !(Math.abs(Date.parse(capturedAt) - Date.now()) < 60_000)) return [422]
@@ -97,7 +130,9 @@ export function createWebReceiver({ activity, port = 43127, notify = () => {} }:
     if (!code || Date.now() >= code.until || code.tries++ >= maxTries || value !== code.value) return [401]
     code = undefined
     run = undefined
-    token = randomUUID()
+    const token = randomUUID()
+    tokenHash = hash(token)
+    remember()
     notify()
     return [200, { token }]
   }
@@ -118,7 +153,7 @@ export function createWebReceiver({ activity, port = 43127, notify = () => {} }:
       if (headers.host !== `127.0.0.1:${(next.address() as { port: number } | null)?.port}`) return send(403)
       if (headers.origin !== extensionOrigin && (headers.origin || method !== 'GET')) return send(403)
       if (method === 'OPTIONS') return send(204)
-      if (url !== '/pair' && (!token || headers.authorization !== `Bearer ${token}`)) return send(401)
+      if (url !== '/pair' && (!tokenHash || hash(headers.authorization?.replace(/^Bearer /, '') ?? '') !== tokenHash)) return send(401)
       const chunks: Buffer[] = []
       let size = 0
       request.on('data', (chunk: Buffer) => {
@@ -156,15 +191,21 @@ export function createWebReceiver({ activity, port = 43127, notify = () => {} }:
     server = undefined
     failed = false
     code = undefined
-    token = undefined
+  }
+
+  /** 연결을 끊는다. 다시 쓰려면 새 코드가 필요하다. */
+  function forget() {
+    close()
+    tokenHash = undefined
     run = undefined
+    remember()
   }
 
   return {
     /** 본문 분석 동의에 맞춰 열거나 닫는다. */
     sync() {
       if (activity.status().consented && activity.status().content) open()
-      else close()
+      else forget()
     },
     close,
     /** 60초 동안 한 번만 쓸 수 있는 코드를 만든다. */
@@ -174,10 +215,13 @@ export function createWebReceiver({ activity, port = 43127, notify = () => {} }:
       return code.value
     },
     /** 사이트 허용을 거두면 진행 중인 기록도 끝낸다. */
-    endRun() { run = undefined },
+    endRun() {
+      run = undefined
+      remember()
+    },
     address: () => server?.address(),
     status: () => ({
-      code: code && Date.now() < code.until ? code.value : null, connected: !!token, recording: !!run && activity.reads(), failed, origins: activity.origins()
+      code: code && Date.now() < code.until ? code.value : null, connected: !!tokenHash, recording: !!run && activity.reads(), failed, origins: activity.origins(), all: activity.allSites()
     })
   }
 }

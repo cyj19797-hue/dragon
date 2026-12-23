@@ -24,7 +24,7 @@ const api = {
   getActivity: (): Promise<ActivityStatus> => ipcRenderer.invoke('activity:get'),
   setActivity: (action: 'consent' | 'allow' | 'pause' | 'resume' | 'clear' | 'summarize' | 'read' | 'unread' | 'pair'): Promise<ActivityStatus> =>
     ipcRenderer.invoke('activity:do', action),
-  /** 이 사이트의 본문을 더 읽지 않고, 읽어 둔 글도 지운다. */
+  /** '*'은 모든 사이트 허용을 거둔다. 이 사이트의 본문을 더 읽지 않고, 읽어 둔 글도 지운다. */
   removeSite: (origin: string): Promise<ActivityStatus> => ipcRenderer.invoke('site:remove', origin),
   onActivity: (listener: (status: ActivityStatus) => void) => {
     const handle = (_event: unknown, status: ActivityStatus) => listener(status)

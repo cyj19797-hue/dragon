@@ -22,7 +22,7 @@ async function worker(t) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const chrome = {
     storage: {
-      session: {
+      local: {
         async get(keys) {
           return structuredClone(Object.fromEntries([keys].flat().map(key => [key, saved[key]])));
         },
@@ -31,7 +31,7 @@ async function worker(t) {
       }
     },
     permissions: {
-      async contains({ origins }) { return origins.every(origin => granted.has(origin)); },
+      async contains({ origins }) { return granted.has("https://*/*") || origins.every(origin => granted.has(origin)); },
       onAdded: { addListener(listener) { permissionListener = listener; } }
     },
     runtime: {
@@ -92,7 +92,7 @@ test("팝업 응답 없이 권한 이벤트로 시작하고 뒤늦은 응답은 
   app.grant();
   await app.flush();
   assert.deepEqual(app.requests.filter(({ path }) => path === "/start"),
-    [{ path: "/start", body: { workId: "trip", origins: [site] } }]);
+    [{ path: "/start", body: { workId: "trip", origins: [site], all: false } }]);
 });
 
 test("권한 이벤트가 먼저 도착하거나 기존 권한이 있으면 준비 요청에서 시작한다", async t => {
@@ -182,4 +182,45 @@ test("기록 중에 다른 사이트를 더하면 새 사이트까지 다시 시
   await app.send({ ...prepare("more"), origins });
   assert.deepEqual(app.saved.view.run.origins, origins);
   assert.equal(app.requests.filter(({ path }) => path === "/start").length, 2);
+});
+
+test("앱이나 브라우저를 다시 켜도 앱이 기억한 기록을 이어 간다", async t => {
+  const app = await worker(t);
+  app.grant();
+  app.show(`${site}/lesson`, "본문");
+  const running = { ...session, sessionId: "kept", recording: true, run: { origins: [site], all: false } };
+  app.setSession({ ...running, recording: false });
+  app.alarm();
+  await app.flush();
+  assert.equal(app.saved.view.notice, "paused");
+  assert.equal(app.requests.some(({ path }) => path === "/activity"), false);
+  app.setSession(running);
+  app.alarm();
+  await app.flush();
+  const [saved] = app.requests.filter(({ path }) => path === "/activity");
+  assert.equal(saved.body.sessionId, "kept");
+  assert.equal(app.requests.some(({ path }) => path === "/start"), false);
+});
+
+test("모든 사이트를 골라도 스친 페이지와 민감한 사이트는 보내지 않는다", async t => {
+  const app = await worker(t);
+  app.grant(["https://*/*"]);
+  app.setSession({ ...session, origins: [], all: true, sessionId: "started", recording: true, run: { origins: [], all: true } });
+  const sent = () => app.requests.filter(({ path }) => path === "/activity").map(({ body }) => body.url);
+  const visit = async url => {
+    app.show(url, "본문", url);
+    app.alarm();
+    await app.flush();
+  };
+  await visit("https://news.example.com/a");
+  assert.deepEqual(sent(), []);
+  t.mock.timers.tick(8_000);
+  await app.flush();
+  assert.deepEqual(sent(), ["https://news.example.com/a"]);
+  for (const url of ["https://mail.google.com/x", "https://www.kbbank.com/x", "https://router.local/x", "https://example.com/login"]) {
+    await visit(url);
+    t.mock.timers.tick(8_000);
+    await visit(url);
+  }
+  assert.equal(sent().length, 1);
 });

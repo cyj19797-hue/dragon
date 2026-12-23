@@ -80,6 +80,8 @@ export interface WebStatus {
   failed: boolean
   /** 본문을 읽어도 되는 사이트. */
   origins: string[]
+  /** 메일, 은행 등을 뺀 모든 사이트를 읽는지. */
+  all: boolean
 }
 
 /** 최근에 자주 쓴 파일. 전체 경로는 Main에만 두고 바로 위 폴더 이름만 보낸다. */

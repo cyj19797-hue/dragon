@@ -65,7 +65,7 @@ export default function Activity({ hidden }: { hidden: boolean }) {
         </div>
         <h3>본문 분석</h3>
         {!content ? <>
-          <p>켜면 보던 PDF의 첫 쪽과 마지막으로 본 쪽(글이 적으면 옆 쪽까지), 크롬 확장에서 허용한 사이트의 화면에 보이는 글을 읽어요. 자료마다 최대 500자를 이 PC에 7일 동안 두고, 정리할 때 AI 서버로 보내요.</p>
+          <p>켜면 보던 PDF의 첫 쪽과 마지막으로 본 쪽(글이 적으면 옆 쪽까지), 크롬 확장에서 고른 사이트나 모든 사이트의 화면에 보이는 글을 읽어요. 메일, 은행, 메신저, 로그인 화면은 빼요. 자료마다 최대 500자를 이 PC에 7일 동안 두고, 정리할 때 AI 서버로 보내요.</p>
           <p className="why">연락처와 인증정보는 가리고, 원본 파일, 경로, 웹 주소는 보내지 않아요. 끄면 읽어 둔 글을 지워요.</p>
           <div className="row"><button onClick={() => void act('read')}>본문 분석 켜기</button></div>
         </> : <>
@@ -73,7 +73,8 @@ export default function Activity({ hidden }: { hidden: boolean }) {
             : web.recording ? 'PDF와 허용한 웹페이지를 읽고 있어요.'
               : web.connected ? '크롬 확장이 연결됐어요. 확장에서 사이트를 고르고 웹 기록을 시작해 주세요.' : 'PDF를 읽고 있어요. 웹페이지는 크롬 확장을 연결하면 읽어요.'}</p>
           {web.code && <p>크롬 확장에 이 코드를 입력하세요. <b>{web.code}</b> <span className="why">60초 동안 쓸 수 있어요.</span></p>}
-          {web.origins.length > 0 && <ul className="sites">{web.origins.map(origin => <li key={origin}>{origin.replace('https://', '')}
+          {(web.all || web.origins.length > 0) && <ul className="sites">{web.all && <li>모든 사이트
+            <button className="text" aria-label="모든 사이트 허용 취소" onClick={() => void update(() => window.ieoon!.removeSite('*'))}>허용 취소</button></li>}{web.origins.map(origin => <li key={origin}>{origin.replace('https://', '')}
             <button className="text" aria-label={`${origin} 허용 취소`} onClick={() => void update(() => window.ieoon!.removeSite(origin))}>허용 취소</button></li>)}</ul>}
           <div className="row">
             {!web.failed && <button onClick={() => void act('pair')}>{web.connected ? '크롬 다시 연결' : '크롬 연결'}</button>}

@@ -12,7 +12,7 @@ const sampleMs = 5000
 const idleSeconds = 90
 const keepMs = 7 * 24 * 60 * 60 * 1000
 const maxEntries = 1000
-const maxPages = 200
+const maxPages = 500
 // 확장은 Chrome에서만 지원한다.
 const chrome = /google\.chrome|win\.chrome/i
 
@@ -53,6 +53,8 @@ interface Saved {
   content?: boolean
   /** 본문을 읽어도 되는 사이트. */
   origins?: string[]
+  /** 민감한 곳을 뺀 모든 사이트를 읽어도 되는지. */
+  allSites?: boolean
   pages?: Page[]
 }
 
@@ -262,17 +264,23 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     /** 지금 본문을 읽어도 되는지. */
     reads,
     origins: () => saved.origins ?? [],
-    addOrigins(origins: string[]) {
-      save({ origins: [...new Set([...(saved.origins ?? []), ...origins])] })
+    allSites: () => saved.allSites === true,
+    addOrigins(origins: string[], allSites = false) {
+      save({ allSites, origins: [...new Set([...(saved.origins ?? []), ...origins])] })
     },
     /** 사이트 허용을 거두고 그 사이트에서 읽은 글을 지운다. */
     removeOrigin(origin: string) {
       reset()
       save({ origins: (saved.origins ?? []).filter(item => item !== origin), pages: (saved.pages ?? []).filter(page => page.origin !== origin) })
     },
+    /** 모든 사이트 허용을 거두고, 따로 고르지 않은 사이트에서 읽은 글을 지운다. */
+    removeAllSites() {
+      reset()
+      save({ allSites: false, pages: (saved.pages ?? []).filter(page => saved.origins?.includes(page.origin)) })
+    },
     /** 확장이 읽은 화면을 보관한다. 기록하면 안 되는 제목이면 false다. */
     addPage({ title, ...page }: Omit<Page, 'at'>) {
-      const found = reads() && saved.origins?.includes(page.origin) ? cleanSample({ app: 'Chrome', bundle: 'com.google.Chrome', title }) : null
+      const found = reads() && (saved.allSites || saved.origins?.includes(page.origin)) ? cleanSample({ app: 'Chrome', bundle: 'com.google.Chrome', title }) : null
       if (!found) return false
       save({ pages: [...(saved.pages ?? []).filter(({ id }) => id !== page.id), { ...page, title: found.title, at: now() }] })
       return true

@@ -80,7 +80,7 @@ export async function checkContent(base: string) {
   const site: Sample = { app: 'Google Chrome', bundle: chrome, title: 'CPU 스케줄링 계산 예제 - Chrome' }
 
   // 웹 수신: 동의하기 전에는 닫혀 있고, 확장과 연결 코드만 받는다.
-  const web = createWebReceiver({ activity, port: 0 })
+  const web = createWebReceiver({ activity, port: 0, file: join(home, 'web.json') })
   activity.consent()
   web.sync()
   assert(!web.address(), 'Web receiver opened before consent')
@@ -116,6 +116,19 @@ export async function checkContent(base: string) {
   assert((await send('/activity', { ...page, url: 'https://example.org/cpu?id=1' })).status === 422, 'Query was accepted')
   const receipt = await send('/activity', page)
   assert(receipt.status === 200 && (await send('/activity', page)).body.revision === receipt.body.revision, 'Page was not saved once')
+
+  // 다시 켜도 토큰과 기록이 이어진다. 파일에는 토큰을 그대로 두지 않는다.
+  const kept = readFileSync(join(home, 'web.json'), 'utf8')
+  assert(!kept.includes(token) && kept.includes(String(sessionId)), 'Unexpected connection file')
+  const reopened = createWebReceiver({ activity, port: 0, file: join(home, 'web.json') })
+  assert(reopened.status().connected && reopened.status().recording, 'Connection was lost after restart')
+  // 모든 사이트를 골라도 민감한 곳은 앱에서 한 번 더 막는다.
+  const open = (await send('/start', { workId: 'auto', origins: [], all: true })).body.sessionId
+  const anywhere = { ...page, sessionId: open, eventId: 'e2', url: 'https://example.com/a', pageKey: 'd'.repeat(32), title: '다른 글' }
+  assert((await send('/activity', anywhere)).status === 200, 'All sites were not allowed')
+  assert((await send('/activity', { ...anywhere, eventId: 'e3', url: 'https://mail.google.com/a' })).status === 422, 'Mail site was read')
+  activity.removeAllSites()
+  assert((await send('/activity', { ...anywhere, eventId: 'e4' })).status === 403 && activity.pages().length === 1, 'Withdrawn sites remained')
 
   // 웹-PDF-MVP.md 1절의 다섯 활동. 이름이 같은 두 파일과 다시 연 파일을 구분한다.
   await use(view(os, 'Lect1.pdf', '2/2'))
@@ -188,7 +201,7 @@ export async function checkContent(base: string) {
   }
   await handover.run()
   during = () => {}
-  assert(store.getState().works.length === count && !web.address(), 'Withdrawn consent was ignored')
+  assert(store.getState().works.length === count && !web.address() && !web.status().connected, 'Withdrawn consent was ignored')
   const left = JSON.stringify(openStore(join(home, 'store')).getAllStates().filter(({ workId }) => [study.id, other.id].includes(workId!)))
   assert(!/프로세스 상태|첫 쪽|평균 대기|SQL/.test(left) && left.includes('마지막 위치: 3쪽'), 'Excerpt remained after withdrawal')
   assert(store.getWork(study.id).data.revision > revision && !readFileSync(file, 'utf8').includes('도착 시간'), 'Saved page remained')
