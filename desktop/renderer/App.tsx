@@ -42,7 +42,7 @@ export default function App() {
       setState(await window.ieoon.createWork(title))
       form.reset()
     } catch {
-      setError({ from: 'create', message: '작업을 만들지 못했어요. 다시 시도해 주세요.' })
+      setError({ from: 'create', message: '작업을 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.' })
     } finally {
       busy.current = false
       setCreating(false)
@@ -57,7 +57,7 @@ export default function App() {
     try {
       setState(await window.ieoon.selectWork(id))
     } catch {
-      setError({ from: 'select', message: '작업을 바꾸지 못했어요. 다시 시도해 주세요.' })
+      setError({ from: 'select', message: '작업을 바꾸지 못했어요. 저장 파일이 손상됐거나 저장 공간이 부족할 수 있어요.' })
     } finally {
       busy.current = false
       setSelectingId(null)
@@ -81,6 +81,7 @@ export default function App() {
           <select id="work-select" value={shownId ?? ''} aria-disabled={pending}
             aria-invalid={!!selectError} aria-describedby={selectError ? 'select-error' : undefined}
             onChange={event => void handleSelect(event.target.value)}>
+            {!shownId && <option value="">작업을 선택하세요</option>}
             {state.works.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
           </select>
           {selectError && <p id="select-error" role="alert">{selectError}</p>}
@@ -92,9 +93,9 @@ export default function App() {
           <circle cx="52" cy="28" r="9" fill="#ffc339"/>
         </svg>
         <h1>{work?.title ?? '어제의 나에게 인수인계받다.'}</h1>
-        {failed ? <p role="alert">작업을 불러오지 못했어요.</p>
+        {failed ? <p role="alert">저장된 작업을 불러오지 못했어요. 기존 파일은 그대로 두었으니 저장 폴더를 확인한 뒤 앱을 다시 실행해 주세요.</p>
           : !state || selectingId ? <p>작업을 불러오는 중이에요.</p>
-          : !work ? <p>아직 저장된 작업이 없어요.</p>
+          : !work ? <p>{state.works.length ? '열 수 있는 작업이 없어요. 새 작업을 만들어 주세요.' : '아직 저장된 작업이 없어요.'}</p>
           : <>
             {state.mode === 'mock' && <small>예시 데이터</small>}
             {current && briefing.summary.length
