@@ -51,19 +51,21 @@ function page({ title, summary, recent, stoppedAt, next }: PopupContent) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>이어온 요약</title>
 <style>
 * { box-sizing: border-box; margin: 0; }
-html { overflow: hidden; background: #f9faf5; cursor: pointer; user-select: none; }
-body { padding: 14px 16px 12px; border: 1px solid #b6c3b9; border-left: 4px solid #20372e; color: #17211e; font: 13.5px/1.5 "Instrument Sans", "SUITE", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
-h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; font-size: 15px; font-weight: 700; line-height: 1.35; }
+html { overflow: hidden; background: #f9faf5; user-select: none; app-region: drag; }
+body { position: relative; padding: 14px 16px 12px; border: 1px solid #b6c3b9; border-left: 4px solid #20372e; color: #17211e; font: 13.5px/1.5 "Instrument Sans", "SUITE", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+button { position: absolute; top: 7px; right: 7px; width: 28px; height: 28px; padding: 0 0 2px; background: none; border: 0; color: #4e5c54; font-family: inherit; font-size: 18px; line-height: 1; cursor: pointer; app-region: no-drag; }
+button:hover { color: #16735a; }
+h1 { padding-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; font-size: 15px; font-weight: 700; line-height: 1.35; }
 p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .row { margin-top: 8px; -webkit-line-clamp: 3; }
 b { display: block; color: #4e5c54; font-size: 12px; }
 .recent p:not(.row) { -webkit-line-clamp: 2; }
 .trail { color: #345949; font-size: 12px; font-weight: 600; margin-top: 3px; }
 small { display: block; margin-top: 9px; color: #4e5c54; font-size: 11.5px; text-align: right; }
-</style><body class="${recent ? 'recent' : ''}"><h1>${escape(title)}</h1>${row('', summary)}
+</style><body class="${recent ? 'recent' : ''}"><h1>${escape(title)}</h1><button aria-label="팝업 닫기" title="닫기">×</button>${row('', summary)}
 ${recent ? row('마지막으로 하던 작업', recent.text || trail) : ''}
 ${recent?.text && recent.labels.length > 1 ? '<p class="trail">' + escape(trail) + '</p>' : ''}
-${row('멈춘 곳', stoppedAt)}${row('먼저 할 일', next)}<small>누르면 닫혀요</small></body></html>`
+${row('멈춘 곳', stoppedAt)}${row('먼저 할 일', next)}<small>끌어서 옮길 수 있어요</small></body></html>`
 }
 
 export const isPopup = (win: BrowserWindow) => win === current
@@ -75,7 +77,7 @@ export function closePopup() {
 }
 
 /**
- * 앱 창을 숨기고 화면 오른쪽 아래에 요약을 하나만 띄운다. 누르면 닫힌다.
+ * 앱 창을 숨기고 화면 오른쪽 아래에 요약을 하나만 띄운다. 끌어서 옮기고 × 버튼으로 닫는다.
  * 입력 중인 창의 포커스를 빼앗지 않는다. 저장된 내용만 받으며 AI를 기다리지 않는다.
  */
 export async function showPopup(content: PopupContent) {
@@ -90,12 +92,12 @@ export async function showPopup(content: PopupContent) {
   win.on('closed', () => { if (current === win) current = undefined })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', event => event.preventDefault())
-  win.webContents.on('before-mouse-event', (_event, mouse) => {
-    if (mouse.type === 'mouseUp' && current === win) setImmediate(closePopup)
-  })
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(content))}`)
-    const height: number = await win.webContents.executeJavaScript('Math.ceil(document.body.getBoundingClientRect().height)')
+    // 페이지에는 스크립트를 허용하지 않으므로 닫기는 여기서 연결한다.
+    const height: number = await win.webContents.executeJavaScript(`
+      document.querySelector('button').onclick = () => window.close()
+      Math.ceil(document.body.getBoundingClientRect().height)`)
     // 준비하는 동안 닫혔거나 다른 자료를 열어 새 팝업이 떴다.
     if (current !== win) return
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
