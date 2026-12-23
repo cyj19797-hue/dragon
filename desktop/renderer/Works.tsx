@@ -24,7 +24,7 @@ function describe(data: WorkState | undefined, loaded: boolean) {
   return briefing.summary[0]?.text ?? ''
 }
 
-// 작업 하나가 섹션 하나다. 가리키는 섹션이 넓어지고, 아무것도 가리키지 않으면 현재 작업이 넓다.
+// 작업 하나가 섹션 하나다. 가리키는 섹션만 넓어지고, 아무것도 가리키지 않으면 모두 같은 크기다.
 export default function Works({ state, all, openingId, disabled, onOpen }: Props) {
   return <ul className="works" aria-label="작업" style={{ '--count': state.works.length } as CSSProperties}
     // 작업이 많아 넘치면 마우스 휠로도 옆으로 넘긴다.
@@ -33,7 +33,7 @@ export default function Works({ state, all, openingId, disabled, onOpen }: Props
       const current = id === state.workId
       const data = current ? state : all?.find(({ workId }) => workId === id)
       const first = data && listItems(data).open[0]
-      return <li key={id} className={current ? 'work current' : 'work'} data-tone={toneOf(state, id)}>
+      return <li key={id} className="work" data-tone={toneOf(state, id)}>
         <button className="work-open" data-work={id} aria-current={current || undefined} aria-disabled={disabled}
           aria-describedby={`about-${id}`} onClick={() => onOpen(id)}>
           <span className="work-name">{title}</span>

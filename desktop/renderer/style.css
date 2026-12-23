@@ -128,7 +128,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 [data-tone="3"] { background: #dfe4dc; }
 [data-tone="0"] :focus-visible { outline-color: #d2ffdf; }
 
-/* 작업 섹션: 작업 수만큼 창을 빈틈없이 나눠 채운다. 넓어진 섹션에만 내용이 보인다. */
+/* 작업 섹션: 작업 수만큼 창을 빈틈없이 똑같이 나눠 채운다. 가리킨 섹션만 넓어지며 내용이 보인다. */
 .works {
   display: flex;
   height: 340px;
@@ -150,7 +150,7 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 }
 .work:hover,
 .work:has(:focus-visible),
-.works:not(:has(.work:hover, :focus-visible)) .current {
+.work:only-child {
   --shown: visible;
   --fade: 1;
   flex-grow: var(--grow, 2.4);

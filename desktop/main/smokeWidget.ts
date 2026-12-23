@@ -29,6 +29,18 @@ export async function checkWidget(win: BrowserWindow) {
   const original = win.getBounds()
   if (await run(`!!document.querySelector('.back')?.checkVisibility()`)) await click('.back')
   await until(() => run(`!!document.querySelector('.works')`), 'Sections did not open')
+  // 가리킨 섹션만 넓어지고, 마우스가 나가면 모두 같은 너비로 돌아온다.
+  win.setSize(1000, 640)
+  await run('document.activeElement?.blur()')
+  const widths = (): Promise<number[]> => run(`[...document.querySelectorAll('.work')].map(item => item.getBoundingClientRect().width)`)
+  const equal = async () => {
+    const all = await widths()
+    return Math.max(...all) - Math.min(...all) <= 1
+  }
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 990, y: 300 })
+  await until(async () => (await widths()).at(-1)! > 1.5 * (await widths())[0], 'Hovered section did not grow')
+  win.webContents.sendInputEvent({ type: 'mouseLeave', x: -10, y: -10 })
+  await until(equal, 'Sections are not equal without hover')
   for (const selector of ['.works', '.handover']) {
     if (selector === '.handover') {
       await click('[data-work][aria-current]')
