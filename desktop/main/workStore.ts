@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join, parse } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Briefing, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
 import { mockState } from './mockState'
+import { describePlace, type Place } from './places'
 import { excerpt, hashLines, readSourceFile } from './sourceFile'
 import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
 
@@ -110,6 +111,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     const data = { ...((id && dataById.get(id)) || emptyData()) }
     delete data.files
     delete data.apps
+    delete data.docs
     return { ...data, works: [...works], workId: id }
   }
 
@@ -240,9 +242,10 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   /** 자동 기록을 작업에 더한다. 작업이 없으면 만들고, 그 작업을 선택한 뒤 ID를 돌려준다. */
-  function addActivity(target: string | null, title: string, { windows, paths, lastActiveAt }: {
+  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], lastActiveAt }: {
     windows: { app: string; bundle: string; title: string }[]
     paths: string[]
+    docs?: { path: string; bundle: string; place?: Place }[]
     lastActiveAt: string
   }): string {
     if (target === null) createWork(title)
@@ -251,6 +254,21 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     const { data } = requireRecording(id)
     const sources = [...data.sources]
     const apps = [...(data.apps ?? [])]
+    const docs = [...(data.docs ?? [])]
+    for (const { path, bundle, place } of opened) {
+      const at = docs.findIndex(item => item.path === path)
+      const last = place ?? docs[at]?.place
+      const evidence = [basename(path).normalize('NFC'), ...(last ? [`마지막 위치: ${describePlace(last)}`] : [])].join('\n')
+      if (at >= 0) {
+        docs[at] = { ...docs[at], bundle, ...(last && { place: last }) }
+        const known = sources.findIndex(({ id }) => id === docs[at].id)
+        if (known >= 0) sources[known] = { ...sources[known], evidence }
+      } else if (sources.length < maxSources) {
+        const sourceId = randomUUID()
+        sources.push({ id: sourceId, kind: 'doc', title: parse(path).name.normalize('NFC'), evidence })
+        docs.push({ id: sourceId, path, bundle, ...(last && { place: last }) })
+      }
+    }
     for (const bundle of new Set(windows.map(item => item.bundle))) {
       const used = windows.filter(item => item.bundle === bundle)
       const at = sources.findIndex(source => source.id === apps.find(item => item.bundle === bundle)?.id)
@@ -266,7 +284,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       }
     }
     const next: WorkData = {
-      ...data, sources, apps, lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
+      ...data, sources, apps, docs, lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
     }
     write(dataFile(id), next)
     dataById.set(id, next)
@@ -286,6 +304,11 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   /** 앱 자료를 다시 열 때 쓰는 식별자. */
   function getApps(target: unknown) {
     return requireWork(target).data.apps ?? []
+  }
+
+  /** 문서를 마지막 위치에서 다시 열 때 쓴다. 경로는 Main 밖으로 보내지 않는다. */
+  function getDocs(target: unknown) {
+    return requireWork(target).data.docs ?? []
   }
 
   /** 자동 기록에서 이 작업에 넣은 창. 작업을 지울 때 활동 기록도 함께 지우는 데 쓴다. */
@@ -359,7 +382,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, requireRecording, getFiles, getApps, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, requireRecording, getFiles, getApps, getDocs, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

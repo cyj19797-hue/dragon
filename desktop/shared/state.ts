@@ -34,7 +34,7 @@ export interface WorkState extends Omit<Version, 'workId'> {
   paused: boolean
   origins: string[]
   updatedAt: string | null
-  sources: { id: string; kind: 'file' | 'web' | 'app'; title: string; evidence: string }[]
+  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string }[]
   tasks: Task[]
   answers: { questionId: string; sourceId: string }[]
   briefingAt: string | null

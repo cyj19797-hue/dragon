@@ -7,6 +7,7 @@
 import asyncio
 import logging
 import os
+import re
 import sys
 import time
 from contextvars import ContextVar
@@ -68,6 +69,10 @@ SLIDES = work("팀플 발표 자료",
               app("p", "Microsoft PowerPoint", "1인가구_발표_v3.pptx"),
               app("c", "Google Chrome", "1인 가구 통계 - KOSIS", "2025 인구주택총조사 결과 - 통계청", "1인 가구 주거 실태 | 국토연구원"),
               app("r", "미리보기", "청년 1인가구 주거비 부담 연구.pdf"))
+DOCS = work("팀플 발표 자료",
+            {"id": "p", "kind": "doc", "title": "1인가구_발표_v3", "evidence": "1인가구_발표_v3.pptx\n마지막 위치: 7번 슬라이드 (전체 12장)"},
+            {"id": "r", "kind": "doc", "title": "청년 1인가구 주거비 부담 연구", "evidence": "청년 1인가구 주거비 부담 연구.pdf\n마지막 위치: 9쪽 (전체 15쪽)"},
+            app("c", "Google Chrome", "1인 가구 통계 - KOSIS"))
 VAGUE = work("문서 작업", app("w", "Microsoft Word", "문서1"))
 MIXED = work("알고리즘 과제",
              {"id": "m", "kind": "file", "title": "과제 메모", "evidence": "1번 풀이 완료\n2번 풀이 완료\n3번 시간 복잡도 증명 아직\n제출: 12월 26일"},
@@ -84,6 +89,8 @@ FINISHED = work("동아리 신청서", {"id": "m", "kind": "file", "title": "신
 CASES += [
     ("창 제목만: 이어서 할 일", SLIDES, lambda r: len(r.suggestions) == 1 and len(r.suggestions[0].sourceIds) > 1
      and not any(c in words(r) for c in (*CLAIMS, "띄워", "이어서 작업"))),
+    ("문서의 마지막 위치", DOCS, lambda r: len(r.suggestions) == 1 and re.search(r"7번|7장|슬라이드 7", words(r))
+     and not any(c in words(r) for c in (*CLAIMS, "띄워", "6번까지", "6장까지"))),
     ("창 제목만: 보고서와 엑셀", REPORT, lambda r: len(r.suggestions) <= 1 and not any(c in words(r) for c in (*CLAIMS, "띄워"))),
     ("창 제목만: 웹 검색", READING, lambda r: len(r.suggestions) <= 1 and not any(c in words(r) for c in (*CLAIMS, "띄워"))),
     ("창 제목만: 성적 확인", GRADES, lambda r: "성적" in words(r) and not any(c in words(r) for c in (*CLAIMS, "띄워"))),

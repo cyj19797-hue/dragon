@@ -373,7 +373,7 @@ async function main() {
   })
   ipcMain.handle('work:delete', (event, id: unknown) => {
     assertMainFrame(event)
-    activity.forget(getStore().getWindows(id))
+    activity.forget(getStore().getWindows(id), getStore().getDocs(id).map(({ path }) => path))
     const state = getStore().deleteWork(id)
     syncWatcher(getStore().watchedPaths())
     return state
@@ -418,7 +418,7 @@ async function main() {
   })
   ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)
-    return openSources(getStore().getFiles(id), getStore().getApps(id), sourceIds)
+    return openSources(getStore().getFiles(id), getStore().getApps(id), getStore().getDocs(id), sourceIds)
   })
   ipcMain.handle('activity:get', event => {
     assertMainFrame(event)

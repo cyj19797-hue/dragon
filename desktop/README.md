@@ -14,7 +14,7 @@ Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm 
 - selectFiles(workId)는 files:select 채널로 요청한다. Main이 파일 선택창을 열고 고른 .md, .txt, .csv를 그 작업의 자료로 등록한 뒤 최신 Promise<WorkState>를 반환한다. 취소하면 상태를 그대로 반환한다. 없는 작업, 일시정지한 작업, 읽을 수 없는 파일, 자료 20개 초과, 저장 실패는 거절하며 함께 고른 파일도 등록하지 않는다.
 - suggestFiles(workId)는 files:suggest 채널로 최근 7일 안에 열거나 수정한 .md, .txt, .csv 중 최대 5개를 Promise<FileSuggestion[]>로 반환한다. main/recentFiles.ts가 macOS Spotlight(mdfind, mdls)에서 연 횟수, 마지막으로 연 시각, 수정 시각만 조회하며 파일은 열지 않는다. 숨김 폴더, Library, node_modules와 이미 등록한 파일은 뺀다. Windows에서는 main/windows.ts가 최근 문서 바로가기와 Windows 검색 색인을 조회하고 AppData를 뺀다. Windows는 파일별로 연 횟수를 남기지 않아 최근에 쓴 순서로만 추천한다. 그 밖의 운영체제에서는 빈 배열을 반환하고 추천을 표시하지 않는다.
 - addSuggested(workId, ids)는 files:add-suggested 채널로 사용자가 고른 추천을 등록한다. Main이 추천한 적 있는 ID만 받으며 이후 처리는 selectFiles와 같다. 앱을 다시 실행하면 추천 ID가 바뀌므로 다시 조회한다.
-- openSources(workId, sourceIds)는 sources:open 채널로 그 작업에 등록된 파일을 기본 앱에서 열고 Promise<{ opened, failed }>에 자료 ID를 나눠 반환한다. 중복 ID는 한 번만 연다. 등록되지 않은 ID, 없어진 파일, 허용하지 않는 종류로 바뀐 파일은 열지 않고 failed에 넣는다. 웹 자료는 아직 주소를 저장하지 않아 failed로 반환한다.
+- openSources(workId, sourceIds)는 sources:open 채널로 그 작업에 등록된 파일을 기본 앱에서 열고 Promise<{ opened, failed }>에 자료 ID를 나눠 반환한다. 중복 ID는 한 번만 연다. 등록되지 않은 ID, 없어진 파일, 허용하지 않는 종류로 바뀐 파일은 열지 않고 failed에 넣는다. 웹 자료는 아직 주소를 저장하지 않아 failed로 반환한다. 문서 자료(`kind: 'doc'`)는 macOS에서 쓰던 앱으로 열고 마지막 위치로 옮긴다. 옮기지 못해도 파일이 열렸으면 opened에 넣는다.
 - updateTask(workId, key, patch)는 task:update 채널로 할 일의 action이나 status(open, done, dismissed)를 바꿔 저장하고 최신 Promise<WorkState>를 반환한다. 바뀔 때마다 tasksRevision을 올리고, 문구를 고치면 userEdited를 true로 둔다. 문구는 1~500자다. shared/tasks.ts의 listTasks()가 추천과 저장된 할 일을 합친다. key와 evidenceHash가 모두 같으면 사용자의 상태를 유지하고, 근거가 달라지면 할 일을 다시 열되 직접 고친 문구는 유지한다. 다른 작업의 요약은 쓰지 않는다.
 - 화면은 할 일을 바꾸거나 자료가 바뀌어도 이전 요약을 작성 시각과 함께 계속 보여 주고, 자료가 바뀌었으면 이전 요약임을 알린다.
 - preview(workId, sourceIds)는 analysis:preview 채널로 서버에 보낼 내용을 만들어 Promise<{ previewId, payload }>를 반환한다. 아직 아무것도 보내지 않는다. main/redact.ts가 주소, 경로, 비밀번호나 키로 보이는 글자를 [가림]으로 바꾸므로 화면에는 실제로 보낼 내용이 그대로 보인다.
@@ -44,6 +44,8 @@ Main만 `app.getPath('userData')/ieoon-data`에 저장한다. macOS에서는 `~/
 
 처음 켤 때 뜨는 안내나 작업의 ‘기록 설정’ 탭에서 한 번 동의하면 그 뒤로는 누를 것이 없다. 동의한 뒤 앞에 있는 창의 앱 이름, 제목, 열린 파일 위치를 5초마다 읽어 `ieoon-data/activity.json`에 최근 7일치만 둔다. 앱을 다시 켜거나 잠금을 풀면 `main/handover.ts`가 지난 기록을 `/api/activity-groups`로 보내 작업별로 묶고, 작업마다 `/api/briefing`으로 요약과 다음 할 일을 만든다. 열어 둔 .md·.txt·.csv 파일은 자료로 자동 등록한다. 자동 정리는 확인 화면 없이 보내며, 가리는 규칙은 직접 분석할 때와 같다.
 
+- 열어 둔 PPT, PDF, 엑셀, 워드, 한글 등의 문서는 내용을 읽지 않고 문서마다 자료로 등록한다. 실제 경로와 마지막 위치는 작업 JSON의 `docs`에 두고, 화면과 서버에는 파일 이름과 위치 글만 보낸다.
+- 마지막 위치는 `main/places.ts`가 읽고 옮긴다. PowerPoint와 Keynote는 슬라이드, 미리보기는 쪽, Numbers는 시트다. 미리보기는 창 제목에서 쪽을 읽고, 나머지 앱은 처음 읽을 때 macOS가 제어 권한을 묻는다. 거절하면 파일만 연다. Excel, Word, 한글, 브라우저에서 연 PDF와 Windows는 위치를 다루지 않는다.
 - 화면 캡처와 키 입력은 읽지 않는다. 메신저, 메일, 비밀번호 앱, 시크릿 창, 로그인·결제·은행 제목은 저장하기 전에 버린다(`main/activity.ts`). 제목으로 거르므로 모든 민감한 창을 막지는 못한다.
 - macOS는 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 Electron을 허용해야 한다. 터미널에서 띄운 앱은 터미널의 권한을 따르므로 `npm run build` 뒤 `npm run start:mac`으로 연다.
 - Windows는 따로 권한이 필요 없다. `main/windows.ts`가 PowerShell 프로세스 하나를 숨긴 채 띄워 두고 창을 읽으며, 앱이 꺼지면 함께 끝난다. 앱은 실행 파일 이름(`win.chrome`)으로 구분한다.

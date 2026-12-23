@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { isPlace, readPlace, splitPlace, type Place } from './places'
 import { redact } from './redact'
 import { readWindowsFront } from './windows'
 import { writeJson } from './workStore'
@@ -18,6 +19,8 @@ export interface Sample {
   title: string
   /** 창이 연 파일의 실제 경로. Main 밖으로 보내지 않는다. */
   path?: string
+  /** 문서에서 보던 곳. */
+  place?: Place
 }
 export interface Entry extends Sample {
   /** 밀리초 시각. */
@@ -81,26 +84,27 @@ export async function readFrontWindow(): Promise<Sample | null> {
       path = fileURLToPath(value.doc)
     } catch { /* 다른 컴퓨터의 주소는 쓰지 않는다. */ }
   }
-  return { app: value.app, bundle: value.bundle, title: value.title, ...(path && { path }) }
+  const place = path && await readPlace(value.bundle)
+  return { app: value.app, bundle: value.bundle, title: value.title, ...(path && { path }), ...(place && { place }) }
 }
 
 /** 저장해도 되는 기록만 남긴다. 알림 개수나 편집 표시처럼 자주 바뀌는 부분은 떼어 같은 창으로 센다. */
 export function cleanSample(sample: Sample): Sample | null {
   if (excludedApps.some(name => sample.bundle.startsWith(name)) || privateTitle.test(sample.title.normalize('NFC'))) return null
   // Edge는 이름 사이에 보이지 않는 글자를 넣는다.
-  const raw = sample.title.normalize('NFC').replace(/\u200b/g, '')
+  const { title: raw, place = sample.place } = splitPlace(sample.bundle, sample.title.normalize('NFC').replace(/\u200b/g, ''))
   const page = raw.replace(browserSuffix, '').replace(browserNotice, '')
   const title = redact((browsers.test(sample.bundle) ? (sample.bundle === 'win.msedge' ? page.replace(edgeTail, '') : page) : raw)
     .replace(/\s*\[(?:[a-z]:)?\\[^\]]*\]/i, '').replace(/^(?:\(\d+\+?\)|[●•*])\s*/, '').replace(/\s*[-–—]\s*(?:편집됨|Edited)$/, '').replace(/\s+/g, ' ').trim())
   if (!title || title === '[가림]') return null
-  return { ...sample, app: redact(sample.app).slice(0, 100), title: Array.from(title).slice(0, 200).join('') }
+  return { ...sample, app: redact(sample.app).slice(0, 100), title: Array.from(title).slice(0, 200).join(''), ...(place && { place }) }
 }
 
 const isEntry = (value: unknown): value is Entry => {
   const entry = value as Entry
   return typeof entry === 'object' && entry !== null &&
     [entry.app, entry.bundle, entry.title].every(text => typeof text === 'string') &&
-    (entry.path === undefined || typeof entry.path === 'string') && Number.isFinite(entry.from) && Number.isFinite(entry.to)
+    (entry.path === undefined || typeof entry.path === 'string') && (entry.place === undefined || isPlace(entry.place)) && Number.isFinite(entry.from) && Number.isFinite(entry.to)
 }
 
 interface Options {
@@ -152,6 +156,7 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
       else if (current && current.bundle === found.bundle && current.title === found.title && time - current.to < sampleMs * 4) {
         current.to = time
         if (found.path) current.path = found.path
+        if (found.place) current.place = found.place
         dirty = true
       } else {
         // 다음 창으로 넘어갈 때까지 앞 창을 본 것으로 센다. 그러지 않으면 잠깐 본 창이 0초가 된다.
@@ -205,10 +210,12 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
       save({ entries: [] })
     },
     /** 지운 작업의 창 기록만 지운다. 남겨 두면 다음 정리에서 작업이 다시 생길 수 있다. */
-    forget(windows: { bundle: string; title: string }[]) {
+    forget(windows: { bundle: string; title: string }[], paths: string[] = []) {
       const keys = new Set(windows.map(({ bundle, title }) => JSON.stringify([bundle, title])))
+      const files = new Set(paths.map(path => path.normalize('NFC')))
       reset()
-      save({ entries: saved.entries.filter(({ bundle, title }) => !keys.has(JSON.stringify([bundle, title]))) })
+      save({ entries: saved.entries.filter(({ bundle, title, path }) =>
+        !keys.has(JSON.stringify([bundle, title])) && !(path && files.has(path.normalize('NFC')))) })
     },
     status: () => ({ consented: !!saved.consentAt, paused: saved.paused, count: saved.entries.length, handledUntil: saved.handledUntil }),
     /** 아직 정리하지 않은 기록. */

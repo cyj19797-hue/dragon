@@ -14,7 +14,7 @@ class ContractModel(BaseModel):
 
 class Source(ContractModel):
     id: Identifier
-    kind: Literal["file", "web", "app"]
+    kind: Literal["file", "web", "app", "doc"]
     title: Text
     evidence: Evidence
 

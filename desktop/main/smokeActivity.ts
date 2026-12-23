@@ -1,11 +1,12 @@
 import { shell } from 'electron'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { AnalysisError } from '../shared/state'
 import { cleanSample, createActivity, type Sample } from './activity'
 import { createHandover, mergeWindows, type Group } from './handover'
 import { appLauncher, openSources } from './openSources'
+import { describePlace, documentOpener, splitPlace } from './places'
 import { fileNames, findOpenFile, findWindowsRecent, openWindowsApp, pathsIn, readWindowsFront } from './windows'
 import { openStore } from './workStore'
 
@@ -162,11 +163,53 @@ export async function checkActivity(base: string) {
   const original = appLauncher.open
   appLauncher.open = (async (bundle: string) => { launched.push(bundle) }) as unknown as typeof original
   try {
-    const result = await openSources(store.getFiles(id), store.getApps(id), [state.sources[0].id, 'missing'])
+    const result = await openSources(store.getFiles(id), store.getApps(id), store.getDocs(id), [state.sources[0].id, 'missing'])
     assert(launched.join() === 'com.google.Chrome' && result.failed.join() === 'missing', 'Unexpected app was opened')
   } finally {
     appLauncher.open = original
   }
+
+  // 문서는 하나씩 자료로 남기고, 다시 쓰면 마지막 위치만 바꾼다.
+  const preview = 'com.apple.Preview'
+  for (const [title, name, at] of [
+    ['논문.pdf – 9/15페이지', '논문.pdf', 9], ['paper.pdf – Page 3 of 7', 'paper.pdf', 3], ['논문.pdf – 15페이지', '논문.pdf', undefined], ['논문.pdf', '논문.pdf', undefined]
+  ] as const) {
+    const found = cleanSample(window(title, preview))
+    assert(found?.title === name && found.place?.at === at, `Unexpected page: ${title}`)
+  }
+  assert(!splitPlace('com.google.Chrome', '논문.pdf – 9/15페이지').place, 'Page was read from another app')
+  assert(describePlace({ unit: 'sheet', at: 2, of: 3, name: '예산' }) === '‘예산’ 시트', 'Unexpected sheet')
+  const paper = join(realpathSync.native(dir), '논문.pdf')
+  writeFileSync(paper, '')
+  const docWork = store.addActivity(null, '논문 읽기', {
+    windows: [], paths: [], docs: [{ path: paper, bundle: preview, place: { unit: 'page', at: 4, of: 15 } }], lastActiveAt: new Date().toISOString()
+  })
+  const [doc] = store.getState().sources
+  assert(doc.kind === 'doc' && doc.title === '논문' && doc.evidence === '논문.pdf\n마지막 위치: 4쪽 (전체 15쪽)', 'Document was not listed')
+  store.addActivity(docWork, '', { windows: [], paths: [], docs: [{ path: paper, bundle: preview, place: { unit: 'page', at: 9, of: 15 } }], lastActiveAt: new Date().toISOString() })
+  // 위치를 읽지 못한 날에는 전에 알던 위치를 지우지 않는다.
+  store.addActivity(docWork, '', { windows: [], paths: [], docs: [{ path: paper, bundle: preview }], lastActiveAt: new Date().toISOString() })
+  state = openStore(join(dir, 'store')).getState()
+  assert(state.sources.length === 1 && state.sources[0].id === doc.id && state.sources[0].evidence.includes('9쪽'), 'Document position was not updated')
+  assert(!JSON.stringify(state).includes(dir) && !('docs' in state), 'Document path was sent to the screen')
+
+  const steps: string[] = []
+  const { open: openDocument, go } = documentOpener
+  const { openPath } = shell
+  documentOpener.open = async path => { steps.push(`open:${path === paper}`) }
+  documentOpener.go = async (_path, _bundle, place) => { steps.push(`go:${place.at}`); throw new Error('Cannot move') }
+  shell.openPath = async path => { steps.push(`open:${path === paper}`); return '' }
+  try {
+    const openAll = () => openSources([], [], store.getDocs(docWork), [doc.id])
+    assert((await openAll()).opened.join() === doc.id, 'Document was not opened')
+    assert(steps.join() === (process.platform === 'darwin' ? 'open:true,go:9' : 'open:true'), 'Unexpected document steps')
+    rmSync(paper)
+    assert((await openAll()).failed.join() === doc.id, 'Missing document was opened')
+  } finally {
+    Object.assign(documentOpener, { open: openDocument, go })
+    shell.openPath = openPath
+  }
+  store.deleteWork(docWork)
 
   // 정리하는 동안 기록을 지우면 결과를 쓰지 않는다. 지운 기록은 파일에도 남지 않는다.
   await use(window('새 일'), 90)

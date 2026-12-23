@@ -2,6 +2,7 @@ import { shell } from 'electron'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { OpenResult } from '../shared/state'
+import { documentOpener, resolveDocument, type Place } from './places'
 import { resolveSourcePath } from './sourceFile'
 import { openWindowsApp } from './windows'
 
@@ -14,9 +15,10 @@ export const appLauncher = {
   }
 }
 
-/** 등록된 파일만 기본 앱으로 연다. 화면에는 경로나 원래 오류 대신 자료 ID만 돌려준다. */
+/** 등록된 파일은 기본 앱으로, 문서는 쓰던 앱의 마지막 위치로 연다. 화면에는 경로나 원래 오류 대신 자료 ID만 돌려준다. */
 export async function openSources(
-  files: { id: string; path: string }[], apps: { id: string; bundle: string }[], sourceIds: unknown
+  files: { id: string; path: string }[], apps: { id: string; bundle: string }[],
+  docs: { id: string; path: string; bundle: string; place?: Place }[], sourceIds: unknown
 ): Promise<OpenResult> {
   if (!Array.isArray(sourceIds) || !sourceIds.length || !sourceIds.every(id => typeof id === 'string')) {
     throw new Error('열 자료를 골라 주세요.')
@@ -27,6 +29,21 @@ export async function openSources(
       const app = apps.find(item => item.id === id)
       if (app) {
         await appLauncher.open(app.bundle)
+        result.opened.push(id)
+        continue
+      }
+      const doc = docs.find(item => item.id === id)
+      if (doc) {
+        // 등록한 뒤 다른 파일을 가리키는 링크로 바뀌었으면 열지 않는다.
+        if (resolveDocument(doc.path) !== doc.path) throw new Error('Document was replaced')
+        if (process.platform === 'darwin') {
+          await documentOpener.open(doc.path, doc.bundle)
+          // 이동하지 못해도 문서는 열렸다.
+          if (doc.place) await documentOpener.go(doc.path, doc.bundle, doc.place).catch(() => {})
+        } else {
+          const message = await shell.openPath(doc.path)
+          if (message) throw new Error(message)
+        }
         result.opened.push(id)
         continue
       }

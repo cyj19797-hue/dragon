@@ -1,8 +1,9 @@
 import { homedir } from 'node:os'
-import { extname } from 'node:path'
+import { extname, join, sep } from 'node:path'
 import type { AnalysisError, Briefing } from '../shared/state'
 import type { Activity, Entry } from './activity'
 import { mockState } from './mockState'
+import { resolveDocument, type Place } from './places'
 import { isUserFile } from './recentFiles'
 import { redact } from './redact'
 import { fileExtensions } from './sourceFile'
@@ -33,7 +34,7 @@ export function mergeWindows(entries: Entry[]): Window[] {
     const known = merged.get(key)
     const spent = entry.to - entry.from
     if (!known) merged.set(key, { ...entry, id: '', spent })
-    else merged.set(key, { ...known, ...entry, from: known.from, path: entry.path ?? known.path, spent: known.spent + spent })
+    else merged.set(key, { ...known, ...entry, from: known.from, path: entry.path ?? known.path, place: entry.place ?? known.place, spent: known.spent + spent })
   }
   return [...merged.values()].filter(({ spent }) => spent >= minWindowMs)
     .sort((a, b) => b.spent - a.spent).slice(0, maxWindows)
@@ -48,6 +49,18 @@ export function isGroups(value: unknown, windows: Window[], workIds: string[]): 
   return used.every(id => ids.has(id)) && new Set(used).size === used.length && works.every(({ workId, title, activityIds }) =>
     typeof title === 'string' && !!title.trim() && title.length <= 500 && activityIds.length > 0 &&
     (workId === null || workIds.includes(workId)))
+}
+
+/** 사용자가 쓰는 문서의 실제 경로. 문서가 아니거나 지웠으면 없다. */
+function documentPath(home: string, path?: string) {
+  if (!path) return undefined
+  try {
+    const real = resolveDocument(path)
+    // iCloud Drive는 라이브러리 폴더 안에 있다.
+    return isUserFile(home, real) || real.startsWith(join(home, 'Library', 'Mobile Documents') + sep) ? real : undefined
+  } catch {
+    return undefined
+  }
 }
 
 interface Options {
@@ -109,10 +122,18 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
       // 멈춘 작업의 활동은 버린다. 기다리는 동안 멈추거나 지운 작업도 마찬가지다.
       if (workId !== null && !isRecording(workId)) continue
       const used = windows.filter(({ id }) => activityIds.includes(id))
+      // PPT, PDF, 엑셀 같은 문서는 앱이 아니라 문서마다 자료로 남긴다.
+      const docs = new Map<string, { path: string; bundle: string; place?: Place }>()
+      const others = used.filter(({ path, bundle, place }) => {
+        const real = documentPath(home, path)
+        if (!real) return true
+        docs.set(real, { path: real, bundle, place: place ?? docs.get(real)?.place })
+        return false
+      })
       const paths = used.flatMap(({ path }) =>
         path && isUserFile(home, path) && fileExtensions.includes(extname(path).slice(1).toLowerCase()) ? [path] : [])
       saved.unshift(store.addActivity(workId, title, {
-        windows: used.map(({ app, bundle, title }) => ({ app, bundle, title })), paths: [...new Set(paths)],
+        windows: others.map(({ app, bundle, title }) => ({ app, bundle, title })), paths: [...new Set(paths)], docs: [...docs.values()],
         lastActiveAt: new Date(Math.max(...used.map(({ to }) => to))).toISOString()
       }))
     }
