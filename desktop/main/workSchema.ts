@@ -1,3 +1,4 @@
+import { isCategory, type Category } from '../shared/archive'
 import type { Briefing, TaskPatch, WorkState } from '../shared/state'
 import { isPlace, type Place } from './places'
 
@@ -8,9 +9,13 @@ export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   apps?: { id: string; bundle: string }[]
   /** 내용을 읽지 않는 문서의 실제 경로, 쓰던 앱, 마지막 위치. */
   docs?: { id: string; path: string; bundle: string; place?: Place }[]
+  /** 완료한 할 일과 완료한 시각. 보관함에만 쓰고 화면의 상태나 서버에는 보내지 않는다. */
+  done?: { key: string; evidenceHash: string; action: string; at: string }[]
 }
-export interface WorkIndex extends Pick<WorkState, 'works' | 'workId'> {
+export interface WorkIndex extends Pick<WorkState, 'workId'> {
   version: 1
+  /** archivedAt이 있으면 보관한 작업이다. 첫 화면에서 빼고 보관함에만 보인다. */
+  works: { id: string; title: string; category?: Category; archivedAt?: string }[]
 }
 
 type Check = (value: unknown) => boolean
@@ -30,7 +35,7 @@ const isId: Check = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.te
 const version = { revision: isCount, tasksRevision: isCount }
 
 const checkIndex = shape({
-  version: oneOf(1), works: list(shape({ id: isId, title: isText })), workId: nullable(isText)
+  version: oneOf(1), works: list(shape({ id: isId, title: isText, category: optional(isCategory), archivedAt: optional(isText) })), workId: nullable(isText)
 })
 
 const checkBriefing = shape({
@@ -52,6 +57,7 @@ const checkData = shape({
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
   apps: optional(list(shape({ id: isText, bundle: isText }))),
   docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace) }))), lastActiveAt: optional(isText),
+  done: optional(list(shape({ key: isText, evidenceHash: isText, action: isText, at: isText }))),
   tasks: list(shape({
     key: isText, action: isText, evidenceHash: isText,
     status: oneOf('open', 'done', 'dismissed'), userEdited: isFlag

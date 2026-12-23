@@ -224,7 +224,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .resume { position: relative; z-index: 1; margin-top: 11px; background: #fff; border-color: #fff; color: var(--go); font-weight: 600; }
 [data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: #fff; }
 .about small { margin-top: 7px; }
-.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 290px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
+.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 360px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
 
 .sheet h3 { margin: 0; font-size: var(--text-body); }
 .sheet p { color: var(--soft); font-size: var(--text-sub); }
@@ -245,6 +245,20 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   border-radius: 12px;
   box-shadow: 0 12px 32px #0e211f38;
 }
+
+/* 보관함: 날짜나 카테고리로 묶은 목록 */
+.archive { height: 470px; padding: 9px 20px 18px; overflow: auto; scrollbar-width: thin; }
+.widget .archive { height: 100%; }
+.archive-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 200px; }
+.archive-head .back { margin: 0 0 0 -6px; color: var(--soft); }
+.archive-head h1 { margin: 0; font-size: 1.2rem; }
+.archive-head .tabs { padding: 0; }
+.archive section { margin-top: 16px; }
+.archive li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin-top: 6px; padding: 10px 13px; background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
+.archive li > div:first-child { flex: 1; min-width: 220px; }
+.archive li .row { align-items: center; margin: 0; }
+.archive .kind { margin-right: 7px; }
+.archive select { padding: 5px 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; color: inherit; font: inherit; }
 
 /* 연 작업: 왼쪽은 작업과 먼저 할 일, 오른쪽은 자세한 내용 */
 .handover { display: grid; grid-template-columns: clamp(232px, 26vw, 340px) minmax(0, 1fr); height: 470px; }

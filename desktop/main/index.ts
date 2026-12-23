@@ -17,7 +17,7 @@ import { checkActivity } from './smokeActivity'
 import { checkBackground } from './smokeBackground'
 import { popupOf, showPopup } from './popup'
 import { checkOpenSources } from './smokeOpen'
-import { checkDelete, checkPause } from './smokeManage'
+import { checkArchive, checkDelete, checkPause } from './smokeManage'
 import { checkPopup } from './smokePopup'
 import { checkTasks } from './smokeTasks'
 import { checkStorage } from './smokeStorage'
@@ -328,11 +328,12 @@ async function openWindow() {
     }
     await checkPause(win, dirname(dataDir))
     await checkDelete(win, dirname(dataDir))
+    await checkArchive(win, dirname(dataDir))
     await checkTasks(win, dataDir, reopen)
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, updateTask, analyze, storage, activity, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, analyze, storage, activity, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -383,6 +384,26 @@ async function main() {
     const state = getStore().deleteWork(id)
     syncWatcher(getStore().watchedPaths())
     return state
+  })
+  ipcMain.handle('work:archive', (event, id: unknown) => {
+    assertMainFrame(event)
+    const state = getStore().archiveWork(id)
+    syncWatcher(getStore().watchedPaths())
+    return state
+  })
+  ipcMain.handle('work:restore', (event, id: unknown) => {
+    assertMainFrame(event)
+    const state = getStore().restoreWork(id)
+    syncWatcher(getStore().watchedPaths())
+    return state
+  })
+  ipcMain.handle('work:category', (event, id: unknown, category: unknown) => {
+    assertMainFrame(event)
+    return getStore().setCategory(id, category)
+  })
+  ipcMain.handle('archive:get', event => {
+    assertMainFrame(event)
+    return getStore().getArchive()
   })
   ipcMain.handle('files:select', async (event, id: unknown) => {
     assertMainFrame(event)

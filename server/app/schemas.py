@@ -138,10 +138,15 @@ class GroupRequest(ContractModel):
         return self
 
 
+# 앱의 desktop/shared/archive.ts와 같은 목록이다.
+Category = Literal["학업", "업무", "여행", "쇼핑", "생활", "기타"]
+
+
 class ActivityGroup(ContractModel):
     workId: Identifier | None
     title: Text
     activityIds: list[Identifier] = Field(min_length=1, max_length=60)
+    category: Category | None = None
 
 
 class GroupResult(ContractModel):

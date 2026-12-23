@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { extname, join, sep } from 'node:path'
+import { isCategory } from '../shared/archive'
 import type { AnalysisError, Briefing } from '../shared/state'
 import type { Activity, Entry } from './activity'
 import { mockState } from './mockState'
@@ -26,6 +27,8 @@ export interface Group {
   workId: string | null
   title: string
   activityIds: string[]
+  /** 이전 서버는 보내지 않는다. */
+  category?: unknown
 }
 
 /** 같은 앱의 같은 제목을 하나로 합친다. 오래 쓴 창을 남기고, 최근에 본 순서로 끝에 둔다. */
@@ -116,8 +119,11 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     }
     // 처음부터 들어 있는 예시 작업에는 실제 기록을 넣지 않는다.
     // 멈춘 작업은 함께 알려 준다. 빼면 그 작업의 활동이 새 작업으로 다시 만들어진다.
-    const known = store.getAllStates().filter(({ workId }) => workId !== mockState.workId).slice(-50)
-      .map(({ workId, works }) => ({ id: workId!, title: redact(works.find(({ id }) => id === workId)!.title) }))
+    // 보관한 작업도 같은 이유로 알려 주되, 많으면 진행 중인 작업을 먼저 남긴다.
+    const known = [
+      ...store.getArchivedWorks(),
+      ...store.getAllStates().map(({ workId, works }) => ({ id: workId!, title: works.find(({ id }) => id === workId)!.title }))
+    ].filter(({ id }) => id !== mockState.workId).slice(-50).map(({ id, title }) => ({ id, title: redact(title) }))
     const current = () => activity.generation() === started
     const answer = await request(() => group({
       activities: windows.map(({ id, app, title, spent }) => ({ id, app, title, minutes: Math.round(spent / 60_000) })), works: known
@@ -137,10 +143,13 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     const home = homedir()
     const saved: string[] = []
     // 가장 최근까지 하던 일을 마지막에 저장해 첫 화면에서 선택되게 한다.
-    for (const { workId, title, activityIds } of [...answer.body.works].reverse()) {
+    for (const { workId, title, activityIds, category } of [...answer.body.works].reverse()) {
       // 멈춘 작업의 활동은 버린다. 기다리는 동안 멈추거나 지운 작업도 마찬가지다.
       if (workId !== null && !isRecording(workId)) continue
-      const used = windows.filter(({ id }) => activityIds.includes(id))
+      // 보관하기 전의 활동은 끝낸 일이라 버리고, 보관한 뒤에 다시 한 일은 새 작업으로 만든다.
+      const archivedAt = workId === null ? undefined : store.getWork(workId).archivedAt
+      const used = windows.filter(({ id, to }) => activityIds.includes(id) && (!archivedAt || to > Date.parse(archivedAt)))
+      if (!used.length) continue
       // PPT, PDF, 엑셀 같은 문서는 앱이 아니라 문서마다 자료로 남긴다.
       const docs = new Map<string, { path: string; bundle: string; place?: Place }>()
       const byWindow = new Map<string, { path?: string; bundle: string; title: string }>()
@@ -159,16 +168,16 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
         const item = byWindow.get(windowKey(bundle, title))
         return item && latest - to <= recentMs ? [item] : []
       })
-      saved.unshift(store.addActivity(workId, title, {
+      saved.unshift(store.addActivity(archivedAt ? null : workId, title, {
         windows: others.map(({ app, bundle, title }) => ({ app, bundle, title })), paths: [...new Set(paths)], docs: [...docs.values()],
-        recent, lastActiveAt: new Date(latest).toISOString()
+        recent, lastActiveAt: new Date(latest).toISOString(), ...(isCategory(category) && { category })
       }))
     }
     activity.handled(until)
     notify()
     for (const id of saved) {
       if (activity.generation() !== started) return
-      if (!isRecording(id)) continue
+      if (!isRecording(id) || store.getWork(id).archivedAt) continue
       const result = await request(() => analyze(id), () => current() && isRecording(id))
       if ('error' in result) error = result.error.message
       notify()

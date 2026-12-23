@@ -2,7 +2,7 @@
 
 Electron이 보낸 작업 한 건을 검증하고 인수인계를 돌려주는 API입니다. 계약은 [백엔드 명세](../docs/파트별-인계/백엔드.md)를 따릅니다. Python 3.11 이상이 필요합니다.
 
-`POST /api/activity-groups`는 창을 쓴 기록(앱, 제목, 시간)을 최대 3개 작업으로 묶어 돌려줍니다. 인증, 요청 한도, 오류 형식은 `/api/briefing`과 같습니다. 형식은 `server/app/schemas.py`의 `GroupRequest`, `GroupResult`를 봅니다.
+`POST /api/activity-groups`는 창을 쓴 기록(앱, 제목, 시간)을 최대 3개 작업으로 묶어 돌려줍니다. 인증, 요청 한도, 오류 형식은 `/api/briefing`과 같습니다. 작업마다 보관함에서 쓸 카테고리(`category`)를 하나씩 붙이며, 정하지 못하면 `null`입니다. 형식은 `server/app/schemas.py`의 `GroupRequest`, `GroupResult`를 봅니다.
 
 모든 명령은 저장소 최상위 폴더에서 실행합니다.
 

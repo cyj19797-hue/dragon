@@ -1,3 +1,4 @@
+import type { ArchiveItem, Category } from '../shared/archive'
 import type { Briefing, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks.ts'
 import type { IeoonApi, Payload, Source } from './bridge'
@@ -61,8 +62,11 @@ function initial(scene: string | null) {
 // scene: empty(작업 없음), question(확인 질문), loadfail(불러오기 실패), openfail(자료 열기 실패), 오류 코드(예: TIMEOUT)
 export function createExample(scene: string | null) {
   const saved = initial(scene)
-  let works = scene === 'empty' ? [] : [{ id: 'trip', title: '부산 여행 준비' }, { id: 'report', title: '보고서 작성' }]
+  let works: { id: string; title: string }[] = scene === 'empty' ? [] : [{ id: 'trip', title: '부산 여행 준비' }, { id: 'report', title: '보고서 작성' }]
   let workId: string | null = scene === 'question' ? 'report' : works[0]?.id ?? null
+  // 보관한 작업과 분류. 완료 시각은 예시에서 남기지 않는다.
+  let archived: { id: string; title: string; at: string }[] = []
+  const kinds = new Map<string, Category>()
   const removed = new Set<string>()
   const changes = new Map<string, Partial<Data>>()
   // Main과 연결된 동안에는 Main만 버전을 올린다. 예시가 따로 올리면 Main의 미리보기와 어긋난다.
@@ -169,8 +173,40 @@ export function createExample(scene: string | null) {
       removed.add(id)
       saved.delete(id)
       works = works.filter(work => work.id !== id)
+      archived = archived.filter(work => work.id !== id)
       if (workId === id) workId = works[0]?.id ?? null
       return current()
+    },
+    async archiveWork(id) {
+      const work = works.find(item => item.id === id)
+      if (work) archived = [...archived, { ...work, at: new Date().toISOString() }]
+      works = works.filter(item => item.id !== id)
+      if (workId === id) workId = works[0]?.id ?? null
+      return current()
+    },
+    async restoreWork(id) {
+      const work = archived.find(item => item.id === id)
+      if (work) works = [...works, { id, title: work.title }]
+      archived = archived.filter(item => item.id !== id)
+      workId ??= works[0]?.id ?? null
+      return current()
+    },
+    async setCategory(id, category) {
+      if (category) kinds.set(id, category)
+      else kinds.delete(id)
+      return current()
+    },
+    async getArchive() {
+      return [...works, ...archived].flatMap((work): ArchiveItem[] => {
+        const { tasks, briefing } = read(work.id)
+        const base = { workId: work.id, workTitle: work.title, category: kinds.get(work.id) ?? null }
+        return [
+          ...('at' in work ? [{ ...base, id: work.id, kind: 'work' as const, text: work.title, at: String(work.at),
+            summary: briefing?.summary.map(({ text }) => text).join(' ') || null }] : []),
+          ...tasks.filter(({ status }) => status === 'done').map(({ key, action }) =>
+            ({ ...base, id: `${work.id}:${key}`, kind: 'task' as const, text: action, summary: null, at: null }))
+        ]
+      })
     },
     onChange(listener) {
       listeners.add(listener)

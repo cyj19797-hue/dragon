@@ -1,6 +1,8 @@
 """앱과 창 제목 기록을 하던 일별로 묶는다."""
 
-from server.app.schemas import ActivityGroup, GroupRequest, GroupResult, InvalidModelOutput
+from typing import get_args
+
+from server.app.schemas import ActivityGroup, Category, GroupRequest, GroupResult, InvalidModelOutput
 
 from .briefing import call_model, object_schema
 
@@ -14,7 +16,8 @@ PC에서 쓴 창의 기록을 사람이 하던 일별로 묶는다. 다음에 �
 - 같은 목적이면 앱이 달라도 한 일로 묶는다. 만들던 문서와 그 주제로 찾아본 자료, 같은 결과물의 여러 파일은 한 일이다. 한 기록은 한 일에만 넣는다. 관련이 분명하지 않으면 넣지 않는다.
 - '기존 작업'에 같은 일이 있으면 existing에 그 번호(W1)를 넣는다. 확실하지 않으면 null이다.
 - 이어서 본 창은 서로 단서가 된다. 과목 페이지 바로 뒤에 연 파일은 그 과목의 자료로 본다.
-- title은 무엇에 대한 어떤 일인지 알아볼 수 있는 20자 이내의 명사구다. 과목, 상품, 장소 이름이 있으면 넣는다. 예: 부산 숙소 고르기, 자료구조 성적 확인, 전기차 보조금 찾아보기. 제목에 없는 내용을 지어내지 않는다."""
+- title은 무엇에 대한 어떤 일인지 알아볼 수 있는 20자 이내의 명사구다. 과목, 상품, 장소 이름이 있으면 넣는다. 예: 부산 숙소 고르기, 자료구조 성적 확인, 전기차 보조금 찾아보기. 제목에 없는 내용을 지어내지 않는다.
+- category는 그 일의 목적에 가장 가까운 것 하나다. 학교 공부와 과제는 학업, 회사 일은 업무, 물건을 고르고 사는 일은 쇼핑, 신청과 가계부 같은 일상은 생활이다. 분명하지 않으면 기타로 둔다."""
 
 SCHEMA = object_schema(works={
     "type": "array",
@@ -22,6 +25,7 @@ SCHEMA = object_schema(works={
         activities={"type": "array", "items": {"type": "string"}},
         existing={"anyOf": [{"type": "string"}, {"type": "null"}]},
         title={"type": "string"},
+        category={"type": "string", "enum": list(get_args(Category))},
     ),
 })
 
@@ -64,5 +68,6 @@ def _to_result(output: dict, activities: dict, works: dict) -> GroupResult:
         else:
             groups.append(ActivityGroup(
                 workId=work.id if work else None, title=work.title if work else item["title"], activityIds=ids,
+                category=item.get("category") if item.get("category") in get_args(Category) else None,
             ))
     return GroupResult(works=groups)
