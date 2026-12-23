@@ -1,7 +1,7 @@
 import { screen, type BrowserWindow, type BrowserWindowConstructorOptions } from 'electron'
 
 const margin = 20
-const start = { width: 460, height: 480 }
+const start = { width: 720, height: 300 }
 
 // 제목 표시줄 없이 다른 창 위에 떠 있는 위젯. 반투명 배경은 운영체제가 그린다.
 export function widgetOptions(): BrowserWindowConstructorOptions {

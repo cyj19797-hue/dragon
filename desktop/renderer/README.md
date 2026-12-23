@@ -1,18 +1,18 @@
 # 이어온 화면
 
-`App.tsx`는 작업 선택과 생성, `Handover.tsx`는 선택한 작업의 네 흐름(작업 요약, 자료 열기, 체크리스트, 기록 설정)을 그립니다. 화면은 `window.ieoon`만 사용하고 파일 경로, 웹 주소, 인증정보를 다루지 않습니다.
+`App.tsx`는 화면 전환과 작업 생성, `Works.tsx`는 첫 화면의 작업 섹션, `Handover.tsx`는 연 작업의 네 탭(작업 요약, 자료 열기, 체크리스트, 기록 설정)을 그립니다. 섹션은 작업 수만큼 생겨 창을 여백 없이 나눠 채우고, 가리킨 섹션이 넓어집니다. 넘치면 옆으로 넘깁니다. 화면은 `window.ieoon`만 사용하고 파일 경로, 웹 주소, 인증정보를 다루지 않습니다.
 
-Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 배경 위의 패널로 보입니다. 위젯에만 있는 모양은 `style.css`의 `.widget`에 있습니다. 위쪽 띠를 끌면 창이 움직이고, 띠에 넣는 버튼은 `app-region: no-drag`가 필요합니다.
+Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 배경 위의 패널로 보입니다. 위젯에만 있는 모양은 `style.css`의 `.widget`에 있습니다. 위쪽 띠를 끌면 창이 움직이고, 띠와 겹치는 버튼은 `app-region: no-drag`가 필요합니다.
 
 ## Electron 연결
 
-`bridge.ts`의 `IeoonApi`가 [프론트엔드 명세](../../docs/파트별-인계/프론트엔드.md) 3장의 약속입니다. preload에 같은 이름의 함수가 생기면 화면이 바로 그 함수를 쓰고, 없는 함수만 `example.ts`의 예시가 대신합니다. 예시를 하나라도 쓰는 동안에는 화면 아래에 ‘예시 연결’이 표시되고, 16개가 모두 생기면 사라집니다.
+`bridge.ts`의 `IeoonApi`가 [프론트엔드 명세](../../docs/파트별-인계/프론트엔드.md) 3장의 약속입니다. preload에 같은 이름의 함수가 생기면 화면이 바로 그 함수를 쓰고, 없는 함수만 `example.ts`의 예시가 대신합니다. 예시를 하나라도 쓰는 동안에는 연 작업의 왼쪽 아래에 ‘예시 연결’이 표시되고, 모두 생기면 사라집니다.
 
 - 상태를 돌려주는 함수는 항상 `WorkState` 전체를 반환합니다. 화면은 같은 작업에서 `revision`이나 `tasksRevision`이 더 작은 응답을 버립니다.
 - `preview()`의 payload는 화면이 받은 상태와 `revision`, `tasksRevision`, 자료 ID가 모두 같아야 합니다. 다르면 화면이 상태를 다시 읽고 미리보기를 새로 요청합니다.
-- `updateTask()`에 `action`만 오면 문구만 바꿉니다. 근거가 바뀌어 다시 열린 할 일이라면 `status`는 `open`으로 저장합니다.
+- 할 일을 합치는 규칙은 Main과 화면이 `shared/tasks.ts`의 `listTasks()`를 함께 씁니다.
+- 네 탭은 모두 그려 두고 보이지 않는 탭만 숨깁니다. 탭을 옮겨도 쓰던 내용이 남고, `npm test`가 화면 내용을 찾을 수 있습니다.
 - `analyze()`가 성공하면 화면이 `getState()`를 다시 불러 요약과 작성 시각을 반영합니다. 실패는 `{ error: { code, message } }`를 반환하거나 예외를 던지면 됩니다.
-- 작업 선택은 실제 `<select id="work-select">`입니다. 목록 모양은 `style.css`의 `::picker(select)`로 바꿉니다.
 
 ## 화면 확인
 
@@ -26,7 +26,7 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 | `?scene=openfail` | 자료 하나 열기 실패 |
 | `?scene=TIMEOUT` 등 오류 코드 | 분석 실패. `UNAUTHORIZED`는 권한 갱신까지 확인 |
 
-할 일 합치기, 사이트 주소 정리 같은 계산은 `briefing.ts`에 있습니다. 계산과 예시 연결은 desktop 폴더에서 다음 명령으로 검사합니다.
+할 일 나누기, 사이트 주소 정리 같은 계산은 `briefing.ts`에 있습니다. 계산과 예시 연결은 desktop 폴더에서 다음 명령으로 검사합니다.
 
 ```powershell
 node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs

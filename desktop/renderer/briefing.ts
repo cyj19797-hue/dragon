@@ -1,7 +1,5 @@
 import type { WorkState } from '../shared/state'
-import type { Task } from './bridge'
-
-export type Item = Task & { reason?: string; sourceIds: string[] }
+import { listTasks } from '../shared/tasks.ts'
 
 export const briefingOf = (state: WorkState) =>
   state.briefing?.workId === state.workId ? state.briefing : null
@@ -12,22 +10,11 @@ export const isStale = (state: WorkState) => {
   return !!briefing && briefing.revision !== state.revision
 }
 
-// 추천과 저장된 할 일을 합친다. 근거가 같은 완료·삭제 항목은 다시 열지 않고, 직접 고친 문구는 유지한다.
+// 끝냈거나 지운 할 일을 나눈다. 합치는 규칙은 Main과 같은 shared/tasks.ts를 쓴다.
 export function listItems(state: WorkState) {
-  const suggestions = briefingOf(state)?.suggestions ?? []
-  const suggested = suggestions.map(({ reason, sourceIds, ...suggestion }): Item => {
-    const task = state.tasks.find(({ key }) => key === suggestion.key)
-    return {
-      ...suggestion, reason, sourceIds,
-      action: task?.userEdited ? task.action : suggestion.action,
-      status: task?.evidenceHash === suggestion.evidenceHash ? task.status : 'open',
-      userEdited: !!task?.userEdited
-    }
-  })
-  const others = state.tasks.filter(({ key }) => !suggestions.some(item => item.key === key))
-    .map((task): Item => ({ ...task, sourceIds: [] }))
-  const items = [...suggested, ...others]
-  return { open: items.filter(({ status }) => status === 'open'), closed: items.filter(({ status }) => status !== 'open') }
+  const items = listTasks({ briefing: briefingOf(state), tasks: state.tasks })
+  const pick = (wanted: typeof items[number]['status']) => items.filter(({ status }) => status === wanted)
+  return { open: pick('open'), done: pick('done'), dismissed: pick('dismissed') }
 }
 
 export function toOrigin(text: string) {

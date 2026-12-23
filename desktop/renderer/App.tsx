@@ -4,6 +4,7 @@ import type { WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
 import { listItems } from './briefing'
 import Handover from './Handover'
+import Works, { toneOf } from './Works'
 
 export default function App({ api, missing, widget }: { api: IeoonApi; missing: string[]; widget: boolean }) {
   const [state, setState] = useState<WorkState | null>(null)
@@ -17,6 +18,10 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const shownId = useRef<string | null>(null)
   const missedEvent = useRef(false)
   const createPopover = useRef<HTMLDivElement>(null)
+  const [all, setAll] = useState<WorkState[] | null>(null)
+  const [opened, setOpened] = useState(false)
+  const [resume, setResume] = useState(false)
+  const wasOpened = useRef(false)
   const [folded, setFolded] = useState(false)
   const foldButton = useRef<HTMLButtonElement>(null)
   const unfoldButton = useRef<HTMLButtonElement>(null)
@@ -31,6 +36,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const apply = useCallback((next: WorkState, forWork: string) => {
     if (shownId.current !== forWork) return
     if (next.workId !== forWork && next.works.some(({ id }) => id === forWork)) return
+    if (next.workId !== forWork) setOpened(false)
     shownId.current = next.workId
     setState(now => now?.workId === next.workId &&
       (next.revision < now.revision || next.tasksRevision < now.tasksRevision) ? now : next)
@@ -55,6 +61,13 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     })
   }, [api, load, show])
 
+  // 다른 작업의 섹션에 보일 내용도 최신으로 맞춘다.
+  useEffect(() => {
+    let current = true
+    api.getAllStates().then(states => { if (current) setAll(states) }, () => {})
+    return () => { current = false }
+  }, [api, state])
+
   // 생성이나 전환 중에 온 변경 알림은 버리지 않고, 끝난 뒤 최신 상태를 다시 읽는다.
   function release() {
     busy.current = false
@@ -77,6 +90,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     setError(null)
     try {
       show(await api.createWork(title))
+      setOpened(true)
       form.reset()
       createPopover.current?.hidePopover()
     } catch {
@@ -87,8 +101,14 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     }
   }
 
-  async function handleSelect(id: string) {
+  async function handleOpen(id: string, resume = false) {
     if (busy.current) return
+    if (id === shownId.current) {
+      setError(null)
+      setResume(resume)
+      setOpened(true)
+      return
+    }
     const previous = shownId.current
     busy.current = true
     shownId.current = id
@@ -96,9 +116,11 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
     setError(null)
     try {
       show(await api.selectWork(id))
+      setResume(resume)
+      setOpened(true)
     } catch {
       shownId.current = previous
-      setError({ from: 'select', message: '작업을 바꾸지 못했어요. 저장 파일이 손상됐거나 저장 공간이 부족할 수 있어요.' })
+      setError({ from: 'select', message: '작업을 열지 못했어요. 저장 파일이 손상됐거나 저장 공간이 부족할 수 있어요.' })
     } finally {
       release()
       setSelectingId(null)
@@ -114,8 +136,15 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
   const pending = creating || selectingId !== null
   const createError = error?.from === 'create' ? error.message : ''
   const selectError = error?.from === 'select' ? error.message : ''
-  const selectedId = selectingId ?? state?.workId ?? ''
-  const work = state?.works.find(({ id }) => id === selectedId) ?? state?.works.find(({ id }) => id === state.workId)
+  const work = state?.works.find(({ id }) => id === state.workId)
+  const inside = opened && !!work
+
+  // 작업을 열면 돌아가기 버튼으로, 섹션으로 돌아오면 보던 섹션으로 포커스를 옮긴다.
+  useEffect(() => {
+    if (inside === wasOpened.current) return
+    wasOpened.current = inside
+    document.querySelector<HTMLElement>(inside ? '.back' : '[data-work][aria-current]')?.focus()
+  }, [inside])
 
   const createForm = <form className="create" onSubmit={handleCreate}>
     <label htmlFor="work-title">작업명</label>
@@ -129,59 +158,58 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
 
   let content
   if (failed) {
-    content = <div className="body">
+    content = <div className="body start">
       <h1>저장된 작업을 불러오지 못했어요</h1>
       <p role="alert">기존 파일은 그대로 두었어요. 저장 폴더를 확인한 뒤 다시 불러와 주세요.</p>
       <div className="row"><button className="primary" onClick={() => void load()}>다시 불러오기</button></div>
     </div>
   } else if (!state) {
-    content = <p className="body" role="status">작업을 불러오는 중이에요.</p>
+    content = <p className="body start" role="status">작업을 불러오는 중이에요.</p>
+  } else if (!state.works.length) {
+    content = <div className="body start">
+      <h1>어제의 나에게<br />인수인계받다.</h1>
+      <p>이어 갈 작업의 이름을 정하고 자료를 고르면 기록을 시작해요.</p>
+      {createForm}
+    </div>
   } else {
+    // 섹션 화면으로 돌아가도 보던 화면과 진행 중인 분석이 남도록 작업 화면은 숨기기만 한다.
     content = <>
-      {state.works.length > 0 && <header className="top">
-        {work && <h1 className="hidden-text">{work.title}</h1>}
-        <div className="picker">
-          <select id="work-select" aria-label="작업 선택" value={selectedId} aria-disabled={pending}
-            aria-invalid={!!selectError} aria-describedby={selectError ? 'select-error' : undefined}
-            onChange={event => void handleSelect(event.target.value)}>
-            {!selectedId && <option value="">작업을 선택하세요</option>}
-            {state.works.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-          </select>
-          {work && <>
-            <button className="quiet" popoverTarget="create-work">+ 새 작업</button>
-            <div id="create-work" ref={createPopover} popover="auto"
-              onToggle={event => { if (event.newState === 'open') event.currentTarget.querySelector('input')?.focus() }}>
-              {createForm}
-            </div>
-          </>}
-        </div>
-        {selectError && <p id="select-error" className="error" role="alert">{selectError}</p>}
-      </header>}
-      {selectingId ? <p className="body" role="status">작업을 불러오는 중이에요.</p>
-        : work ? <Handover key={work.id} api={api} missing={missing} state={state} title={work.title} apply={apply} />
-        : <div className="body start">
-          <h1>어제의 나에게<br />인수인계받다.</h1>
-          <p>{state.works.length > 0 ? '열 수 있는 작업이 없어요. 새 작업을 만들어 주세요.'
-            : '이어 갈 작업의 이름을 정하고 자료를 고르면 기록을 시작해요.'}</p>
-          {createForm}
-        </div>}
+      {work && <div hidden={!inside}>
+        <Handover key={work.id} api={api} missing={missing} state={state} title={work.title} tone={toneOf(state, work.id)}
+          apply={apply} onHome={() => setOpened(false)} resume={resume && inside} onResumed={() => setResume(false)} />
+      </div>}
+      {!inside && <>
+        <Works state={state} all={all} openingId={selectingId} disabled={pending} onOpen={(id, resume) => void handleOpen(id, resume)} />
+        {selectError && <p className="toast error" role="alert">{selectError}</p>}
+      </>}
     </>
   }
 
   // 접어도 보던 화면과 진행 중인 분석이 남도록 내용은 지우지 않고 숨긴다.
   const next = state && !failed ? listItems(state).open[0]?.action : undefined
   return <main className={folded ? 'folded' : undefined}>
-    <div className="bar">
-      <strong className="brand">이어온</strong>
-      {widget && (folded
-        ? <button ref={unfoldButton} className="pill" aria-expanded={false} onClick={() => fold(false)}>
-          <span><small>{work?.title ?? '작업 없음'}</small>{next ?? '펼쳐서 보기'}</span>
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5l4 4 4-4" /></svg>
-        </button>
-        : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>접기</button>)}
-      {widget && <button className="quiet close" aria-label="이어온 닫기" onClick={() => window.close()}>×</button>}
-    </div>
-    <section className="panel" aria-label="이어온 인수인계" hidden={folded}>{content}</section>
-    {missing.length > 0 && !folded && <p className="linked">예시 연결 · 일부 기능은 실제 파일이나 AI를 쓰지 않아요</p>}
+    {(!widget || folded) && <strong className="brand">이어온</strong>}
+    <section className="panel" aria-label="이어온 인수인계">
+      {/* 위젯을 끌어 옮기는 띠. 버튼보다 먼저 있어야 그 위의 버튼을 누를 수 있다. */}
+      {widget && <div className="strip" aria-hidden="true" />}
+      <div className="controls">
+        {!failed && !!state?.works.length && <>
+          <button className="quiet" popoverTarget="create-work" hidden={inside || folded}>+ 새 작업</button>
+          <div id="create-work" ref={createPopover} popover="auto"
+            onToggle={event => { if (event.newState === 'open') event.currentTarget.querySelector('input')?.focus() }}>
+            {createForm}
+          </div>
+        </>}
+        {widget && (folded
+          ? <button ref={unfoldButton} className="pill" aria-expanded={false} onClick={() => fold(false)}>
+            <span><small>{work?.title ?? '작업 없음'}</small>{next ?? '펼쳐서 보기'}</span>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5l4 4 4-4" /></svg>
+          </button>
+          : <button ref={foldButton} className="quiet" aria-expanded onClick={() => fold(true)}>접기</button>)}
+        {widget && <button className="quiet close" aria-label="이어온 숨기기" title="숨겨도 계속 기록해요. 작업 표시줄(트레이)이나 메뉴 막대의 아이콘으로 다시 열어요."
+          onClick={() => window.close()}>×</button>}
+      </div>
+      <div hidden={folded}>{content}</div>
+    </section>
   </main>
 }

@@ -1,17 +1,20 @@
-import type { Briefing, Version, WorkState } from '../shared/state'
+import type { Briefing, FileSuggestion, OpenResult, TaskPatch, Version, WorkState } from '../shared/state'
 import { createExample } from './example'
 
 export type Source = WorkState['sources'][number]
-export type Task = WorkState['tasks'][number]
 export type Payload = Version & Pick<WorkState, 'sources' | 'tasks' | 'answers'> & { title: string }
 export type Failure = { error: { code: string; message: string } }
 
 // docs/파트별-인계/프론트엔드.md 3장의 window.ieoon 약속
 export interface IeoonApi {
   getState(): Promise<WorkState>
+  /** 선택을 바꾸지 않고 열 수 있는 모든 작업의 상태를 읽는다. 첫 화면의 섹션에 쓴다. */
+  getAllStates(): Promise<WorkState[]>
   selectWork(workId: string): Promise<WorkState>
   createWork(title: string): Promise<WorkState>
   selectFiles(workId: string): Promise<WorkState>
+  suggestFiles(workId: string): Promise<FileSuggestion[]>
+  addSuggested(workId: string, ids: string[]): Promise<WorkState>
   setPaused(workId: string, paused: boolean): Promise<WorkState>
   setOrigins(workId: string, origins: string[]): Promise<WorkState>
   renewAccess(): Promise<unknown>
@@ -19,9 +22,9 @@ export interface IeoonApi {
   getPairCode(): Promise<{ code: string; expiresAt: string }>
   preview(workId: string, sourceIds: string[]): Promise<{ previewId: string; payload: Payload }>
   analyze(previewId: string): Promise<Briefing | Failure>
-  updateTask(workId: string, key: string, patch: Partial<Pick<Task, 'action' | 'status'>>): Promise<WorkState>
+  updateTask(workId: string, key: string, patch: TaskPatch): Promise<WorkState>
   answer(workId: string, questionId: string, sourceId: string): Promise<WorkState>
-  openSources(workId: string, sourceIds: string[]): Promise<{ opened: string[]; failed: string[] }>
+  openSources(workId: string, sourceIds: string[]): Promise<OpenResult>
   deleteWork(workId: string): Promise<WorkState>
   onChange(listener: (state: WorkState) => void): () => void
 }
@@ -41,6 +44,7 @@ export function connect(native: Partial<IeoonApi> = {}, scene: string | null = n
     const call = native[name] as (...args: unknown[]) => Promise<unknown>
     return [name, async (...args: unknown[]) => {
       const result = await call(...args)
+      if (Array.isArray(result) && result.every(isState)) return result.map(example.overlay)
       return isState(result) ? example.sync(result) : result
     }]
   })

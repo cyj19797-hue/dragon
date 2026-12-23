@@ -2,9 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { IeoonApi } from '../bridge'
 import type { FlowProps } from '../Handover'
 import { toOrigin } from '../briefing'
-import FileButton from './FileButton'
 
-export default function Capture({ state, run, files, api, title }: FlowProps & { api: IeoonApi; title: string }) {
+export default function Capture({ state, run, go, api, title }: FlowProps & { api: IeoonApi; title: string }) {
   const [siteError, setSiteError] = useState('')
   const [pair, setPair] = useState<{ code: string; expiresAt: string } | 'failed' | null>(null)
   const [expired, setExpired] = useState(false)
@@ -42,7 +41,7 @@ export default function Capture({ state, run, files, api, title }: FlowProps & {
     </div>
     <div className="setting">
       <div><h3>파일</h3><p>{state.sources.filter(({ kind }) => kind === 'file').map(source => source.title).join(', ') || '고른 파일이 없어요.'}</p></div>
-      <FileButton {...files} />
+      <button onClick={() => go('assets')}>자료 관리</button>
     </div>
     <div className="setting stack">
       <h3>허용 사이트</h3>

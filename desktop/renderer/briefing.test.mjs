@@ -11,14 +11,14 @@ const state = (tasks, change = {}) => ({
 
 test('같은 근거로 끝낸 일은 다시 열리지 않는다', () => {
   for (const status of ['done', 'dismissed']) {
-    const { open, closed } = listItems(state([{ ...task, status }]))
-    assert.equal(open.length, 0)
-    assert.equal(closed[0].status, status)
+    const items = listItems(state([{ ...task, status }]))
+    assert.equal(items.open.length, 0)
+    assert.equal(items[status][0].action, '고친 문구')
   }
 })
-test('근거가 바뀌면 다시 열리고 직접 고친 문구는 남는다', () => {
+test('근거가 바뀌면 새 할 일로 다시 열린다', () => {
   const { open } = listItems(state([{ ...task, evidenceHash: 'h0', userEdited: true }]))
-  assert.deepEqual([open[0].status, open[0].action, open[0].evidenceHash], ['open', '고친 문구', 'h1'])
+  assert.deepEqual([open[0].status, open[0].action, open[0].evidenceHash], ['open', '추천 문구', 'h1'])
 })
 test('이번 추천에 없는 할 일은 뒤에 남는다', () => {
   const { open } = listItems(state([{ ...task, key: 'old', status: 'open' }]))

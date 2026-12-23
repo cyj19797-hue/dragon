@@ -1,4 +1,5 @@
-import type { Briefing, WorkState } from '../shared/state'
+import type { Briefing, Task, WorkState } from '../shared/state'
+import { listTasks } from '../shared/tasks.ts'
 import type { IeoonApi, Payload, Source } from './bridge'
 
 type Data = Omit<WorkState, 'works' | 'workId'>
@@ -90,6 +91,9 @@ export function createExample(scene: string | null) {
       if (scene === 'loadfail') throw new Error('불러오지 못했어요.')
       return current()
     },
+    async getAllStates() {
+      return works.filter(({ id }) => saved.has(id)).map(({ id }) => ({ ...read(id), works: [...works], workId: id }))
+    },
     async selectWork(id) {
       read(id)
       workId = id
@@ -107,6 +111,8 @@ export function createExample(scene: string | null) {
       const added = DRAFTS.filter(draft => !sources.some(source => source.id === draft.id))
       return added.length ? record(id, { sources: [...sources, ...added].slice(0, 20) }) : current()
     },
+    async suggestFiles() { return [] },
+    async addSuggested() { throw new Error('추천한 파일이 아니에요.') },
     async setPaused(id, paused) { return patch(id, { paused }) },
     async setOrigins(id, origins) { return patch(id, { origins }) },
     async renewAccess() { scene = null },
@@ -145,18 +151,14 @@ export function createExample(scene: string | null) {
     },
     async updateTask(id, key, change) {
       const { tasks, briefing } = read(id)
-      const suggestion = briefing?.suggestions.find(item => item.key === key)
-      const previous = tasks.find(task => task.key === key)
-      const base = previous ?? suggestion
-      if (!base) throw new Error('할 일을 찾을 수 없어요.')
-      const evidenceHash = suggestion?.evidenceHash ?? base.evidenceHash
-      // 근거가 바뀌어 다시 열린 일은 문구만 고쳐도 이전 완료 상태로 돌아가지 않는다.
-      const status = previous?.evidenceHash === evidenceHash ? previous.status : 'open'
-      const next = {
-        key, evidenceHash, action: change.action ?? base.action, status: change.status ?? status,
-        userEdited: change.action !== undefined || !!previous?.userEdited
+      const item = listTasks({ briefing, tasks }).find(task => task.key === key)
+      if (!item) throw new Error('할 일을 찾을 수 없어요.')
+      const action = change.action ?? item.action
+      const next: Task = {
+        key, action, evidenceHash: item.evidenceHash, status: change.status ?? item.status,
+        userEdited: item.userEdited || action !== item.action
       }
-      return decide(id, { tasks: previous ? tasks.map(task => task === previous ? next : task) : [...tasks, next] })
+      return decide(id, { tasks: tasks.some(task => task.key === key) ? tasks.map(task => task.key === key ? next : task) : [...tasks, next] })
     },
     async answer(id, questionId, sourceId) {
       const others = read(id).answers.filter(answer => answer.questionId !== questionId)
@@ -181,15 +183,21 @@ export function createExample(scene: string | null) {
     }
   }
 
-  // Main이 준 상태를 받아들이고, 예시로 바꾼 항목만 다시 덧씌운다.
-  function sync({ works: nextWorks, workId: nextId, ...data }: WorkState) {
+  // 예시로 바꾼 항목만 덧씌우고 버전은 Main 것을 쓴다.
+  const overlay = (state: WorkState): WorkState => {
+    const { revision, tasksRevision, workId: id } = state
+    return { ...state, ...(id && changes.get(id)), revision, tasksRevision }
+  }
+
+  // Main이 준 상태를 받아들인다.
+  function sync(state: WorkState) {
+    const { works: nextWorks, workId: nextId, ...data } = overlay(state)
     step = 0
     works = nextWorks.filter(work => !removed.has(work.id))
     workId = nextId && !removed.has(nextId) ? nextId : works[0]?.id ?? null
-    const { revision, tasksRevision } = data
-    if (nextId && nextId === workId) saved.set(nextId, { ...data, ...changes.get(nextId), revision, tasksRevision })
+    if (nextId && nextId === workId) saved.set(nextId, data)
     else if (workId && !saved.has(workId)) saved.set(workId, empty())
     return current()
   }
-  return { api, sync }
+  return { api, sync, overlay }
 }

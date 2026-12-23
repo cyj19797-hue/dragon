@@ -5,8 +5,10 @@ import Evidence from './Evidence'
 export default function Recap({ state, run, go, ask, running }: FlowProps) {
   const briefing = briefingOf(state)
   if (!briefing) return <>
-    <p>아직 이 작업의 요약이 없어요. 자료를 확인하고 보내면 어디까지 했는지 정리해 드려요.</p>
-    <div className="row"><button className="primary" onClick={ask} disabled={running}>요약 만들기</button></div>
+    <p>아직 이 작업의 요약이 없어요. {state.sources.length ? '자료를 확인하고 보내면 어디까지 했는지 정리해 드려요.' : '먼저 이어 갈 자료를 골라 주세요.'}</p>
+    <div className="row">{state.sources.length
+      ? <button className="primary" onClick={ask} disabled={running}>요약 만들기</button>
+      : <button className="primary" onClick={() => go('assets')}>자료 고르기</button>}</div>
   </>
 
   const { question } = briefing
