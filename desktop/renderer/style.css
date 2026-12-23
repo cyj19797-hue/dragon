@@ -343,7 +343,7 @@ summary:hover::before { border-color: var(--ink); }
 .sources li + li { margin-top: var(--gap-item); }
 .source-title { display: flex; align-items: center; gap: var(--gap-item); }
 /* 버튼이 없는 웹 자료와 제목 줄 높이가 같도록 위아래 여백만큼 되돌린다. */
-.source-title button { flex: none; margin: calc(-1 * var(--gap-title)) calc(-1 * var(--gap-item)) calc(-1 * var(--gap-title)) auto; padding: var(--gap-title) var(--gap-item); }
+.source-title button { flex: none; margin: calc(-1 * var(--gap-title)) calc(-1 * var(--gap-item)) calc(-1 * var(--gap-title)) auto; min-width: 28px; min-height: 28px; padding: 0; color: var(--ink); font-size: var(--text-body); line-height: 1; }
 .excerpt { margin-top: var(--gap-title); color: var(--soft); font-size: var(--text-sub); }
 .excerpt.short { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sources .row > :not(button) { flex-basis: 100%; }
