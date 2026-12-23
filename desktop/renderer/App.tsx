@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { WorkState } from '../shared/state'
+import type { TaskPatch, WorkState } from '../shared/state'
 import { Suggestions } from './Suggestions'
+import { Tasks } from './Tasks'
+
+const formatTime = (iso: string) =>
+  new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function App() {
   const [state, setState] = useState<WorkState | null>(null)
@@ -9,8 +13,9 @@ export default function App() {
   const [selectingId, setSelectingId] = useState<string | null>(null)
   const [pickingFiles, setPickingFiles] = useState(false)
   const [opening, setOpening] = useState(false)
-  const [error, setError] = useState<{ from: 'create' | 'select' | 'files' | 'open'; message: string } | null>(null)
-  // 생성, 전환, 파일 등록, 자료 열기는 한 번에 하나만 실행해 늦은 응답이 화면을 덮지 않게 한다.
+  const [savingTask, setSavingTask] = useState(false)
+  const [error, setError] = useState<{ from: 'create' | 'select' | 'files' | 'open' | 'task'; message: string } | null>(null)
+  // 생성, 전환, 파일 등록, 자료 열기, 할 일 변경은 한 번에 하나만 실행해 늦은 응답이 화면을 덮지 않게 한다.
   // state는 다음 렌더링부터 반영되므로 연속 입력은 ref로 막는다.
   const busy = useRef(false)
 
@@ -103,17 +108,34 @@ export default function App() {
     }
   }
 
-  const pending = creating || opening || pickingFiles || selectingId !== null
+  async function handleTask(id: string, key: string, patch: TaskPatch) {
+    if (busy.current) return false
+    busy.current = true
+    setSavingTask(true)
+    setError(null)
+    try {
+      setState(await window.ieoon.updateTask(id, key, patch))
+      return true
+    } catch {
+      setError({ from: 'task', message: '할 일을 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.' })
+      return false
+    } finally {
+      busy.current = false
+      setSavingTask(false)
+    }
+  }
+
+  const pending = creating || savingTask || opening || pickingFiles || selectingId !== null
   const createError = error?.from === 'create' ? error.message : ''
   const selectError = error?.from === 'select' ? error.message : ''
   const filesError = error?.from === 'files' ? error.message : ''
   const openError = error?.from === 'open' ? error.message : ''
+  const taskError = error?.from === 'task' ? error.message : ''
   const shownId = selectingId ?? state?.workId
   const work = state?.works.find(item => item.id === shownId)
-  const briefing = state?.briefing
-  const current = briefing && briefing.workId === state.workId &&
-    briefing.revision === state.revision && briefing.tasksRevision === state.tasksRevision
-  const next = current ? briefing.suggestions[0] : undefined
+  const briefing = state?.briefing?.workId === state?.workId ? state?.briefing : undefined
+  // 할 일을 바꾼 것은 요약의 근거와 무관하므로 자료 버전만 비교한다.
+  const outdated = briefing && briefing.revision !== state?.revision
   return (
     <main>
       <header>
@@ -139,19 +161,19 @@ export default function App() {
           : !state || selectingId ? <p>작업을 불러오는 중이에요.</p>
           : !work ? <p>{state.works.length ? '열 수 있는 작업이 없어요. 새 작업을 만들어 주세요.' : '아직 저장된 작업이 없어요.'}</p>
           : <>
-            {state.mode === 'mock' && <small>예시 데이터</small>}
-            {current && briefing.summary.length
-              ? briefing.summary.map(({ text }, index) => <p key={index}>{text}</p>)
-              : <p>아직 이 작업의 최신 요약이 없어요.</p>}
-            {next && <>
-              <p>먼저 할 일 · {next.action}</p>
-              <button type="button" disabled={pending} onClick={() => void handleOpen({
-                id: work.id, sources: state.sources.filter(({ id }) => next.sourceIds.includes(id))
-              })}>이어하기</button>
-            </>}
+            {briefing
+              ? <>
+                <small>{state.mode === 'mock' ? '예시 데이터' : 'AI 요약'}{state.briefingAt && ` · ${formatTime(state.briefingAt)} 작성`}</small>
+                {outdated && <p>요약한 뒤 자료가 바뀌었어요. 아래는 이전 요약이에요.</p>}
+                {briefing.summary.map(({ text }, index) => <p key={index}>{text}</p>)}
+              </>
+              : <p>아직 이 작업의 요약이 없어요.</p>}
+            <Tasks key={work.id} state={state} disabled={pending} error={taskError}
+              onUpdate={(key, patch) => handleTask(work.id, key, patch)}
+              onResume={ids => void handleOpen({ id: work.id, sources: state.sources.filter(({ id }) => ids.includes(id)) })}/>
             {openError && <p id="open-error" role="alert">{openError}</p>}
             <div className="sources">
-              {state.updatedAt && <small>자료 갱신 · {new Date(state.updatedAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}</small>}
+              {state.updatedAt && <small>자료 갱신 · {formatTime(state.updatedAt)}</small>}
               {state.sources.map(source => <div className="source" key={source.id}>
                 <details>
                   <summary>{source.kind === 'file' ? '파일' : '웹'} · {source.title}</summary>

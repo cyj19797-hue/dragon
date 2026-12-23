@@ -4,13 +4,16 @@ export interface Version {
   tasksRevision: number
 }
 
-interface Task {
+export interface Task {
   key: string
   action: string
   evidenceHash: string
   status: 'open' | 'done' | 'dismissed'
   userEdited: boolean
 }
+
+/** 사용자가 바꿀 수 있는 값. */
+export type TaskPatch = Partial<Pick<Task, 'action' | 'status'>>
 
 export interface Briefing extends Version {
   summary: { text: string; sourceIds: string[] }[]

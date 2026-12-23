@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { FileSuggestion, OpenResult, WorkState } from '../shared/state'
+import type { FileSuggestion, OpenResult, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
   platform: process.platform,
@@ -10,6 +10,8 @@ const api = {
   suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
   addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),
   openSources: (workId: string, sourceIds: string[]): Promise<OpenResult> => ipcRenderer.invoke('sources:open', workId, sourceIds),
+  updateTask: (workId: string, key: string, patch: TaskPatch): Promise<WorkState> =>
+    ipcRenderer.invoke('task:update', workId, key, patch),
   /** 자료가 바뀔 때마다 최신 상태를 받는다. 반환한 함수를 부르면 구독을 해제한다. */
   onChange: (listener: (state: WorkState) => void) => {
     const handle = (_event: unknown, state: WorkState) => listener(state)

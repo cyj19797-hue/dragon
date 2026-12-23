@@ -16,4 +16,13 @@ summary { cursor: pointer; }
 fieldset { border: 1px solid #c9d6d2; border-radius: 8px; }
 .suggestions label { display: flex; align-items: baseline; overflow-wrap: anywhere; }
 small { color: #526968; }
+.tasks { max-width: 640px; margin: 16px auto; text-align: left; }
+h2 { font-size: 18px; margin: 0; }
+ul { list-style: none; margin: 0; padding: 0; }
+.tasks form { margin: 0; }
+.task { display: flex; align-items: center; }
+.task label { display: flex; align-items: baseline; }
+.task label, .task > span, .task > input { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.task button { flex-shrink: 0; }
+.task small { display: block; }
 footer { font-size: 13px; }

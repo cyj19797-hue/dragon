@@ -11,6 +11,7 @@ import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
 import { checkBackground } from './smokeBackground'
 import { checkOpenSources } from './smokeOpen'
+import { checkTasks } from './smokeTasks'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
 import { checkSuggestFiles } from './smokeSuggestions'
@@ -229,13 +230,15 @@ async function openWindow() {
     await checkOpenSources(win, dataDir, registerFiles)
     await checkWatchFiles(win, dataDir, registerFiles)
     await checkBackground(win, background.menu)
-    await checkStorage(win, dataDir, async () => {
+    const reopen = async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
       win.webContents.reload()
       await loaded
-    })
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, onChange, background, storage, React')
+    }
+    await checkTasks(win, dataDir, reopen)
+    await checkStorage(win, dataDir, reopen)
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, suggestFiles, openSources, onChange, background, updateTask, storage, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -287,6 +290,10 @@ async function main() {
   ipcMain.handle('files:add-suggested', (event, id: unknown, ids: unknown) => {
     assertMainFrame(event)
     return registerFiles(id, suggestedPaths(ids))
+  })
+  ipcMain.handle('task:update', (event, id: unknown, key: unknown, patch: unknown) => {
+    assertMainFrame(event)
+    return getStore().updateTask(id, key, patch)
   })
   ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)

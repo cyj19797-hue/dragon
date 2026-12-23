@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { WorkState } from '../shared/state'
+import type { Task, WorkState } from '../shared/state'
+import { listTasks } from '../shared/tasks'
 import { mockState } from './mockState'
 import { excerpt, hashLines, readSourceFile } from './sourceFile'
-import { isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
+import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
 
 const maxSources = 20
+const maxAction = 200
 
 function emptyData(): WorkData {
   return {
@@ -194,6 +196,29 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return getState()
   }
 
+  /** 사용자의 완료, 수정, 삭제, 되돌리기를 저장한다. 자료 기록과 별개라 일시정지 중에도 할 수 있다. */
+  function updateTask(target: unknown, key: unknown, patch: unknown): WorkState {
+    const { id, data } = requireWork(target)
+    const item = listTasks(data).find(task => task.key === key)
+    if (!item) throw new Error('할 일을 찾을 수 없어요.')
+    if (!isTaskPatch(patch)) throw new Error('바꿀 내용이 올바르지 않아요.')
+    const action = patch.action?.trim() ?? item.action
+    if (!action || Array.from(action).length > maxAction) throw new Error(`할 일은 1~${maxAction}자로 입력해 주세요.`)
+    const status = patch.status ?? item.status
+    if (action === item.action && status === item.status) return getState()
+
+    const task: Task = {
+      key: item.key, action, evidenceHash: item.evidenceHash, status,
+      userEdited: item.userEdited || action !== item.action
+    }
+    const at = data.tasks.findIndex(({ key }) => key === task.key)
+    const tasks = at < 0 ? [...data.tasks, task] : data.tasks.map((old, index) => index === at ? task : old)
+    const next: WorkData = { ...data, tasks, tasksRevision: data.tasksRevision + 1 }
+    write(dataFile(id), next)
+    dataById.set(id, next)
+    return getState()
+  }
+
   /** 기록 중인 모든 작업의 파일 경로. */
   function watchedPaths() {
     return [...new Set([...dataById.values()].flatMap(({ paused, files }) => paused ? [] : files ?? []).map(({ path }) => path))]
@@ -222,7 +247,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, createWork, selectWork, requireRecording, getFiles, addFiles, watchedPaths, refreshFiles }
+  return { getState, createWork, selectWork, requireRecording, getFiles, addFiles, updateTask, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>
