@@ -319,7 +319,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .resume { position: relative; z-index: 1; margin-top: 11px; background: var(--go); border-color: var(--go); color: var(--on-accent); font-weight: 600; }
 .about .pick { position: relative; z-index: 1; margin-top: 11px; }
 .about small { margin-top: 7px; }
-.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 392px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
+.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 460px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
 
 /* 전체 작업 목록. 제목과 검색, 정렬, 머리글은 그대로 두고 줄만 스크롤하는 표다. */
 .all { --columns: minmax(0, 3fr) minmax(0, 4fr) 156px 100px; display: flex; flex-direction: column; height: 470px; padding: 8px var(--pad-x) 0; }
@@ -362,6 +362,18 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .sheet .sites { margin: 6px 0; padding: 0; list-style: none; font-size: var(--text-sub); }
 .sheet { max-height: 80vh; overflow-y: auto; }
 .sheet .error { color: var(--warn); }
+/* 정리 상태: 단계, 진행 막대, 작업별 결과 */
+.progress { margin: var(--gap-block) 0; outline: none; }
+.progress .steps, .progress ul { margin: 0; padding: 0; list-style: none; font-size: var(--text-sub); }
+.progress .steps { display: flex; flex-wrap: wrap; margin-top: var(--gap-item); color: var(--soft); }
+.steps li + li::before { content: "→"; margin: 0 var(--gap-item); color: var(--soft); font-weight: 400; }
+.steps [aria-current] { color: var(--ink); font-weight: 700; }
+.bar { height: 4px; margin: var(--gap-item) 0; overflow: hidden; background: var(--line); border-radius: 2px; }
+.bar::before { content: ""; display: block; width: calc(var(--done) * 100%); height: 100%; background: var(--go); transition: width 280ms var(--ease); }
+.progress ul li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-title) var(--gap-item); padding: var(--gap-title) 0; }
+.progress li > :first-child { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.progress small { font-size: var(--text-small); }
+.progress .lost { color: var(--warn); font-weight: 600; }
 .create label { display: block; margin-bottom: 5px; font-size: var(--text-sub); font-weight: 600; color: var(--soft); }
 .create .row { flex-wrap: nowrap; margin: 0; }
 .create input { flex: 1; }
@@ -444,6 +456,12 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .side-next .missing { display: block; margin-top: var(--gap-item); color: var(--on-soft); font-size: var(--text-small); }
 .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--status-on); }
 .dot.off { background: var(--status-off); }
+/* 정리하는 동안 천천히 깜빡인다. 움직임을 줄인 설정에서는 아래 공통 규칙이 멈춘다. */
+.busy { animation: breathe 1.8s ease-in-out infinite; }
+.dot.busy { background: var(--go); }
+@keyframes breathe { 50% { opacity: .35; } }
+/* 화면에는 보이지 않고 읽어 주기만 하는 글 */
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 /* 탭은 버튼 모양 대신 밑줄로 고른 것을 보이고, 아래 선으로 본문과 이어 준다. */
 .tabs { display: flex; flex: none; gap: var(--gap-section); padding: 8px var(--pad-x) 0; border-bottom: 1px solid var(--line); }
@@ -577,6 +595,8 @@ dt { color: var(--soft); }
   .widget .archive-head .back { grid-column: 1 / -1; justify-self: start; }
   .archive-caption { font-size: var(--text-small); }
   main { padding: 14px; gap: 10px; }
+  /* 버튼 줄이 창을 넘지 않게 실패한 수만 보인다. 글은 그대로 읽힌다. */
+  .lead-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .works, .handover { --seam: 0 1px; }
   .works { --grow: 1; --wide: 0; flex-direction: column; height: auto; container-type: inline-size; overflow: hidden auto; }
   .work { flex: 1 0 auto; flex-direction: column; gap: 9px; padding: 15px 16px; }

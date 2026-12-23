@@ -2,6 +2,7 @@ import type { ArchiveItem, Category } from '../shared/archive'
 import type { Briefing, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks.ts'
 import type { IeoonApi, Payload, Source } from './bridge'
+import { createProgressExample, PROGRESS_SCENES } from './progressExample.ts'
 
 type Data = Omit<WorkState, 'works' | 'workId'>
 
@@ -73,7 +74,7 @@ function initial(scene: string | null) {
 }
 
 // Electron 없이 화면을 확인하기 위한 가짜 연결. 파일, 웹, AI를 실제로 쓰지 않는다.
-// scene: empty(작업 없음), question(확인 질문), loadfail(불러오기 실패), openfail(자료 열기 실패), 오류 코드(예: TIMEOUT)
+// scene: empty(작업 없음), PROGRESS_SCENES의 이름(자동 정리 진행 상태), question(확인 질문), loadfail(불러오기 실패), openfail(자료 열기 실패), 오류 코드(예: TIMEOUT)
 export function createExample(scene: string | null) {
   const saved = initial(scene)
   let works: { id: string; title: string }[] = scene === 'empty' ? [] : [{ id: 'trip', title: '부산 여행 준비' }, { id: 'report', title: '보고서 작성' }]
@@ -123,6 +124,14 @@ export function createExample(scene: string | null) {
     patch(id, { ...change, revision: read(id).revision + step, updatedAt: new Date().toISOString() })
   const decide = (id: string, change: Partial<Data>) =>
     patch(id, { ...change, tasksRevision: read(id).tasksRevision + step })
+
+  // 자동 정리 장면은 세 작업 중 마지막 하나가 요약 중이거나 실패한다.
+  const activity = scene && PROGRESS_SCENES.includes(scene) ? (() => {
+    const club = { id: 'club', title: '동아리 회비 정리' }
+    works.push(club)
+    saved.set(club.id, { ...read('report'), briefing: respond({ ...read('report'), workId: club.id, title: club.title }) })
+    return createProgressExample(scene, works.map(({ id, title }) => ({ workId: id, title })))
+  })() : undefined
 
   const api: IeoonApi = {
     async getState() {
@@ -269,5 +278,5 @@ export function createExample(scene: string | null) {
     else if (workId && !saved.has(workId)) saved.set(workId, empty())
     return current()
   }
-  return { api, sync, overlay }
+  return { api, sync, overlay, activity }
 }

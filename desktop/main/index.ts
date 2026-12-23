@@ -23,6 +23,7 @@ import { checkOpenSources } from './smokeOpen'
 import { checkArchive, checkDelete, checkPause } from './smokeManage'
 import { checkPopup } from './smokePopup'
 import { checkTasks } from './smokeTasks'
+import { checkProgress } from './smokeProgress'
 import { checkResume } from './smokeResume'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
@@ -371,11 +372,12 @@ async function openWindow() {
     await checkTasks(win, dataDir, reopen)
     await checkWorks(win, dataDir, reopen)
     await checkResume(win, dataDir, reopen)
+    await checkProgress(join(__dirname, '../renderer/index.html'))
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
     await checkContent(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, work list, pins, resume, analyze, storage, activity, content, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, popup, setPaused, deleteWork, archive, updateTask, work list, pins, resume, progress, analyze, storage, activity, content, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }

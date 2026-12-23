@@ -1,46 +1,35 @@
-import { useEffect, useState } from 'react'
-import type { ActivityStatus } from '../../shared/state'
+import { useRef } from 'react'
 import { formatTime } from '../briefing'
+import { isBusy, labelOf, spokenOf, type ActivitySource } from '../progress'
+import type { ActivityView } from '../useActivity'
+import Progress from './Progress'
 
-type Action = Parameters<NonNullable<typeof window.ieoon>['setActivity']>[0]
+type Action = Parameters<ActivitySource['setActivity']>[0]
 
-// 새 작업 옆의 자동 기록. 누르면 자세한 상태와 버튼이 펼쳐진다. 동의 → 권한 → 정리 중 → 지난번에 멈춘 시각 순서로 바뀐다.
-export default function Activity({ hidden }: { hidden: boolean }) {
-  const [status, setStatus] = useState<ActivityStatus | null>(null)
-  const [failed, setFailed] = useState(false)
+interface Props {
+  hidden: boolean
+  activity: ActivityView
+  workIds: string[]
+  onOpen: (workId: string) => void
+}
 
-  useEffect(() => {
-    const native = window.ieoon
-    if (!native?.getActivity) return
-    const load = () => { native.getActivity().then(setStatus, () => {}) }
-    load()
-    // 시스템 설정에서 권한을 켜고 돌아오면 바로 반영한다.
-    window.addEventListener('focus', load)
-    const stop = native.onActivity(setStatus)
-    return () => {
-      window.removeEventListener('focus', load)
-      stop()
-    }
-  }, [])
+// 새 작업 옆의 자동 기록. 누르면 자세한 상태와 버튼이 펼쳐진다. 동의 → 권한 → 정리 진행 → 지난번에 멈춘 시각 순서로 바뀐다.
+export default function Activity({ hidden, activity, workIds, onOpen }: Props) {
+  const sheet = useRef<HTMLDivElement>(null)
+  const { source, status, failed, update, justDone, retry } = activity
+  const act = (action: Action) => update(() => source!.setActivity(action))
 
-  const act = (action: Action) => update(() => window.ieoon!.setActivity(action))
-  async function update(change: () => Promise<ActivityStatus>) {
-    setFailed(false)
-    try {
-      setStatus(await change())
-    } catch {
-      setFailed(true)
-    }
-  }
-
-  if (!status?.supported) return null
-  const { consented, allowed, paused, running, error, count, handledUntil, content, web } = status
-  const label = !consented ? '자동 기록 켜기' : !allowed ? '기록 권한 필요' : paused ? '기록 멈춤' : running ? '정리 중' : '기록 중'
+  if (!source || !status?.supported) return null
+  const { consented, allowed, paused, error, count, handledUntil, content, web, progress } = status
+  const busy = isBusy(status)
+  const { dot, lead, text } = labelOf(status, justDone)
   return <>
     <button className="quiet" popoverTarget="activity" hidden={hidden}>
-      <span className={consented && allowed && !paused ? 'dot' : 'dot off'} aria-hidden="true" />{label}
+      <span className={`dot ${dot}`} aria-hidden="true" />{lead && <span className="lead-count">{lead}</span>}{text}
     </button>
-    <div id="activity" className="sheet" popover="auto">
+    {/* 상세 창이 닫혀 있어도 단계가 바뀔 때만 읽어 준다. */}
+    <p className="spoken" aria-live="polite">{spokenOf(progress)}</p>
+    <div id="activity" className="sheet" popover="auto" ref={sheet}>
       {!consented ? <>
         <h3>자동 기록</h3>
         <p>평소처럼 일하면 이어온이 작업을 만들고 정리해요. 쓰는 앱의 이름, 창 제목, 열어 둔 파일과 웹 주소를 이 PC에 7일 동안 기록해요. 앱을 시작하거나 닫은 창을 다시 열거나 PC 잠금을 풀면 앱 이름, 창 제목, 작업 이름, 할 일, 문서 이름과 마지막 위치, .md·.txt·.csv 파일의 일부를 AI 서버로 보내 지난 작업을 정리해요. 파일 경로와 웹 주소는 보내지 않아요. PC를 켜면 자동으로 시작해요.</p>
@@ -52,17 +41,21 @@ export default function Activity({ hidden }: { hidden: boolean }) {
         <div className="row"><button className="primary" onClick={() => void act('allow')}>권한 허용하기</button></div>
       </> : <>
         <h3>자동 기록</h3>
-        <p role="status">{running ? '지난 작업을 정리하고 있어요…'
+        <p role={progress ? undefined : 'status'}>{busy ? '지난 작업을 정리하고 있어요…'
           : paused ? '모든 자동 기록을 멈췄어요.'
             : handledUntil ? `기록하고 있어요. ${formatTime(handledUntil)}까지 정리했어요.` : '기록하고 있어요. 창을 다시 열거나 PC 잠금을 풀면 지난 작업을 정리해 드려요.'}</p>
-        {error && !running && <p className="error" role="alert">{error}</p>}
+        {error && !busy && progress?.stage !== 'empty' && <p className="error" role="alert">{error}</p>}
         <div className="row">
           {paused ? <button onClick={() => void act('resume')}>다시 기록</button> : <>
-            <button disabled={running} onClick={() => void act('summarize')}>지금 정리</button>
+            <button disabled={busy} onClick={() => void act('summarize')}>{busy ? '정리 중…' : '지금 정리'}</button>
             <button onClick={() => void act('pause')}>기록 멈추기</button>
           </>}
           {count > 0 && <button onClick={() => void act('clear')}>활동 기록 지우기</button>}
         </div>
+        <Progress status={status} workIds={workIds} retry={retry} onOpen={id => {
+          sheet.current?.hidePopover()
+          onOpen(id)
+        }} />
         <h3>본문 분석</h3>
         {!content ? <>
           <p>켜면 보던 PDF의 첫 쪽과 마지막으로 본 쪽(글이 적으면 옆 쪽까지), 크롬 확장에서 고른 사이트나 모든 사이트의 화면에 보이는 글을 읽어요. 메일, 은행, 메신저, 로그인 화면은 빼요. 자료마다 최대 500자를 이 PC에 7일 동안 두고, 정리할 때 AI 서버로 보내요.</p>
@@ -74,8 +67,8 @@ export default function Activity({ hidden }: { hidden: boolean }) {
               : web.connected ? '크롬 확장이 연결됐어요. 확장에서 사이트를 고르고 웹 기록을 시작해 주세요.' : 'PDF를 읽고 있어요. 웹페이지는 크롬 확장을 연결하면 읽어요.'}</p>
           {web.code && <p>크롬 확장에 이 코드를 입력하세요. <b>{web.code}</b> <span className="why">60초 동안 쓸 수 있어요.</span></p>}
           {(web.all || web.origins.length > 0) && <ul className="sites">{web.all && <li>모든 사이트
-            <button className="text" aria-label="모든 사이트 허용 취소" onClick={() => void update(() => window.ieoon!.removeSite('*'))}>허용 취소</button></li>}{web.origins.map(origin => <li key={origin}>{origin.replace('https://', '')}
-            <button className="text" aria-label={`${origin} 허용 취소`} onClick={() => void update(() => window.ieoon!.removeSite(origin))}>허용 취소</button></li>)}</ul>}
+            <button className="text" aria-label="모든 사이트 허용 취소" onClick={() => void update(() => source.removeSite('*'))}>허용 취소</button></li>}{web.origins.map(origin => <li key={origin}>{origin.replace('https://', '')}
+            <button className="text" aria-label={`${origin} 허용 취소`} onClick={() => void update(() => source.removeSite(origin))}>허용 취소</button></li>)}</ul>}
           <div className="row">
             {!web.failed && <button onClick={() => void act('pair')}>{web.connected ? '크롬 다시 연결' : '크롬 연결'}</button>}
             <button onClick={() => void act('unread')}>본문 분석 끄기</button>

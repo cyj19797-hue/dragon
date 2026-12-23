@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
 import { briefingOf, formatTime, isStale } from './briefing'
 import Pin from './Pin'
+import { WorkMark } from './flows/Retry'
+import { markOf, type Progress } from './progress'
 import { headingOf, resumeTargetOf } from './resume'
 import ResumeButton from './ResumeButton'
 import { itemsOf, MAX_SECTIONS, pinFirst, recentWorks } from './workList'
@@ -13,6 +15,7 @@ interface Props {
   openingId: string | null
   disabled: boolean
   pins: string[]
+  progress?: Progress
   onPin: (workId: string) => void
   onOpen: (workId: string, resume?: boolean) => void
   onShowAll: () => void
@@ -35,7 +38,7 @@ export function describe(data: WorkState | undefined, loaded: boolean) {
 
 // 작업 하나가 섹션 하나다. 가리키는 섹션만 넓어지고, 아무것도 가리키지 않으면 모두 같은 크기다.
 // 작업이 많으면 고정한 작업과 최근 작업만 두고 마지막 섹션에서 전체 목록을 연다.
-export default function Works({ state, all, openingId, disabled, pins, onPin, onOpen, onShowAll }: Props) {
+export default function Works({ state, all, openingId, disabled, pins, progress, onPin, onOpen, onShowAll }: Props) {
   const every = itemsOf(state, all)
   const many = every.length > MAX_SECTIONS
   const items = many ? recentWorks(every, state.workId, pins) : pinFirst(every, pins)
@@ -57,6 +60,7 @@ export default function Works({ state, all, openingId, disabled, pins, onPin, on
           aria-describedby={`about-${id}`} onClick={() => onOpen(id)}>
           <span className="work-name">{title}</span>
           <small>{openingId === id ? '여는 중이에요' : time ? formatTime(time) : ''}</small>
+          <WorkMark mark={markOf(progress, id)} />
         </button>
         {every.length > 1 && <Pin id={id} title={title} pins={pins} onToggle={button => handlePin(id, button)} />}
         <div className="about">

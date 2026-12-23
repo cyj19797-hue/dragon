@@ -1,6 +1,7 @@
 import type { ArchiveItem, Category } from '../shared/archive'
 import type { Briefing, FileSuggestion, OpenResult, TaskPatch, AnalysisPayload, WorkState } from '../shared/state'
 import { createExample } from './example'
+import type { ActivitySource } from './progress'
 
 export type Source = WorkState['sources'][number]
 export type Payload = AnalysisPayload
@@ -37,11 +38,13 @@ const isState = (value: unknown): value is WorkState =>
 
 // preload에 있는 함수는 그대로 쓰고, 아직 없는 함수만 예시로 채운다.
 // 예시로 바꾼 할 일이나 요약은 Main이 모르므로, Main이 준 상태 위에 예시로 바꾼 항목만 덧씌운다.
-export function connect(native: Partial<IeoonApi> = {}, scene: string | null = null) {
+export function connect(native: Partial<IeoonApi & ActivitySource> = {}, scene: string | null = null) {
   const example = createExample(scene)
   const names = Object.keys(example.api) as (keyof IeoonApi)[]
   const missing = names.filter(name => typeof native[name] !== 'function')
-  if (!missing.length) return { api: native as IeoonApi, missing }
+  // 자동 정리의 예시 장면은 자동 기록 연결이 없는 브라우저 미리보기에서만 쓴다.
+  const activity = native.getActivity ? native as ActivitySource : example.activity
+  if (!missing.length) return { api: native as IeoonApi, missing, activity }
 
   const wrapped = names.filter(name => !missing.includes(name) && name !== 'onChange').map(name => {
     const call = native[name] as (...args: unknown[]) => Promise<unknown>
@@ -62,5 +65,5 @@ export function connect(native: Partial<IeoonApi> = {}, scene: string | null = n
       return () => stops.forEach(stop => stop?.())
     }
   }
-  return { api, missing }
+  return { api, missing, activity }
 }

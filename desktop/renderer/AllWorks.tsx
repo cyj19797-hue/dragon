@@ -1,6 +1,8 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { WorkState } from '../shared/state'
 import { formatTime } from './briefing'
+import { WorkMark } from './flows/Retry'
+import { markOf, type Progress } from './progress'
 import { resumeTargetOf, targetName } from './resume'
 import { itemsOf, pinFirst, searchWorks, SORTS, sortWorks, type Sort } from './workList'
 import { describe } from './Works'
@@ -42,11 +44,12 @@ interface Props {
   onOpen: (workId: string) => void
   /** 고정한 작업의 ID. 어떤 정렬에서든 이 순서대로 맨 위에 둔다. */
   pins: string[]
+  progress?: Progress
   onBack: () => void
 }
 
 /** 작업이 많을 때 첫 화면 자리에 나오는 전체 작업 목록. */
-export default function AllWorks({ state, all, openingId, disabled, error, pins, onOpen, onBack }: Props) {
+export default function AllWorks({ state, all, openingId, disabled, error, pins, progress, onOpen, onBack }: Props) {
   const [sort, setSort] = useState(savedSort)
   const [query, setQuery] = useState('')
   const items = pinFirst(sortWorks(searchWorks(itemsOf(state, all), query), sort), pins)
@@ -83,7 +86,7 @@ export default function AllWorks({ state, all, openingId, disabled, error, pins,
           <span title={title}>{pins.includes(id) && <svg className="kind pinned" viewBox="0 0 16 16" role="img" aria-label="고정됨"><path d={PIN} /></svg>}<b>{title}</b></span>
           <span title={describe(data, all !== null)}>{describe(data, all !== null)}{target && <small title={target}>이어하기 · {target}</small>}</span>
           <span>{openingId === id ? '여는 중이에요' : time ? formatTime(time) : ''}</span>
-          <span>{data && <><i className={data.paused ? 'dot off' : 'dot'} aria-hidden="true" />{data.paused ? '기록 멈춤' : '기록 중'}</>}</span>
+          <span>{data && <><i className={data.paused ? 'dot off' : 'dot'} aria-hidden="true" />{data.paused ? '기록 멈춤' : '기록 중'}</>}<WorkMark mark={markOf(progress, id)} /></span>
         </button>
         </li>
       })}

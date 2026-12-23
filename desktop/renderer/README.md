@@ -8,7 +8,9 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 
 `bridge.ts`의 `IeoonApi`가 [프론트엔드 명세](../../docs/파트별-인계/프론트엔드.md) 3장의 약속에서 시작했습니다. 지금의 정확한 형태는 `bridge.ts`와 `desktop/shared/state.ts`를 봅니다. preload에 같은 이름의 함수가 생기면 화면이 바로 그 함수를 쓰고, 없는 함수만 `example.ts`의 예시가 대신합니다. `openSources()`가 예시이면 자료를 열 때 실제로 열지 않았다고 안내합니다. 지금 preload에 없는 함수는 `answer()`, `skipQuestion()`, `renewAccess()`이며, 앱에서도 예시로 동작해 저장되지 않습니다.
 
-- `flows/Activity.tsx`는 첫 화면의 ‘새 작업’ 옆에 기록 상태를 표시하고, 누르면 활동 자동 기록의 동의, 권한, 멈추기, 지우기를 다룹니다. 모든 작업에 함께 적용되며, 지원하지 않는 운영체제와 브라우저에서는 보이지 않습니다.
+- `flows/Activity.tsx`는 첫 화면의 ‘새 작업’ 옆에 기록 상태를 표시하고, 누르면 활동 자동 기록의 동의, 권한, 멈추기, 지우기를 다룹니다. 모든 작업에 함께 적용되며, 지원하지 않는 운영체제에서는 보이지 않고, 브라우저에서는 아래의 자동 정리 장면에서만 보입니다.
+- `progress.ts`는 자동 정리의 진행 상태(`Progress`)와 버튼 글, 작업별 표시를 정하고 `useActivity.ts`가 그 상태를 화면 전체에 나눠 줍니다. `flows/Progress.tsx`는 상세 창의 ‘정리 상태’, `flows/Retry.tsx`는 작업별 표시와 다시 시도를 그립니다. 다시 시도해 성공하면 실패 표시는 바로 사라집니다. 자동으로 다시 시도할 작업에는 버튼 대신 안내만 보입니다.
+- **아직 예시 데이터만 연결했습니다.** Main은 `running`과 `error`만 보내므로 앱에서는 ‘정리 중’만 보입니다. Main이 `ActivityStatus`에 `progress`를 함께 보내면 표시가 켜지고, 작업 하나만 다시 요약하는 `retryWork(workId)`가 있어야 ‘다시 시도’ 버튼이 보입니다.
 - 상태를 돌려주는 함수는 항상 `WorkState` 전체를 반환합니다. 화면은 같은 작업에서 `revision`이나 `tasksRevision`이 더 작은 응답을 버립니다.
 - `preview()`의 payload는 화면이 받은 상태와 `revision`, `tasksRevision`, 자료 ID가 모두 같아야 합니다. 다르면 화면이 상태를 다시 읽고 미리보기를 새로 요청합니다.
 - 할 일을 합치는 규칙은 Main과 화면이 `shared/tasks.ts`의 `listTasks()`를 함께 씁니다.
@@ -23,6 +25,12 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 | --- | --- |
 | `?scene=empty` | 작업 없음 |
 | `?scene=archive` | 보관함을 열면 작업 10개와 완료한 할 일 14개가 보입니다. 예시에서 바꾼 내용은 새로고침하면 초기화됩니다. |
+| `?scene=classifying` | 자동 정리: 분류 중 |
+| `?scene=summarizing` | 자동 정리: 요약 중 2/3 |
+| `?scene=done` | 자동 정리: 정리 완료. 4초 뒤 ‘기록 중’으로 돌아갑니다. |
+| `?scene=partial` | 자동 정리: 일부 실패. 다시 시도하면 성공합니다. |
+| `?scene=partial-auto` | 자동 정리: 일부 실패. 30초 뒤 자동으로 다시 시도합니다. |
+| `?scene=norecord` | 자동 정리: 정리할 기록 없음 |
 | `?scene=question` | 확인 질문 |
 | `?scene=loadfail` | 불러오기 실패 |
 | `?scene=openfail` | 자료 하나 열기 실패 |
@@ -31,7 +39,7 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 할 일 나누기, 시각 표시 같은 계산은 `briefing.ts`에, 이어할 자료 고르기는 `resume.ts`에, 최근 작업 고르기와 정렬, 검색은 `workList.ts`에 있습니다. 작업의 시각은 `lastActiveAt`, 없으면 `updatedAt`이고, 시각이 없거나 읽지 못한 작업은 항상 맨 아래에 둡니다. 고른 정렬과 고정한 작업의 ID는 `localStorage`의 `ieoon.sort`, `ieoon.pins`에 남습니다. 계산과 예시 연결은 desktop 폴더에서 다음 명령으로 검사합니다.
 
 ```powershell
-node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs renderer/recent.test.mjs renderer/resume.test.mjs renderer/archive.test.mjs renderer/sourceType.test.mjs renderer/workList.test.mjs
+node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs renderer/recent.test.mjs renderer/resume.test.mjs renderer/progress.test.mjs renderer/archive.test.mjs renderer/sourceType.test.mjs renderer/workList.test.mjs
 ```
 
 색은 `style.css`의 `:root` 변수만 씁니다. 기본은 다크모드이고, 라이트모드 값은 `:root[data-theme="light"]`에 있습니다. 오른쪽 위의 해·달 버튼(`Theme.tsx`)이 `<html data-theme>`을 바꾸고 선택을 이 기기에 저장합니다. 미니 팝업은 `main/popup.ts`가 이 값을 읽어 따라가며, 색은 그 파일에 따로 적으므로 함께 고칩니다.
