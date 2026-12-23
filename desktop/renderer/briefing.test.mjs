@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { explain, formatTime, isStale, listItems, toOrigin } from './briefing.ts'
+import { explain, formatTime, isStale, listItems } from './briefing.ts'
 
 const suggestion = { key: 'k', evidenceHash: 'h1', action: '추천 문구', reason: '이유', sourceIds: ['s1'] }
 const task = { key: 'k', evidenceHash: 'h1', action: '고친 문구', status: 'done', userEdited: false }
@@ -30,12 +30,6 @@ test('다른 작업의 요약은 쓰지 않는다', () => {
 test('자료가 바뀌면 이전 요약이고, 할 일만 바뀌면 아니다', () => {
   assert.equal(isStale(state([], { revision: 2 })), true)
   assert.equal(isStale(state([], { tasksRevision: 9 })), false)
-})
-test('HTTPS 사이트만 출처로 바꾼다', () => {
-  assert.equal(toOrigin(' example.org/hotel?id=1#a '), 'https://example.org')
-  for (const text of ['http://example.org', 'https://me:pw@example.org', 'localhost', 'javascript:alert(1)', '']) {
-    assert.equal(toOrigin(text), null, text)
-  }
 })
 test('시각은 오늘과 어제를 구분한다', () => {
   const now = new Date(2026, 11, 24, 9, 2)

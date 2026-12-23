@@ -114,15 +114,10 @@ export function createExample(scene: string | null) {
     async suggestFiles() { return [] },
     async addSuggested() { throw new Error('추천한 파일이 아니에요.') },
     async setPaused(id, paused) { return patch(id, { paused }) },
-    async setOrigins(id, origins) { return patch(id, { origins }) },
     async renewAccess() { scene = null },
     async skipQuestion(id, questionId) {
       const { briefing } = read(id)
       return briefing?.question?.id === questionId ? patch(id, { briefing: { ...briefing, question: null } }) : current()
-    },
-    async getPairCode() {
-      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
-      return { code, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }
     },
     async preview(id, sourceIds) {
       const { revision, tasksRevision, sources, tasks, answers } = read(id)

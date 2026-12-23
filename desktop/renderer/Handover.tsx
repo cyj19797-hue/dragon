@@ -253,7 +253,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
           <div hidden={flow !== 'recap'}><Recap {...props} /></div>
           <div hidden={flow !== 'assets'}><Sources {...props} api={api} failedIds={failedIds} /></div>
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>
-          <div hidden={flow !== 'capture'}><Capture {...props} api={api} title={title} /></div>
+          <div hidden={flow !== 'capture'}><Capture {...props} title={title} /></div>
         </div>
       </div>
       {notice && <p id={notice.id} className={notice.bad ? 'notice error' : 'notice'} role={notice.bad ? 'alert' : 'status'}>{notice.text}</p>}
