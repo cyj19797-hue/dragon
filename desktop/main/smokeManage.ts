@@ -207,6 +207,26 @@ export async function checkArchive(win: BrowserWindow, base: string) {
   await summarize(dir, store, { workId: trip, title: '제주', activityIds: ['a1'], category: '쇼핑' })
   const odd = (await summarize(dir, store, { workId: null, title: '모름', activityIds: ['a1'], category: '이상함' })).analyzed[0]
   assert(categoryOf(trip) === '여행' && categoryOf(odd) === null, 'Unexpected category')
+  // 한 작업 안에서 주제별로 자료와 시간을 나누고, 자리가 모자라면 본 지 오래된 자료부터 뺀다.
+  const chrome = 'com.google.Chrome'
+  const page = (title: string, topic: string) => ({ app: 'Chrome', bundle: chrome, title, url: `https://example.org/${title}`, topic })
+  const add = (target: string | null, windows: ReturnType<typeof page>[], minutes: number) => store.addActivity(target, '운영체제 공부', {
+    windows, paths: [], lastActiveAt: new Date().toISOString(), topics: [...new Set(windows.map(item => item.topic))].map(name => ({ name, minutes }))
+  })
+  const study = add(null, [page('FCFS', '스케줄링'), page('LRU', '가상 메모리')], 60)
+  add(study, [page('RR', '스케줄링')], 30)
+  const split = store.getState()
+  assert(split.sources.map(source => `${source.topic}:${source.evidence}`).join() === '스케줄링:FCFS\nRR,가상 메모리:LRU', 'Topics were mixed')
+  assert(split.topics?.map(({ name, minutes }) => name + minutes).join() === '스케줄링90,가상 메모리60', 'Unexpected topic time')
+  assert(store.getApps(study).map(({ url }) => url?.split('/').at(-1)).join() === 'RR,LRU', 'Topic lost its last page')
+  for (let count = 0; count < 19; count++) add(study, [page(`p${count}`, `주제 ${count}`)], 1)
+  const full = store.getState()
+  assert(full.sources.length === 20 && !full.sources.some(({ topic }) => topic === '가상 메모리') && full.sources.some(({ topic }) => topic === '스케줄링') &&
+    store.getApps(study).length === 20 && !('seen' in full), 'Oldest source was not replaced')
+  const grouped = await summarize(dir, store, { workId: study, title: '운영체제 공부', activityIds: ['a1'], topics: [{ name: '동시성', activityIds: ['a1'] }] })
+  assert(grouped.sent.includes('주제 18') && store.getState().topics?.[0].name === '동시성' && store.getState().sources.at(-1)?.topic === '동시성', 'Topic was not saved')
+  store.deleteWork(study)
+
   // 카테고리가 없는 작업은 보관한 뒤에도 채우고, 사용자가 고른 미분류와 기다리는 동안 정한 값은 그대로 둔다.
   const [plain, chosen, late] = ['중간고사 정리', '비워 둘 작업', '늦은 작업'].map(title => store.createWork(title).workId!)
   store.archiveWork(plain)

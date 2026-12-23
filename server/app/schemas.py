@@ -126,6 +126,9 @@ class Activity(ContractModel):
 class KnownWork(ContractModel):
     id: Identifier
     title: Text
+    # 이미 나눠 둔 세부 주제. 같은 주제를 다른 이름으로 또 만들지 않게 한다.
+    topics: list[Text] = Field(default_factory=list, max_length=12)
+    archived: bool = False
 
 
 class GroupRequest(ContractModel):
@@ -145,11 +148,18 @@ class GroupRequest(ContractModel):
 Category = Literal["학업", "업무", "여행", "쇼핑", "생활", "기타"]
 
 
+class ActivityTopic(ContractModel):
+    name: Text
+    activityIds: list[Identifier] = Field(min_length=1, max_length=60)
+
+
 class ActivityGroup(ContractModel):
     workId: Identifier | None
     title: Text
     activityIds: list[Identifier] = Field(min_length=1, max_length=60)
     category: Category | None = None
+    # 작업 안의 세부 주제. activityIds를 나눈 것이다.
+    topics: list[ActivityTopic] = Field(default_factory=list)
 
 
 class GroupResult(ContractModel):

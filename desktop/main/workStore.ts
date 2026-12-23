@@ -18,7 +18,8 @@ const maxAction = 500
 // 예시 자료는 실제 파일이 없다. 형식을 넣기 전에 저장한 예시에도 보이도록 고정 ID로 찾는다. 등록한 자료의 ID는 UUID라 겹치지 않는다.
 const exampleTypes = new Map([...mockState.sources, ...mockWorks.flatMap(({ data }) => data.sources)].map(({ id, ext }) => [id, ext]))
 // 웹페이지가 문서와 파일의 자리를 다 차지하지 않게 한다.
-const maxWeb = 8
+const maxWeb = 12
+const maxTopics = 12
 const clipEvidence = (lines: string[]) => Array.from(lines.join('\n')).slice(0, 500).join('')
 
 function emptyData(): WorkData {
@@ -133,6 +134,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     delete data.docs
     delete data.web
     delete data.done
+    delete data.seen
     return { ...data, works: works.filter(work => !work.archivedAt).map(({ id, title }) => ({ id, title })), workId: id }
   }
 
@@ -141,7 +143,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   const getAllStates = () => works.filter(({ id, archivedAt }) => !archivedAt && dataById.has(id)).map(({ id }) => stateOf(id))
 
   /** 보관한 작업의 이름. 자동 정리가 끝낸 일을 새 작업으로 다시 만들지 않게 하는 데 쓴다. */
-  const getArchivedWorks = () => works.filter(({ id, archivedAt }) => archivedAt && dataById.has(id)).map(({ id, title }) => ({ id, title }))
+  const getArchivedWorks = () => works.filter(({ id, archivedAt }) => archivedAt && dataById.has(id)).map(({ id, title }) => ({ id, title, topics: dataById.get(id)!.topics }))
 
   function createWork(input: unknown): WorkState {
     const title = typeof input === 'string' ? input.trim() : ''
@@ -314,14 +316,18 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   /** 자동 기록을 작업에 더한다. 작업이 없으면 만들고, 그 작업을 선택한 뒤 ID를 돌려준다. */
-  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt, category }: {
-    windows: { app: string; bundle: string; title: string; url?: string }[]
+  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt, category, pathTopics, topics: spent = [] }: {
+    windows: { app: string; bundle: string; title: string; url?: string; topic?: string }[]
     paths: string[]
-    docs?: { path: string; bundle: string; place?: Place; excerpt?: string[] }[]
-    web?: { page: string; title: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerpt: string[] }[]
-    recent?: { path?: string; page?: string; bundle: string; title: string }[]
+    docs?: { path: string; bundle: string; place?: Place; excerpt?: string[]; topic?: string }[]
+    web?: { page: string; title: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerpt: string[]; topic?: string }[]
+    recent?: { path?: string; page?: string; bundle: string; title: string; topic?: string }[]
     lastActiveAt: string
     category?: Category
+    /** 등록할 파일의 세부 주제. */
+    pathTopics?: Map<string, string>
+    /** 이번에 한 세부 주제와 쓴 시간(분). 최근에 한 것이 뒤에 온다. */
+    topics?: { name: string; minutes: number }[]
   }): string {
     if (target === null) createWork(title)
     else selectWork(target)
@@ -330,11 +336,26 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     // 사용자가 정했거나 이미 정해진 카테고리는 바꾸지 않는다.
     if (category && works.find(work => work.id === id)?.category === undefined) updateIndex(id, { category })
     let sources = [...data.sources]
-    const apps = [...(data.apps ?? [])]
-    const docs = [...(data.docs ?? [])]
+    let apps = [...(data.apps ?? [])]
+    let docs = [...(data.docs ?? [])]
     let web = [...(data.web ?? [])]
     const excerptAt = Date.now()
-    for (const { path, bundle, place, excerpt: found } of opened) {
+    const touched = new Set<string>()
+    /** 자리가 없으면 본 지 가장 오래된 자동 기록 자료를 뺀다. 이번에 본 자료는 같은 종류끼리만 바꾸고, 직접 고른 파일은 빼지 않는다. */
+    const makeRoom = (same: { id: string }[], pool: { id: string }[] = [...apps, ...docs, ...web], full = sources.length >= maxSources) => {
+      if (!full) return true
+      const order = data.seen ?? []
+      const oldest = pool.map(({ id }) => id).filter(id => !touched.has(id)).sort((a, b) => order.indexOf(a) - order.indexOf(b))[0]
+        ?? [...touched].find(id => same.some(item => item.id === id))
+      if (!oldest) return false
+      sources = sources.filter(({ id }) => id !== oldest)
+      apps = apps.filter(({ id }) => id !== oldest)
+      docs = docs.filter(({ id }) => id !== oldest)
+      touched.delete(oldest)
+      web = web.filter(({ id }) => id !== oldest)
+      return true
+    }
+    for (const { path, bundle, place, excerpt: found, topic } of opened) {
       const at = docs.findIndex(item => item.path === path)
       const last = place ?? docs[at]?.place
       // 이번에 읽지 못한 본문은 지금 파일과 다를 수 있어 남기지 않는다.
@@ -342,42 +363,47 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       if (at >= 0) {
         docs[at] = { id: docs[at].id, path, bundle, ...(last && { place: last }), ...(found && { excerptAt }) }
         const known = sources.findIndex(({ id }) => id === docs[at].id)
-        if (known >= 0) sources[known] = { ...sources[known], evidence }
-      } else if (sources.length < maxSources) {
+        touched.add(docs[at].id)
+        if (known >= 0) sources[known] = { ...sources[known], evidence, ...(topic && { topic }) }
+      } else if (makeRoom(docs)) {
         const sourceId = randomUUID()
-        sources.push({ id: sourceId, kind: 'doc', title: parse(path).name.normalize('NFC'), evidence })
+        sources.push({ id: sourceId, kind: 'doc', title: parse(path).name.normalize('NFC'), evidence, ...(topic && { topic }) })
+        touched.add(sourceId)
         docs.push({ id: sourceId, path, bundle, ...(last && { place: last }), ...(found && { excerptAt }) })
       }
     }
-    for (const { page, title, origin, bundle, url, scroll, excerpt: found } of seen.slice(-maxWeb)) {
+    for (const { page, title, origin, bundle, url, scroll, excerpt: found, topic } of seen.slice(-maxWeb)) {
       const known = web.find(item => item.page === page && sources.some(({ id }) => id === item.id))
       // 오래된 페이지부터 새 페이지로 바꾼다.
-      if (!known && web.length >= maxWeb) {
-        const [oldest] = web
-        sources = sources.filter(source => source.id !== oldest.id)
-        web = web.slice(1)
-      }
-      if (!known && sources.length >= maxSources) continue
+      if (!known && (!makeRoom(web, web, web.length >= maxWeb) || !makeRoom(web))) continue
       const sourceId = known?.id ?? randomUUID()
-      const source = { id: sourceId, kind: 'web' as const, title, evidence: clipEvidence([title, ...found]), canOpen: true }
+      const source = { id: sourceId, kind: 'web' as const, title, evidence: clipEvidence([title, ...found]), canOpen: true, ...(topic && { topic }) }
+      touched.add(sourceId)
       sources = known ? sources.map(item => item.id === sourceId ? source : item) : [...sources, source]
       web = [...web.filter(item => item.id !== sourceId), { id: sourceId, page, origin, bundle, ...(url && { url }), ...(scroll && { scroll }), excerptAt }]
     }
-    for (const bundle of new Set(windows.map(item => item.bundle))) {
-      const used = windows.filter(item => item.bundle === bundle)
-      const at = sources.findIndex(source => source.id === apps.find(item => item.bundle === bundle)?.id)
+    // 브라우저처럼 여러 주제에 쓴 앱은 주제마다 나눠야 그 주제의 마지막 페이지로 돌아갈 수 있다.
+    const appOf = (bundle: string, topic?: string) =>
+      apps.find(item => item.bundle === bundle && sources.some(({ id, topic: own }) => id === item.id && own === topic))
+    const kinds = new Map(windows.map(({ bundle, topic }) => [JSON.stringify([bundle, topic]), { bundle, topic }]))
+    for (const { bundle, topic } of kinds.values()) {
+      const used = windows.filter(item => item.bundle === bundle && item.topic === topic)
+      const at = sources.findIndex(source => source.id === appOf(bundle, topic)?.id)
       // 최근에 본 창이 마지막 줄이다. 길면 오래된 제목부터 뺀다.
       const lines = [...new Set([...(at < 0 ? [] : sources[at].evidence.split('\n')), ...used.map(item => item.title)].reverse())]
       while (Array.from(lines.join('\n')).length > 500) lines.pop()
       const evidence = lines.reverse().join('\n')
       // 창은 본 순서대로 온다. 마지막으로 본 페이지로 돌아갈 수 있게 한다.
       const url = used.filter(item => item.url).at(-1)?.url
-      const known = apps.findIndex(item => item.bundle === bundle)
-      if (at >= 0 && url) apps[known] = { ...apps[known], url }
-      if (at >= 0) sources[at] = { ...sources[at], evidence }
-      else if (sources.length < maxSources) {
+      if (at >= 0) {
+        const { id: sourceId } = sources[at]
+        if (url) apps = apps.map(item => item.id === sourceId ? { ...item, url } : item)
+        sources[at] = { ...sources[at], evidence }
+        touched.add(sourceId)
+      } else if (makeRoom(apps)) {
         const sourceId = randomUUID()
-        sources.push({ id: sourceId, kind: 'app', title: used[0].app, evidence })
+        sources.push({ id: sourceId, kind: 'app', title: used[0].app, evidence, ...(topic && { topic }) })
+        touched.add(sourceId)
         apps.push({ id: sourceId, bundle, ...(url && { url }) })
       }
     }
@@ -386,7 +412,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     for (const item of trail) {
       const sourceId = item.path ? docs.find(doc => doc.path === item.path)?.id
         : item.page ? web.find(({ page }) => page === item.page)?.id
-        : apps.find(app => app.bundle === item.bundle)?.id
+        : appOf(item.bundle, item.topic)?.id
       const source = sources.find(source => source.id === sourceId)
       if (!source) {
         recent.length = 0
@@ -398,8 +424,17 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       if (!line) recent.length = 0
       else if (previous?.sourceId !== source.id || previous.line !== line) recent.push({ sourceId: source.id, line })
     }
+    const topics = [...(data.topics ?? [])]
+    for (const { name, minutes } of spent) {
+      const at = topics.findIndex(item => item.name === name)
+      const before = at < 0 ? 0 : topics.splice(at, 1)[0].minutes
+      topics.unshift({ name, minutes: before + minutes })
+    }
+    const kept = new Set(sources.map(({ id }) => id))
     const next: WorkData = {
-      ...data, sources, apps, docs, web, recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
+      ...data, sources, apps, docs, web, ...(topics.length && { topics: topics.slice(0, maxTopics) }),
+      seen: [...(data.seen ?? []).filter(id => !touched.has(id)), ...touched].filter(id => kept.has(id)),
+      recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
     }
     write(dataFile(id), next)
     dataById.set(id, next)
@@ -411,6 +446,14 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
         const file = readSourceFile(path)
         if (!known.has(file.path) && room-- <= 0) break
         mergeFiles(id, dataById.get(id)!, [file])
+        const topic = pathTopics?.get(path)
+        const latest = dataById.get(id)!
+        const sourceId = latest.files?.find(item => item.path === file.path)?.id
+        if (topic && latest.sources.some(source => source.id === sourceId && source.topic !== topic)) {
+          const tagged = { ...latest, sources: latest.sources.map(source => source.id === sourceId ? { ...source, topic } : source) }
+          write(dataFile(id), tagged)
+          dataById.set(id, tagged)
+        }
       } catch { /* 지웠거나 읽을 수 없는 파일은 창 제목만 남긴다. */ }
     }
     return id

@@ -29,7 +29,7 @@ def group(monkeypatch, works):
 
 
 def item(activities, existing=None, title="제목"):
-    return {"activities": activities, "existing": existing, "title": title}
+    return {"existing": existing, "title": title, "topics": [{"name": "주제", "activities": activities}]}
 
 
 def test_maps_numbers_to_ids_and_keeps_known_titles(monkeypatch):
@@ -42,6 +42,25 @@ def test_maps_numbers_to_ids_and_keeps_known_titles(monkeypatch):
 def test_merges_repeated_work_and_drops_empty_groups(monkeypatch):
     works = group(monkeypatch, [item(["A1"], "W1"), item(["A7"]), item(["A2"], "W1")])
     assert [(w.workId, w.activityIds) for w in works] == [("w", ["a", "b"])]
+
+
+def test_splits_one_work_into_topics(monkeypatch):
+    first = {**item([], "W1"), "topics": [{"name": "숙소", "activities": ["A1"]}, {"name": "빈 주제", "activities": ["A1", "A9"]}]}
+    second = {**item([], "W1"), "topics": [{"name": "교통", "activities": ["A2"]}]}
+    [work] = group(monkeypatch, [first, second])
+    assert [(t.name, t.activityIds) for t in work.topics] == [("숙소", ["a"]), ("교통", ["b"])]
+    assert work.activityIds == ["a", "b"]
+
+
+def test_known_topics_and_archive_reach_the_model(monkeypatch):
+    async def model(system, text, schema):
+        assert "W1 | 운영체제 공부 | 주제: 스케줄링, 동시성 | 보관함" in text
+        return {"works": [item(["A1"])]}
+
+    monkeypatch.setattr(grouping, "call_model", model)
+    known = [{"id": "w", "title": "운영체제 공부", "topics": ["스케줄링", "동시성"], "archived": True}]
+    response = client(grouping.group_activities).post("/api/activity-groups", json={**BODY, "works": known})
+    assert response.json()["works"][0]["topics"] == [{"name": "주제", "activityIds": ["a"]}]
 
 
 def test_keeps_known_categories_only(monkeypatch):

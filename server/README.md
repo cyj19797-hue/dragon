@@ -2,7 +2,7 @@
 
 Electron이 보낸 작업 한 건을 검증하고 인수인계를 돌려주는 API입니다. 처음 계약은 [백엔드 명세](../docs/파트별-인계/백엔드.md)에 있고, 지금의 정확한 형식은 `server/app/schemas.py`를 기준으로 합니다. Python 3.11 이상이 필요합니다.
 
-`POST /api/activity-groups`는 창을 쓴 기록(앱, 제목, 시간, 선택 필드 `topicExcerpt` 최대 150자) 최대 60개를 목적별 작업으로 묶어 돌려줍니다. 작업 수에는 상한이 없습니다. 인증, 요청 한도, 오류 형식은 `/api/briefing`과 같습니다. 작업마다 보관함에서 쓸 카테고리(`category`)를 하나씩 붙이며, 정하지 못하면 `null`입니다. 형식은 `server/app/schemas.py`의 `GroupRequest`, `GroupResult`를 봅니다.
+`POST /api/activity-groups`는 창을 쓴 기록(앱, 제목, 시간, 선택 필드 `topicExcerpt` 최대 150자) 최대 60개를 과목이나 프로젝트처럼 큰 단위의 작업으로 묶고, 작업마다 세부 주제(`topics`)로 나눠 돌려줍니다. 기존 작업(`works`)에는 이미 쓰는 주제(`topics`)와 보관 여부(`archived`)를 함께 보낼 수 있습니다. 작업 수에는 상한이 없습니다. 인증, 요청 한도, 오류 형식은 `/api/briefing`과 같습니다. 작업마다 보관함에서 쓸 카테고리(`category`)를 하나씩 붙이며, 정하지 못하면 `null`입니다. 형식은 `server/app/schemas.py`의 `GroupRequest`, `GroupResult`를 봅니다.
 
 `POST /api/categories`는 작업(`id`, `title`, 선택 `summary`) 최대 50개에 카테고리를 하나씩 붙여 `{ works: [{ id, category }] }`로 돌려줍니다. 정하지 못한 작업은 빠지며, mock 모드는 빈 목록을 줍니다. 인증, 한도, 오류 형식은 같습니다.
 

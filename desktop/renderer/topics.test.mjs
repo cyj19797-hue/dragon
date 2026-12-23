@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { formatSpent, groupByTopic } from './topics.ts'
+
+test('자료를 최근 주제부터 묶고 주제가 없는 자료는 마지막에 둔다', () => {
+  const groups = groupByTopic({
+    topics: [{ name: '동시성', minutes: 120 }, { name: '빈 주제', minutes: 3 }, { name: '스케줄링', minutes: 60 }],
+    sources: [{ id: 'a' }, { id: 'b', topic: '스케줄링' }, { id: 'c', topic: '동시성' }, { id: 'd', topic: '스케줄링' }]
+  })
+  assert.deepEqual(groups.map(({ name, sources }) => [name, sources.map(({ id }) => id).join('')]), [['동시성', 'c'], ['스케줄링', 'bd'], [undefined, 'a']])
+})
+
+test('쓴 시간을 짧게 적는다', () => {
+  assert.deepEqual([5, 60, 135, 0].map(formatSpent), ['5분', '1시간', '2시간 15분', ''])
+})

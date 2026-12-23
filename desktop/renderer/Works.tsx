@@ -59,6 +59,7 @@ export default function Works({ state, all, openingId, disabled, pins, onPin, on
         <div className="about">
           <div id={`about-${id}`}>
             <p className="about-text">{describe(data, all !== null)}</p>
+            {data?.topics && data.topics.length > 1 && <p className="about-topics">{data.topics.slice(0, 4).map(({ name }) => name).join(' · ')}</p>}
             {first && <p className="about-next"><b>먼저 할 일</b>{first.action}</p>}
           </div>
           {first && first.sourceIds.length > 0 && <button className="resume main" aria-disabled={disabled}

@@ -171,7 +171,9 @@ export async function checkActivity(base: string) {
   store.addActivity(id, '', {
     windows: Array.from({ length: 30 }, (_, at) => window('가'.repeat(100) + at, `test.app${at}`)), paths: [note], lastActiveAt: new Date().toISOString()
   })
-  assert(store.getState().sources.length === 20, 'Source limit was exceeded')
+  const crowded = store.getState().sources
+  assert(crowded.length === 20 && crowded.some(({ kind }) => kind === 'file') && crowded.at(-1)!.evidence.endsWith('29'), 'Latest activity or picked file was dropped')
+  const [kept] = store.getApps(id)
   assert(openStore(join(dir, 'store')).getState().sources.length === 20, 'Saved activity was not readable')
 
   // 앱 자료는 저장한 앱으로만 연다.
@@ -179,8 +181,8 @@ export async function checkActivity(base: string) {
   const original = appLauncher.open
   appLauncher.open = (async (bundle: string) => { launched.push(bundle) }) as unknown as typeof original
   try {
-    const result = await openSources(store.getFiles(id), store.getApps(id), store.getDocs(id), [state.sources[0].id, 'missing'])
-    assert(launched.join() === 'com.google.Chrome' && result.failed.join() === 'missing', 'Unexpected app was opened')
+    const result = await openSources(store.getFiles(id), store.getApps(id), store.getDocs(id), [kept.id, 'missing'])
+    assert(launched.join() === kept.bundle && result.failed.join() === 'missing', 'Unexpected app was opened')
   } finally {
     appLauncher.open = original
   }

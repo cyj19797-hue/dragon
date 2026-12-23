@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Source } from '../bridge'
 import type { FlowProps } from '../Handover'
 import { briefingOf, isStale, listItems } from '../briefing'
+import { formatSpent, groupByTopic } from '../topics'
 import { SourceName } from './Evidence'
 import FileButton from './FileButton'
 
@@ -46,12 +47,17 @@ function Card({ source, lead, failed, onOpen }: { source: Source; lead: boolean;
 
 export default function Sources({ state, open, ask, files, failedIds, running }: FlowProps & { failedIds: string[] }) {
   const { length } = state.sources
+  const groups = groupByTopic(state)
+  const named = groups.some(({ name }) => name)
   const lead = listItems(state).open[0]?.sourceIds ?? []
   return <div id="sources" className={length ? 'sources block' : 'sources'} tabIndex={-1}>
     {length > 0 ? <>
       <h3>자료 {length}개</h3>
-      <ul>{state.sources.map(source => <Card key={source.id} source={source} lead={lead.includes(source.id)}
-        failed={failedIds.includes(source.id)} onOpen={() => open([source.id])} />)}</ul>
+      {groups.map(({ name, minutes, sources }) => <section key={name ?? ''} className="topic">
+        {named && <h4>{name ?? '그 밖의 자료'}{!!minutes && <small>{formatSpent(minutes)}</small>}</h4>}
+        <ul>{sources.map(source => <Card key={source.id} source={source} lead={lead.includes(source.id)}
+          failed={failedIds.includes(source.id)} onOpen={() => open([source.id])} />)}</ul>
+      </section>)}
     </> : <>
       <h2>이어 갈 파일을 추가해 주세요</h2>
       <p>작업하던 .md, .txt, .csv 파일을 추가하면 바뀐 내용을 기록해 두었다가 다음에 이어서 할 일을 알려 드려요.</p>

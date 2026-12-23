@@ -42,7 +42,9 @@ export interface WorkState extends Omit<Version, 'workId'> {
   origins: string[]
   updatedAt: string | null
   /** ext는 실제 파일의 확장자(점 없는 소문자)다. Main이 경로에서 읽어 화면에만 보내고 서버에는 보내지 않는다. 예시 자료는 가상의 형식을 쓴다. */
-  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; ext?: string; /** 다시 열 수 있는 웹페이지인지. */ canOpen?: boolean }[]
+  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; ext?: string; /** 다시 열 수 있는 웹페이지인지. */ canOpen?: boolean; /** 작업 안의 세부 주제. 자동 기록에만 있다. */ topic?: string }[]
+  /** 세부 주제와 그 주제에 쓴 시간. 최근에 한 것이 앞이다. */
+  topics?: { name: string; minutes: number }[]
   tasks: Task[]
   answers: { questionId: string; sourceId: string }[]
   briefingAt: string | null
