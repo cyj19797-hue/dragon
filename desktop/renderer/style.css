@@ -11,23 +11,23 @@
 }
 
 :root {
-  --ink: #17211e;
-  --soft: #4e5c54;
-  --line: #cbd2c8;
-  --edge-line: #b6c3b9;
-  --go: #20372e;
+  --ink: #1F2129;
+  --soft: #575A62;
+  --line: #D5D6D6;
+  --edge-line: #898C90;
+  --go: #2D2F39;
   /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 사진 위에서는 [data-tone="0"]이 밝게 바꾼다. */
-  --hover: #16735a;
-  --pick: #e2e9da;
+  --hover: #2D2F39;
+  --pick: #DDEBEF;
   --warn: #85451b;
   --warnbg: #f8e9d5;
   /* 바탕. 위로 갈수록 뒤의 --page, --bg가 덜 비친다. */
-  --page: #647973;
-  --bg: #f9faf5;
-  --bg-controls: #f9faf5e8;
-  --bg-panel: #f2f5ebd9;
-  --bg-widget: #f2f5ebcc;
-  --panel-line: #fbfff9c4;
+  --page: #6B6E76;
+  --bg: #F5F5F4;
+  --bg-controls: #F5F5F4e8;
+  --bg-panel: #EFEFEED9;
+  --bg-widget: #EFEFEEcc;
+  --panel-line: #ffffffc4;
   --surface: #fff;
   --surface-strong: #ffffffc9;
   --surface-soft: #ffffffb8;
@@ -35,32 +35,35 @@
   --surface-hover: #fff9;
   /* 강조색 위의 글자와 가리킨 강조 버튼 */
   --on-accent: #fff;
-  --accent-hover: #304840;
-  --focus: #16735a;
+  --accent-hover: #3A3D49;
+  --focus: #2D2F39;
   /* 사진처럼 진한 바탕 위에서만 쓰는 색 */
   --on-dark: #fff;
-  --on-dark-soft: #e3ece4;
-  --on-dark-accent: #7fe0b1;
-  --on-dark-focus: #d2ffdf;
+  --on-dark-soft: #ECEDED;
+  --on-dark-accent: #D6F5FC;
+  --on-dark-focus: #D6F5FC;
+  --on-dark-toggle-off: #8A8D92;
   /* 사진 위에 겹치는 색. --overlay-base는 사진이 뜨기 전의 바탕이다. */
-  --overlay-page: #10262254;
-  --overlay-start: #132b23e6;
-  --overlay-mid: #1a35288f;
-  --overlay-end: #102921eb;
-  --overlay-base: #213f35;
+  --overlay-page: #1F212954;
+  --overlay-start: #1C1E26e6;
+  --overlay-mid: #23252e96;
+  --overlay-end: #181A21eb;
+  --overlay-base: #2D2F39;
   /* 작업 섹션. 첫 번째는 사진, 두 번째는 --pick이다. */
-  --tone-2: #f8f7ef;
-  --tone-3: #dfe4dc;
-  --more-start: #f7f7f5;
-  --more-end: #d3d5d1;
+  --tone-2: #F4F4F3;
+  --tone-3: #D5D6D6;
+  --more-start: #F7F7F6;
+  --more-end: #C8C9CA;
   /* 상태와 종류 */
   --status-on: #2b8a63;
   --status-off: #e0914f;
-  --toggle-off: #7c8a84;
+  --toggle-on: var(--go);
+  --toggle-off: #73767B;
+  --toggle-knob: var(--surface);
   --web: #2f5570;
-  --scrollbar: #9daea2;
-  --shadow-panel: #0e211f47;
-  --shadow-sheet: #0e211f38;
+  --scrollbar: #A8ABAD;
+  --shadow-panel: #1F212947;
+  --shadow-sheet: #1F212938;
   --edge: clamp(16px, 4vw, 44px);
   /* 글씨 크기는 이 다섯 가지만 쓴다. 강조는 본문 크기에 굵게 한다. */
   --text-title: 26px;
@@ -199,6 +202,8 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   --on: var(--on-dark);
   --on-soft: var(--on-dark-soft);
   --hover: var(--on-dark-accent);
+  --toggle-on: var(--on-dark-accent);
+  --toggle-off: var(--on-dark-toggle-off);
   background: linear-gradient(160deg, var(--overlay-start), var(--overlay-mid) 50%, var(--overlay-end)), var(--coast) 30% center / max(100%, 800px, 180vh) auto, var(--overlay-base);
 }
 [data-tone="1"] { background: var(--pick); }
@@ -267,7 +272,6 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   transition: opacity 200ms ease, visibility 200ms;
 }
 /* 전체 작업 보기. 작업 섹션과 구분되게 아래로 갈수록 살짝 짙어진다. */
-/* 작업 섹션의 초록 바탕과 구분되도록 초록기를 뺀 회색으로 둔다. */
 .more { background: linear-gradient(var(--more-start), var(--more-end)); }
 /* 항상 맨 끝에 있어, 기본 창에서도 창 밖으로 밀리지 않을 만큼만 넓어진다. */
 .work:has(.show-all) { --wide: 112px; }
@@ -341,13 +345,15 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .side-top .back { align-self: center; margin-bottom: 0; }
 /* 핀은 늘 보이고, 아이콘을 본문의 오른쪽 선에 맞춘다. */
 .side-top .pin { --shown: visible; --fade: 1; position: relative; inset: auto; align-self: center; margin: 0 -6px 0 0; }
-.back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 0 0 18px -10px; color: var(--on); }
+.back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 0 0 18px -10px; color: var(--on-soft, var(--soft)); }
 .side h1 { margin-bottom: var(--gap-item); font-size: var(--text-title); }
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gap-item); color: var(--on-soft); font-size: var(--text-small); }
 .toggle { display: inline-flex; align-items: center; gap: var(--gap-item); padding: var(--gap-title) 0; background: none; border: 0; color: inherit; font-size: inherit; font-weight: 600; }
 .track { flex: none; width: 28px; height: 16px; padding: 2px; background: var(--toggle-off); border-radius: 8px; transition: background 150ms ease; }
-.track::after { content: ""; display: block; width: 12px; height: 12px; background: var(--surface); border-radius: 50%; transition: transform 150ms ease; }
-[aria-checked="true"] .track { background: var(--status-on); }
+.track::after { content: ""; display: block; width: 12px; height: 12px; background: var(--toggle-knob); border-radius: 50%; transition: transform 150ms ease; }
+[aria-checked="true"] .track { background: var(--toggle-on); }
+/* 하늘색 위에서는 흰 손잡이가 보이지 않아 남색으로 둔다. */
+[data-tone="0"] [aria-checked="true"] .track { --toggle-knob: var(--go); }
 [aria-checked="true"] .track::after { transform: translateX(12px); }
 .delete { margin-top: auto; padding-top: var(--gap-section); font-size: var(--text-sub); }
 .delete button { color: var(--ink); }

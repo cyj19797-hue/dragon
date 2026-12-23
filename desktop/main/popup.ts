@@ -50,18 +50,19 @@ function page({ title, summary, recent, stoppedAt, next }: PopupContent) {
   return `<!DOCTYPE html><html lang="ko"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>이어온 요약</title>
 <style>
+/* 색은 renderer/style.css의 변수와 같은 값이다. 팝업은 그 파일을 읽지 않아 직접 적는다. */
 * { box-sizing: border-box; margin: 0; }
-html { overflow: hidden; background: #f9faf5; user-select: none; app-region: drag; }
-body { position: relative; padding: 14px 16px 12px; border: 1px solid #b6c3b9; border-left: 4px solid #20372e; color: #17211e; font: 13.5px/1.5 "Instrument Sans", "SUITE", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
-button { position: absolute; top: 7px; right: 7px; width: 28px; height: 28px; padding: 0 0 2px; background: none; border: 0; color: #4e5c54; font-family: inherit; font-size: 18px; line-height: 1; cursor: pointer; app-region: no-drag; }
-button:hover { color: #16735a; }
+html { overflow: hidden; background: #F5F5F4; user-select: none; app-region: drag; }
+body { position: relative; padding: 14px 16px 12px; border: 1px solid #898C90; border-left: 4px solid #2D2F39; color: #1F2129; font: 13.5px/1.5 "Instrument Sans", "SUITE", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+button { position: absolute; top: 7px; right: 7px; width: 28px; height: 28px; padding: 0 0 2px; background: none; border: 0; color: #575A62; font-family: inherit; font-size: 18px; line-height: 1; cursor: pointer; app-region: no-drag; }
+button:hover { color: #2D2F39; }
 h1 { padding-right: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; font-size: 15px; font-weight: 700; line-height: 1.35; }
 p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .row { margin-top: 8px; -webkit-line-clamp: 3; }
-b { display: block; color: #4e5c54; font-size: 12px; }
+b { display: block; color: #575A62; font-size: 12px; }
 .recent p:not(.row) { -webkit-line-clamp: 2; }
-.trail { color: #345949; font-size: 12px; font-weight: 600; margin-top: 3px; }
-small { display: block; margin-top: 9px; color: #4e5c54; font-size: 11.5px; text-align: right; }
+.trail { color: #3A3D49; font-size: 12px; font-weight: 600; margin-top: 3px; }
+small { display: block; margin-top: 9px; color: #575A62; font-size: 11.5px; text-align: right; }
 </style><body class="${recent ? 'recent' : ''}"><h1>${escape(title)}</h1><button aria-label="팝업 닫기" title="닫기">×</button>${row('', summary)}
 ${recent ? row('마지막으로 하던 작업', recent.text || trail) : ''}
 ${recent?.text && recent.labels.length > 1 ? '<p class="trail">' + escape(trail) + '</p>' : ''}
@@ -84,7 +85,7 @@ export async function showPopup(content: PopupContent) {
   closePopup()
   const win = new BrowserWindow({
     width, height: maxHeight, show: false, frame: false, resizable: false, maximizable: false, minimizable: false,
-    fullscreenable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, title: '이어온 요약', backgroundColor: '#f9faf5',
+    fullscreenable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, title: '이어온 요약', backgroundColor: '#F5F5F4',
     ...(process.platform === 'darwin' && { type: 'panel' }),
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   })
