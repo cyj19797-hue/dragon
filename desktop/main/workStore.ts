@@ -32,3 +32,9 @@ export function createWork(input: unknown): WorkState {
   workId = id
   return getState()
 }
+
+export function selectWork(id: unknown): WorkState {
+  if (typeof id !== 'string' || !dataById.has(id)) throw new Error('작업을 찾을 수 없어요.')
+  workId = id
+  return getState()
+}

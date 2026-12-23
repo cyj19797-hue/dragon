@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
 import { mockState } from './mockState'
-import { createWork, getState } from './workStore'
+import { createWork, getState, selectWork } from './workStore'
 
 const smoke = process.argv.includes('--ieoon-smoke')
 app.setName('이어온')
@@ -53,6 +53,87 @@ async function checkCreateWork(win: BrowserWindow) {
   if (!formOk) throw new Error('Create work form check failed')
 }
 
+async function checkSelectWork(win: BrowserWindow) {
+  const run = (code: string) => win.webContents.executeJavaScript(code)
+  const select = (id: string): Promise<{ selected: WorkState; state: WorkState }> => run(`(async () => ({
+    selected: await window.ieoon.selectWork(${JSON.stringify(id)}),
+    state: await window.ieoon.getState()
+  }))()`)
+
+  const before: WorkState = await run('window.ieoon.getState()')
+  if (!before.workId || !mockState.workId) throw new Error('No work to select')
+  const rejected: boolean[] = await run(`Promise.all(['missing', '', 123, null, undefined, {}].map(id =>
+    window.ieoon.selectWork(id).then(() => false, () => true)))`)
+  if (!rejected.every(Boolean)) throw new Error('Invalid work id accepted')
+  if (!isDeepStrictEqual(await run('window.ieoon.getState()'), before)) {
+    throw new Error('Rejected work id changed state')
+  }
+
+  // 예시 작업으로 갔다가 새 작업으로 돌아와도 각 작업의 데이터가 그대로여야 한다.
+  const trip = await select(mockState.workId)
+  if (!isDeepStrictEqual(trip.selected, { ...mockState, works: before.works })) {
+    throw new Error('Example work data was not preserved')
+  }
+  if (!isDeepStrictEqual(trip.state, trip.selected)) throw new Error('getState differs from selectWork result')
+  const back = await select(before.workId)
+  if (!isDeepStrictEqual(back.selected, before)) throw new Error('New work data was not preserved')
+  if (!isDeepStrictEqual(back.state, before)) throw new Error('getState differs from selectWork result')
+
+  const uiError: string | null = await run(`(async () => {
+    const until = async test => {
+      while (!test()) await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    const picker = document.querySelector('#work-select')
+    const form = document.querySelector('form')
+    const alertBox = () => document.querySelector('[role="alert"]')
+    const pick = id => {
+      picker.value = id
+      picker.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    const shown = title => until(() => document.querySelector('h1').textContent === title &&
+      picker.getAttribute('aria-disabled') === 'false')
+    const hasExample = () => document.querySelector('section').textContent
+      .includes(${JSON.stringify(mockState.briefing?.summary[0].text)})
+    const tripId = ${JSON.stringify(mockState.workId)}
+    const newId = ${JSON.stringify(before.workId)}
+    const count = ${before.works.length}
+
+    // 목록에 없는 ID: 안내를 띄우고 현재 작업을 유지한다.
+    const bogus = new Option('없는 작업', 'missing')
+    picker.append(bogus)
+    pick('missing')
+    await until(alertBox)
+    await shown('보고서 초안')
+    bogus.remove()
+    if (picker.value !== newId) return 'Failed selection moved the picker'
+
+    // 전환 중에 제출한 생성은 무시한다.
+    form.elements.title.value = '끼어든 작업'
+    pick(tripId)
+    form.requestSubmit()
+    await shown('부산 여행 준비')
+    if (alertBox()) return 'Error remained after selection'
+    if (!hasExample()) return 'Example briefing is missing'
+    let state = await window.ieoon.getState()
+    if (state.workId !== tripId || state.works.length !== count) return 'Create ran during selection'
+
+    pick(newId)
+    await shown('보고서 초안')
+    if (hasExample()) return 'Previous briefing remained'
+
+    // 생성 중에 고른 작업은 무시한다.
+    form.elements.title.value = '여행 후기'
+    form.requestSubmit()
+    pick(tripId)
+    await shown('여행 후기')
+    state = await window.ieoon.getState()
+    if (state.works.length !== count + 1 || state.workId !== state.works[count].id ||
+      picker.value !== state.workId) return 'Selection ran during create'
+    return null
+  })()`)
+  if (uiError) throw new Error(uiError)
+}
+
 async function openWindow() {
   const win = new BrowserWindow({
     title: '이어온', width: 1000, height: 700, minWidth: 480, minHeight: 420,
@@ -85,7 +166,8 @@ async function openWindow() {
     const state = await win.webContents.executeJavaScript('window.ieoon.getState()')
     if (!isDeepStrictEqual(state, mockState)) throw new Error('Unexpected IPC state')
     await checkCreateWork(win)
-    console.log('PASS: Electron, preload, getState, createWork, React')
+    await checkSelectWork(win)
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, React')
     app.exit(0)
   }
 }
@@ -108,6 +190,10 @@ app.whenReady().then(() => {
   ipcMain.handle('work:create', (event, title: unknown) => {
     assertMainFrame(event)
     return createWork(title)
+  })
+  ipcMain.handle('work:select', (event, id: unknown) => {
+    assertMainFrame(event)
+    return selectWork(id)
   })
   start()
   app.on('activate', () => {

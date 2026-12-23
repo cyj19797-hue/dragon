@@ -5,8 +5,11 @@ export default function App() {
   const [state, setState] = useState<WorkState | null>(null)
   const [failed, setFailed] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState('')
-  const submitting = useRef(false)
+  const [selectingId, setSelectingId] = useState<string | null>(null)
+  const [error, setError] = useState<{ from: 'create' | 'select'; message: string } | null>(null)
+  // 생성과 전환은 한 번에 하나만 실행해 늦은 응답이 화면을 덮지 않게 한다.
+  // state는 다음 렌더링부터 반영되므로 연속 입력은 ref로 막는다.
+  const busy = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -25,35 +28,64 @@ export default function App() {
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    // disabled는 다음 렌더링부터 적용되므로 연속 제출은 ref로 막는다.
-    if (submitting.current) return
+    if (busy.current) return
     const form = event.currentTarget
     const title = String(new FormData(form).get('title') ?? '').trim()
     if (!title) {
-      setCreateError('작업명을 입력해 주세요.')
+      setError({ from: 'create', message: '작업명을 입력해 주세요.' })
       return
     }
-    submitting.current = true
+    busy.current = true
     setCreating(true)
-    setCreateError('')
+    setError(null)
     try {
       setState(await window.ieoon.createWork(title))
       form.reset()
     } catch {
-      setCreateError('작업을 만들지 못했어요. 다시 시도해 주세요.')
+      setError({ from: 'create', message: '작업을 만들지 못했어요. 다시 시도해 주세요.' })
     } finally {
-      submitting.current = false
+      busy.current = false
       setCreating(false)
     }
   }
 
-  const work = state?.works.find(item => item.id === state.workId)
+  async function handleSelect(id: string) {
+    if (busy.current) return
+    busy.current = true
+    setSelectingId(id)
+    setError(null)
+    try {
+      setState(await window.ieoon.selectWork(id))
+    } catch {
+      setError({ from: 'select', message: '작업을 바꾸지 못했어요. 다시 시도해 주세요.' })
+    } finally {
+      busy.current = false
+      setSelectingId(null)
+    }
+  }
+
+  const pending = creating || selectingId !== null
+  const createError = error?.from === 'create' ? error.message : ''
+  const selectError = error?.from === 'select' ? error.message : ''
+  const shownId = selectingId ?? state?.workId
+  const work = state?.works.find(item => item.id === shownId)
   const briefing = state?.briefing
   const current = briefing && briefing.workId === state.workId &&
     briefing.revision === state.revision && briefing.tasksRevision === state.tasksRevision
   return (
     <main>
-      <strong>이어온</strong>
+      <header>
+        <strong>이어온</strong>
+        {state && state.works.length > 0 && <div>
+          <label htmlFor="work-select">작업 선택</label>
+          <select id="work-select" value={shownId ?? ''} aria-disabled={pending}
+            aria-invalid={!!selectError} aria-describedby={selectError ? 'select-error' : undefined}
+            onChange={event => void handleSelect(event.target.value)}>
+            {state.works.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+          </select>
+          {selectError && <p id="select-error" role="alert">{selectError}</p>}
+        </div>}
+      </header>
       <section>
         <svg width="104" height="54" viewBox="0 0 104 54" aria-hidden="true">
           <path d="M4 28 Q26 -16 52 28 T100 28" fill="none" stroke="#126557" strokeWidth="7" strokeLinecap="round"/>
@@ -61,7 +93,7 @@ export default function App() {
         </svg>
         <h1>{work?.title ?? '어제의 나에게 인수인계받다.'}</h1>
         {failed ? <p role="alert">작업을 불러오지 못했어요.</p>
-          : !state ? <p>작업을 불러오는 중이에요.</p>
+          : !state || selectingId ? <p>작업을 불러오는 중이에요.</p>
           : !work ? <p>아직 저장된 작업이 없어요.</p>
           : <>
             {state.mode === 'mock' && <small>예시 데이터</small>}
@@ -74,7 +106,7 @@ export default function App() {
           <label htmlFor="work-title">작업명</label>
           <input id="work-title" name="title" autoComplete="off" readOnly={creating}
             aria-invalid={!!createError} aria-describedby={createError ? 'create-error' : undefined}/>
-          <button type="submit" disabled={creating}>{creating ? '만드는 중' : '작업 만들기'}</button>
+          <button type="submit" disabled={pending}>{creating ? '만드는 중' : '작업 만들기'}</button>
           {createError && <p id="create-error" role="alert">{createError}</p>}
         </form>}
       </section>
