@@ -250,7 +250,6 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 /* 연 작업: 왼쪽은 작업과 먼저 할 일, 오른쪽은 자세한 내용 */
 .handover { display: grid; grid-template-columns: clamp(232px, 26vw, 340px) minmax(0, 1fr); height: 470px; }
 .side { display: flex; flex-direction: column; min-width: 0; padding: 8px var(--pad-x) var(--pad-bottom); overflow: auto; scrollbar-width: thin; }
-.side[data-tone="0"] { background-size: auto, auto 100%, auto; }
 /* 버튼의 안쪽 여백과 테두리(10px)만큼 당겨 글자를 제목의 왼쪽 선에 맞춘다. 탭 메뉴도 같다. */
 .back { align-self: flex-start; margin: 0 0 18px -10px; color: var(--on); }
 .side h1 { margin-bottom: 6px; font-size: var(--text-title); }
@@ -297,8 +296,16 @@ h3 { margin-bottom: var(--gap-title); color: var(--soft); font-size: var(--text-
 .recent .trail span { min-width: 0; font-size: var(--text-sub); overflow-wrap: anywhere; }
 .recent .trail span + span::before { content: '→ '; color: var(--soft); }
 .recent .trail span:last-child { font-weight: 700; }
-/* 요약 문장 사이만 띄운다. 안쪽 근거 칩 목록의 li에는 걸리지 않게 바로 아래 자식만 고른다. */
-.summary > li + li { margin-top: var(--gap-block); }
+/* 요약이 이 탭의 주인공이다. 문장을 흰 카드 하나에 모으고, 근거는 상자 없이 문장 아래 작은 줄로 붙인다. */
+.summary { padding: var(--card); background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.summary > li > p { line-height: 1.55; }
+/* 요약 문장 사이만 나눈다. 안쪽 근거 목록의 li에는 걸리지 않게 바로 아래 자식만 고른다. */
+.summary > li + li { margin-top: var(--gap-block); padding-top: var(--gap-block); border-top: 1px solid var(--line); }
+.summary .evidence { align-items: center; gap: var(--gap-title) var(--gap-block); margin: var(--gap-title) 0 0; }
+.summary .evidence::before { content: "근거"; color: var(--soft); font-size: var(--text-small); }
+.summary .ref { padding: 0; border: 0; border-radius: 4px; }
+.summary .source-name { gap: var(--gap-title); }
+.summary button.ref:hover { background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
 .source-name { display: inline-flex; align-items: center; gap: var(--gap-item); min-width: 0; }
 /* 배지는 누를 수 없으므로 테두리 없이 옅은 바탕만 쓴다. */
@@ -340,9 +347,11 @@ summary:hover::before { border-color: var(--ink); }
 .evidence details p, .excerpt { white-space: pre-wrap; }
 
 /* 자료 카드. 발췌를 처음부터 보여 주고, 열기는 제목 줄 끝의 작은 버튼이다. */
-.sources li { background: #ffffffc9; border: 1px solid var(--line); border-radius: 9px; }
+/* 요약 카드(흰 바탕)보다 한 단계 낮게 보이도록 바탕을 옅게 하고 제목을 14px로 둔다. */
+.sources li { background: #ffffff80; border: 1px solid var(--line); border-radius: 9px; }
 .sources li + li { margin-top: var(--gap-item); }
 .source-title { display: flex; align-items: center; gap: var(--gap-item); }
+.source-title b { font-size: var(--text-sub); }
 /* 버튼이 없는 웹 자료와 제목 줄 높이가 같도록 위아래 여백만큼 되돌린다. */
 .source-title button { flex: none; margin: calc(-1 * var(--gap-title)) calc(-1 * var(--gap-item)) calc(-1 * var(--gap-title)) auto; min-width: 28px; min-height: 28px; padding: 0; color: var(--ink); font-size: var(--text-body); line-height: 1; }
 .excerpt { margin-top: var(--gap-title); color: var(--soft); font-size: var(--text-sub); }
@@ -389,7 +398,6 @@ dt { color: var(--soft); }
   .about { width: auto; }
   .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; }
   .widget .handover { height: auto; min-height: 100%; }
-  .side[data-tone="0"] { background-size: cover; }
   .widget .tabs { padding-right: 12px; }
 }
 @media (min-width: 641px) and (min-height: 560px) {
