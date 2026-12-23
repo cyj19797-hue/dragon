@@ -2,6 +2,8 @@ from .schemas import (
     ActivityGroup,
     BriefingContext,
     BriefingResult,
+    CategoryRequest,
+    CategoryResult,
     GroupRequest,
     GroupResult,
     Option,
@@ -57,3 +59,8 @@ async def generate_briefing(context: BriefingContext) -> BriefingResult:
         suggestions=[],
         question=question,
     )
+
+
+async def categorize_works(request: CategoryRequest) -> CategoryResult:
+    """고정 응답으로는 분류를 정할 수 없어 비워 둔다."""
+    return CategoryResult(works=[])

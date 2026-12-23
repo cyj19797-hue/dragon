@@ -1,16 +1,24 @@
+import { isCategory, type Category } from '../shared/archive'
 import type { Briefing, TaskPatch, WorkState } from '../shared/state'
+import { isScroll, type Scroll } from './place'
 import { isPlace, type Place } from './places'
 
 export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   /** 파일 자료의 실제 경로와 줄별 지문. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
   files?: { id: string; path: string; lines?: string[] }[]
-  /** 앱 자료를 다시 열 때 쓰는 앱 식별자. */
-  apps?: { id: string; bundle: string }[]
+  /** 앱 자료를 다시 열 때 쓰는 앱 식별자와 브라우저에서 마지막으로 본 주소. 화면에는 보내지 않는다. */
+  apps?: { id: string; bundle: string; url?: string }[]
   /** 내용을 읽지 않는 문서의 실제 경로, 쓰던 앱, 마지막 위치. */
-  docs?: { id: string; path: string; bundle: string; place?: Place }[]
+  docs?: { id: string; path: string; bundle: string; place?: Place; excerptAt?: number }[]
+  /** 확장이 읽은 웹페이지의 식별값과 주소. 화면에는 보내지 않는다. */
+  web?: { id: string; page: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerptAt?: number }[]
+  /** 완료한 할 일과 완료한 시각. 보관함에만 쓰고 화면의 상태나 서버에는 보내지 않는다. */
+  done?: { key: string; evidenceHash: string; action: string; at: string }[]
 }
-export interface WorkIndex extends Pick<WorkState, 'works' | 'workId'> {
+export interface WorkIndex extends Pick<WorkState, 'workId'> {
   version: 1
+  /** archivedAt이 있으면 보관한 작업이다. 첫 화면에서 빼고 보관함에만 보인다. */
+  works: { id: string; title: string; category?: Category | null; archivedAt?: string }[]
 }
 
 type Check = (value: unknown) => boolean
@@ -30,7 +38,7 @@ const isId: Check = value => typeof value === 'string' && /^[a-z0-9-]{1,64}$/.te
 const version = { revision: isCount, tasksRevision: isCount }
 
 const checkIndex = shape({
-  version: oneOf(1), works: list(shape({ id: isId, title: isText })), workId: nullable(isText)
+  version: oneOf(1), works: list(shape({ id: isId, title: isText, category: optional(nullable(isCategory)), archivedAt: optional(isText) })), workId: nullable(isText)
 })
 
 const checkBriefing = shape({
@@ -48,10 +56,12 @@ const checkBriefing = shape({
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
   recent: optional(list(shape({ sourceId: isText, line: isCount }))),
-  sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText })),
+  sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText, ext: optional(isText) })),
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
-  apps: optional(list(shape({ id: isText, bundle: isText }))),
-  docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace) }))), lastActiveAt: optional(isText),
+  apps: optional(list(shape({ id: isText, bundle: isText, url: optional(isText) }))),
+  docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace), excerptAt: optional(isCount) }))),
+  web: optional(list(shape({ id: isText, page: isText, origin: isText, bundle: isText, url: optional(isText), scroll: optional(isScroll), excerptAt: optional(isCount) }))), lastActiveAt: optional(isText),
+  done: optional(list(shape({ key: isText, evidenceHash: isText, action: isText, at: isText }))),
   tasks: list(shape({
     key: isText, action: isText, evidenceHash: isText,
     status: oneOf('open', 'done', 'dismissed'), userEdited: isFlag

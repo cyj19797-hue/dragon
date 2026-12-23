@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=128, strip_whitespace=True)]
 Text = Annotated[str, StringConstraints(min_length=1, max_length=500, strip_whitespace=True)]
 Evidence = Annotated[str, StringConstraints(max_length=500)]
+TopicExcerpt = Annotated[str, StringConstraints(min_length=1, max_length=150, strip_whitespace=True)]
 
 
 class ContractModel(BaseModel):
@@ -50,10 +51,10 @@ class BriefingContext(ContractModel):
         sources = {source.id: source for source in self.sources}
         for step in self.recent:
             source = sources.get(step.sourceId)
-            if not source or source.kind not in ("app", "doc"):
+            if not source or source.kind not in ("app", "doc", "web"):
                 raise ValueError("Unknown recent activity")
             lines = source.evidence.split("\n")
-            if step.line > len(lines) or not lines[step.line - 1].strip() or (source.kind == "doc" and step.line != 1):
+            if step.line > len(lines) or not lines[step.line - 1].strip() or (source.kind != "app" and step.line != 1):
                 raise ValueError("Unknown activity line")
         if len(source_ids) != len(self.sources):
             raise ValueError("Duplicate source ID")
@@ -112,12 +113,14 @@ class BriefingResponse(BriefingResult):
 
 
 class Activity(ContractModel):
-    """같은 앱에서 같은 제목의 창을 쓴 기록. 경로와 주소는 받지 않는다."""
+    """같은 앱에서 같은 자료를 쓴 기록. 제목이 같아도 파일이 다르면 따로 온다. 경로와 주소는 받지 않는다."""
 
     id: Identifier
     app: Text
     title: Text
     minutes: int = Field(ge=0)
+    # 본문 분석에 동의한 PDF와 웹페이지만 있다.
+    topicExcerpt: TopicExcerpt | None = None
 
 
 class KnownWork(ContractModel):
@@ -138,14 +141,44 @@ class GroupRequest(ContractModel):
         return self
 
 
+# 앱의 desktop/shared/archive.ts와 같은 목록이다.
+Category = Literal["학업", "업무", "여행", "쇼핑", "생활", "기타"]
+
+
 class ActivityGroup(ContractModel):
     workId: Identifier | None
     title: Text
     activityIds: list[Identifier] = Field(min_length=1, max_length=60)
+    category: Category | None = None
 
 
 class GroupResult(ContractModel):
-    works: list[ActivityGroup] = Field(max_length=3)
+    works: list[ActivityGroup]
+
+
+class CategoryWork(ContractModel):
+    id: Identifier
+    title: Text
+    summary: Text | None = None
+
+
+class CategoryRequest(ContractModel):
+    works: list[CategoryWork] = Field(min_length=1, max_length=50)
+
+    @model_validator(mode="after")
+    def validate_ids(self):
+        if len({work.id for work in self.works}) != len(self.works):
+            raise ValueError("Duplicate ID")
+        return self
+
+
+class WorkCategory(ContractModel):
+    id: Identifier
+    category: Category
+
+
+class CategoryResult(ContractModel):
+    works: list[WorkCategory]
 
 
 class InvalidModelOutput(Exception):

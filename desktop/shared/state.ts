@@ -41,7 +41,8 @@ export interface WorkState extends Omit<Version, 'workId'> {
   paused: boolean
   origins: string[]
   updatedAt: string | null
-  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string }[]
+  /** ext는 실제 파일의 확장자(점 없는 소문자)다. Main이 경로에서 읽어 화면에만 보내고 서버에는 보내지 않는다. 예시 자료는 가상의 형식을 쓴다. */
+  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string; ext?: string; /** 다시 열 수 있는 웹페이지인지. */ canOpen?: boolean }[]
   tasks: Task[]
   answers: { questionId: string; sourceId: string }[]
   briefingAt: string | null
@@ -65,6 +66,23 @@ export interface ActivityStatus {
   handledUntil: string | null
   running: boolean
   error: string | null
+  /** PDF와 웹 본문의 일부를 읽어도 된다고 따로 동의했는지. */
+  content: boolean
+  web: WebStatus
+}
+
+/** Chrome 확장 연결 상태. */
+export interface WebStatus {
+  /** 확장에 입력할 연결 코드. 60초가 지나면 없다. */
+  code: string | null
+  connected: boolean
+  recording: boolean
+  /** 다른 프로그램이 연결 주소를 쓰고 있어 받지 못한다. */
+  failed: boolean
+  /** 본문을 읽어도 되는 사이트. */
+  origins: string[]
+  /** 메일, 은행 등을 뺀 모든 사이트를 읽는지. */
+  all: boolean
 }
 
 /** 최근에 자주 쓴 파일. 전체 경로는 Main에만 두고 바로 위 폴더 이름만 보낸다. */
@@ -95,5 +113,5 @@ export interface Preview {
 }
 
 export interface AnalysisError {
-  error: { code: string; message: string }
+  error: { code: string; message: string; retryAfter?: number }
 }

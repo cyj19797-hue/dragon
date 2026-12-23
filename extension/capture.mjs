@@ -72,5 +72,60 @@ export function captureVisible(expectedUrl) {
 
   visit(document.body, viewport, false);
   if (!excerpt) visit(document.body, viewport, true);
-  return excerpt ? { title: document.title.slice(0, 300), excerpt: excerpt.slice(0, 500) } : null;
+  return excerpt ? {
+    title: document.title.slice(0, 300), excerpt: excerpt.slice(0, 500)
+  } : null;
+}
+
+// 스크롤이 멈추면 워커에 알린다. 위치나 글은 여기서 보내지 않는다.
+export function watchScroll() {
+  if (globalThis.ieoonWatching) return;
+  globalThis.ieoonWatching = true;
+  let timer;
+  addEventListener("scroll", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      // 확장을 새로 불러오면 이전 연결은 끊긴다.
+      try { chrome.runtime.sendMessage({ type: "scrolled" }).catch(() => {}); } catch { /* 무시한다. */ }
+    }, 700);
+  }, { passive: true, capture: true });
+}
+
+// 보던 위치만 숫자로 읽거나, target을 받으면 그 위치로 내려간다. 글은 읽지 않는다.
+export function scrollPlace(expectedUrl, target) {
+  if (location.href !== expectedUrl) return null;
+  // 문서 전체가 아니라 안쪽 영역만 스크롤되는 페이지는 화면에서 가장 큰 영역을 쓴다.
+  const find = () => {
+    const page = document.scrollingElement ?? document.documentElement;
+    if (page.scrollHeight > innerHeight + 50) return page;
+    let best = page;
+    let size = innerWidth * innerHeight * 0.3;
+    for (const node of document.querySelectorAll("body, main, div, section, article")) {
+      const area = node.clientWidth * node.clientHeight;
+      if (area <= size || node.scrollHeight <= node.clientHeight + 50 || !/auto|scroll/.test(getComputedStyle(node).overflowY)) continue;
+      best = node;
+      size = area;
+    }
+    return best;
+  };
+  if (!target) {
+    const node = find();
+    return { y: Math.max(0, Math.round(node.scrollTop)), height: node.scrollHeight };
+  }
+  // 늦게 그려지는 페이지를 기다리되 사용자가 움직이면 바로 그만둔다.
+  const until = Date.now() + 6000;
+  let stopped = false;
+  for (const name of ["wheel", "touchstart", "keydown", "mousedown"]) {
+    addEventListener(name, () => { stopped = true; }, { once: true, passive: true });
+  }
+  const move = () => {
+    if (stopped) return;
+    const node = find();
+    // 창 너비가 달라 길이가 바뀌었으면 같은 비율의 위치로 간다.
+    const y = Math.round(Math.abs(node.scrollHeight - target.height) < 50 ? target.y : target.y * node.scrollHeight / target.height);
+    if (Math.abs(node.scrollTop - y) > 4) node.scrollTo({ top: y, behavior: "instant" });
+    if (Date.now() < until) setTimeout(move, 300);
+  };
+  move();
+  return null;
 }

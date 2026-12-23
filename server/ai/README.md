@@ -8,8 +8,10 @@
 python3 -m venv server/.venv
 server/.venv/bin/pip install -r server/requirements-test.txt -r server/ai/requirements.txt
 server/.venv/bin/python -m pytest server -q       # 모델을 호출하지 않음
-server/.venv/bin/python -m server.ai.evaluate 2   # 상황마다 2번씩 실제 모델 호출, 약 $0.25
+server/.venv/bin/python -m server.ai.evaluate 2   # 상황마다 2번씩 실제 모델 호출, 약 $0.31
 ```
+
+평가 비용은 21개 상황을 2번씩 돌린 값입니다. 지금은 23개 상황이고 한 번씩 돌리면 약 $0.17입니다. 비용과 속도 비교는 [개발 현황 7절](../../개발현황.md#7-ai-비용과-속도)에 있습니다.
 
 서버는 `IEOON_BRIEFING_MODE=live`로 실행합니다.
 
@@ -35,5 +37,6 @@ server/.venv/bin/python -m server.ai.evaluate 2   # 상황마다 2번씩 실제 
 ## 문장 규칙
 
 - `summary`의 첫 문장은 작업 전체의 흐름, 마지막 문장은 멈춘 곳입니다. 한 문장이면 둘을 함께 담습니다. 이어서 붙이면 미니 팝업에 그대로 쓸 수 있습니다.
-- 창 제목만 있는 작업(PPT, PDF, 엑셀 등)은 만들던 문서와 찾아보던 자료까지만 말하고, 작성했거나 끝냈다고 말하지 않습니다.
+- 창 제목과 문서 이름, 위치만 있는 작업(PPT, PDF, 엑셀 등)은 만들던 문서와 찾아보던 자료까지만 말하고, 작성했거나 끝냈다고 말하지 않습니다.
 - 구체적인 할 일을 만들 수 없으면 제안하지 않습니다.
+- 최근 자료 순서(`recent`)를 받으면 같은 호출에서 `recentText` 한 문장을 함께 만듭니다. 단순한 흐름은 앱이 직접 만들므로 보내지 않습니다.

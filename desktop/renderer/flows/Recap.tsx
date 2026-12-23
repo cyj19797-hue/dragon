@@ -9,6 +9,7 @@ export default function Recap({ state, run, open, show, ask, running }: FlowProp
   const trail = recent && <section className="block recent">
     <h3>마지막으로 하던 작업</h3>
     {recent.text && <p title={recent.labels.length === 1 ? recent.labels[0] : undefined}>{recent.text}</p>}
+    {recent.detail && <p className="detail">{recent.detail}</p>}
     {recent.labels.length > 1 && <div className="trail">{recent.labels.map((label, index) =>
       <span key={index} title={label}>{label}</span>)}</div>}
   </section>

@@ -111,6 +111,9 @@ export async function checkStorage(win: BrowserWindow, dir: string, reopen: () =
   assert(readdirSync(join(copy, 'works')).length === 0, 'Failed first run left the example work')
   const first = openStore(copy)
   assert(isDeepStrictEqual(first.getState(), mockState), 'First run did not recover')
+  // 형식을 넣기 전에 저장한 예시에도 형식이 보인다.
+  writeFileSync(tripFile, JSON.stringify({ ...JSON.parse(readFileSync(tripFile, 'utf8')), sources: mockState.sources.map(source => ({ ...source, ext: undefined })) }))
+  assert(isDeepStrictEqual(openStore(copy).getState(), mockState), 'Saved example lost its file type')
   assert(first.getAllStates().length === mockState.works.length, 'Example works are missing or invalid')
 
   // 손상된 파일의 내용은 오류와 로그에 남기지 않는다.

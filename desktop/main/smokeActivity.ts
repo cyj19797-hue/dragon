@@ -8,6 +8,7 @@ import { createHandover, mergeWindows, type Group } from './handover'
 import { appLauncher, openSources } from './openSources'
 import { describePlace, documentOpener, pickImported, splitPlace } from './places'
 import { popupOf } from './popup'
+import { safeAddress } from './webAddress'
 import { fileNames, findOpenFile, findWindowsRecent, localPath, openWindowsApp, pathsIn, readWindowsFront } from './windows'
 import { openStore } from './workStore'
 
@@ -144,9 +145,12 @@ export async function checkActivity(base: string) {
   groups()
   await handover.run(true)
   assert(!!handover.status().error && activity.pending().length === 3, 'Empty result was silent or lost entries')
+  const emptyCalls = calls
+  await handover.run()
+  assert(calls === emptyCalls, 'Repeated empty result spent another request')
   calls = 0
   groups({ workId: null, title: '부산 숙소', activityIds: ['a1', 'a2'] })
-  await Promise.all([handover.run(), handover.run()])
+  await Promise.all([handover.run(true), handover.run(true)])
   let state = store.getState()
   assert(calls === 1 && state.works.length === count + 1 && analyzed.join() === state.workId, 'Handover did not run exactly once')
   assert(state.sources.map(({ kind, evidence }) => `${kind}:${evidence}`).join() === 'app:숙소 비교,app:비교표.md', 'Unexpected sources')
@@ -181,6 +185,36 @@ export async function checkActivity(base: string) {
     appLauncher.open = original
   }
 
+  // 브라우저는 마지막으로 본 페이지를 연다. 인증값이 든 주소는 남기지 않는다.
+  const address = 'https://example.org/search?q=%EC%9A%B4%EC%98%81%EC%B2%B4%EC%A0%9C'
+  assert(safeAddress(address) === address, 'Search address was changed')
+  for (const bad of ['https://example.org/a?access_token=1', 'https://example.org/login', 'https://a:b@example.org/', 'file:///a', 'chrome://settings', 'https://example.org/#id_token=1', undefined]) {
+    assert(!safeAddress(bad), `Address was kept: ${bad}`)
+  }
+  const browsing = createActivity({ file: join(dir, 'browsing.json'), sample: async () => front, idle: () => 0, now: () => time })
+  browsing.consent()
+  for (const url of ['https://example.org/first', address]) {
+    front = { ...window(url), title: url === address ? '운영체제 검색' : '첫 글', url }
+    for (let count = 0; count < 8; count++) {
+      time += 5000
+      await browsing.tick()
+    }
+  }
+  let body = ''
+  await createHandover({
+    activity: browsing, getStore: () => store, notify: () => {},
+    group: async value => { body = JSON.stringify(value); return { body: { works: [{ workId: null, title: '검색', activityIds: ['a1', 'a2'] }] } } },
+    analyze: async () => ({ error: { code: 'TIMEOUT', message: '' } })
+  }).run()
+  const browsed = store.getState()
+  assert(!body.includes('example.org') && !JSON.stringify(browsed).includes('example.org/search'), 'Address left the main process')
+  const pages: string[] = []
+  const { openPage } = appLauncher
+  appLauncher.openPage = async (bundle, url) => { pages.push(`${bundle} ${url}`) }
+  await openSources([], openStore(join(dir, 'store')).getApps(browsed.workId), [], [browsed.sources[0].id]).finally(() => { appLauncher.openPage = openPage })
+  assert(pages.join() === `com.google.Chrome ${address}`, 'Last page was not opened')
+  store.deleteWork(browsed.workId)
+
   // 문서는 하나씩 자료로 남기고, 다시 쓰면 마지막 위치만 바꾼다.
   const preview = 'com.apple.Preview'
   for (const [title, name, at] of [
@@ -202,7 +236,7 @@ export async function checkActivity(base: string) {
     windows: [], paths: [], docs: [{ path: paper, bundle: preview, place: { unit: 'page', at: 4, of: 15 } }], lastActiveAt: new Date().toISOString()
   })
   const [doc] = store.getState().sources
-  assert(doc.kind === 'doc' && doc.title === '논문' && doc.evidence === '논문.pdf\n마지막 위치: 4쪽 (전체 15쪽)', 'Document was not listed')
+  assert(doc.kind === 'doc' && doc.ext === 'pdf' && doc.title === '논문' && doc.evidence === '논문.pdf\n마지막 위치: 4쪽 (전체 15쪽)', 'Document was not listed')
   store.addActivity(docWork, '', { windows: [], paths: [], docs: [{ path: paper, bundle: preview, place: { unit: 'page', at: 9, of: 15 } }], lastActiveAt: new Date().toISOString() })
   // 위치를 읽지 못한 날에는 전에 알던 위치를 지우지 않는다.
   store.addActivity(docWork, '', { windows: [], paths: [], docs: [{ path: paper, bundle: preview }], lastActiveAt: new Date().toISOString() })
@@ -238,4 +272,26 @@ export async function checkActivity(base: string) {
   await handover.run()
   assert(store.getState().works.length === count + 1, 'Cleared activity was saved')
   assert(!readFileSync(file, 'utf8').includes('새 일') && activity.status().count === 0, 'Activity was not cleared')
+
+  // 세 작업을 넘겨도 모두 저장하고, 한도 때문에 거절된 요약만 다시 요청한다.
+  const titles = ['여행 계획', '발표 준비', '시험 공부', '예산 정리', '회의 준비']
+  for (const title of titles) await use(window(title), 30)
+  const batch = titles.map((title, i) => ({ workId: null, title, activityIds: ['a' + (i + 1)] })).reverse()
+  const attempts: string[] = []
+  let requests = 0
+  const many = createHandover({
+    activity, getStore: () => store, notify: () => {},
+    group: async () => { requests++; return { body: { works: batch } } },
+    analyze: async id => {
+      attempts.push(id)
+      if (attempts.length === 4) return { error: { code: 'RATE_LIMITED', message: '', retryAfter: 0.001 } }
+      return { workId: id, revision: 1, tasksRevision: 0, summary: [], suggestions: [], question: null }
+    }
+  })
+  await Promise.all([many.run(), many.run()])
+  await many.run()
+  const added = openStore(join(dir, 'store')).getState().works.slice(-titles.length)
+  assert(added.map(w => w.title).join() === titles.join(), 'Some groups disappeared')
+  assert(requests === 1 && attempts.length === 6 && attempts[3] === attempts[4] &&
+    added.every(w => attempts.includes(w.id)), 'Unexpected group or analysis count')
 }
