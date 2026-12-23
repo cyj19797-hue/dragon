@@ -17,7 +17,7 @@
   --line: #3F424D;
   --edge-line: #7A7E88;
   --go: #D6F5FC;
-  /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. 어두운 첫 번째 섹션에서는 [data-tone="0"]이 밝게 바꾼다. */
+  /* 바탕 없는 메뉴 버튼을 가리켰을 때의 글자색. */
   --hover: #D6F5FC;
   --pick: #2A3B46;
   --warn: #F2BC8E;
@@ -38,24 +38,8 @@
   --on-accent: #1F2129;
   --accent-hover: #B7E3EE;
   --focus: #D6F5FC;
-  /* 첫 번째 섹션처럼 진한 바탕 위에서만 쓰는 색 */
-  --on-dark: #fff;
-  --on-dark-soft: #ECEDED;
-  --on-dark-accent: #D6F5FC;
-  --on-dark-focus: #D6F5FC;
-  --on-dark-toggle-off: #8A8D92;
-  --on-dark-button: #D6F5FC;
-  --on-dark-button-ink: #2D2F39;
-  /* 브라우저 미리보기의 배경 사진 위에 겹치는 색 */
-  --overlay-page: #1F212954;
-  /* 첫 번째 작업 섹션의 밤하늘과 능선. 흰 글자가 올라가므로 두 모드에서 모두 어둡게 둔다. */
-  --ridge-sky: #1B2230;
-  --ridge-low: #2F4658;
-  --ridge-glow: #8FC7DB3d;
-  --ridge-back: #2A3D4E;
-  --ridge-mid: #223240;
-  --ridge-front: #1A2631;
-  /* 작업 섹션. 첫 번째는 --ridge 색, 두 번째는 --pick이다. */
+  /* 작업 섹션. 두 번째는 --pick이다. */
+  --tone-0: #35505F;
   --tone-2: #24262E;
   --tone-3: #3A3D49;
   --more-start: #30323D;
@@ -94,7 +78,6 @@
   --gap-block: 12px;
   --gap-item: 8px;
   --gap-title: 4px;
-  --coast: url("./assets/busan-coast.webp");
   --ease: cubic-bezier(.2, .75, .25, 1);
   color-scheme: dark;
 }
@@ -110,7 +93,7 @@
   --pick: #DDEBEF;
   --warn: #85451b;
   --warnbg: #f8e9d5;
-  --page: #6B6E76;
+  --page: #E3E5E6;
   --bg: #F5F5F4;
   --bg-controls: #F5F5F4e8;
   --bg-panel: #EFEFEED9;
@@ -124,8 +107,7 @@
   --on-accent: #fff;
   --accent-hover: #3A3D49;
   --focus: #2D2F39;
-  --on-dark-button: #fff;
-  --on-dark-button-ink: #2D2F39;
+  --tone-0: #BFD9E2;
   --tone-2: #F4F4F3;
   --tone-3: #D5D6D6;
   --more-start: #F7F7F6;
@@ -150,7 +132,7 @@ button, summary { cursor: pointer; }
 body {
   margin: 0;
   color: var(--ink);
-  background: linear-gradient(110deg, var(--overlay-page), transparent 72%), var(--coast) center / cover fixed, var(--page);
+  background: var(--page);
   font: var(--text-body)/1.55 "Instrument Sans", "SUITE", "Malgun Gothic", sans-serif;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -167,7 +149,7 @@ main {
   height: 100dvh;
   padding: 22px var(--edge);
 }
-.brand { justify-self: start; color: var(--on-dark); font-size: var(--text-title); font-weight: 500; line-height: 1.2; letter-spacing: -.09em; }
+.brand { justify-self: start; color: var(--ink); font-size: var(--text-title); font-weight: 500; line-height: 1.2; letter-spacing: -.09em; }
 .panel {
   position: relative;
   width: min(720px, 100%);
@@ -247,24 +229,10 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 
 /* 작업 색. 섹션과 연 작업의 왼쪽 면이 같은 색을 쓴다. */
 [data-tone] { --on: var(--ink); --on-soft: var(--soft); color: var(--on); }
-[data-tone="0"] {
-  --on: var(--on-dark);
-  --on-soft: var(--on-dark-soft);
-  --hover: var(--on-dark-accent);
-  --toggle-on: var(--on-dark-accent);
-  --toggle-off: var(--on-dark-toggle-off);
-  --toggle-knob-on: var(--on-dark-button-ink);
-  background:
-    radial-gradient(130% 46% at 88% 108%, var(--ridge-front) 99.6%, transparent),
-    radial-gradient(150% 58% at 8% 112%, var(--ridge-mid) 99.6%, transparent),
-    radial-gradient(140% 66% at 78% 118%, var(--ridge-back) 99.6%, transparent),
-    radial-gradient(80% 42% at 72% 34%, var(--ridge-glow), transparent),
-    linear-gradient(170deg, var(--ridge-sky), var(--ridge-low));
-}
+[data-tone="0"] { --on-soft: color-mix(in srgb, var(--ink) 75%, var(--tone-0)); background: var(--tone-0); }
 [data-tone="1"] { background: var(--pick); }
 [data-tone="2"] { background: var(--tone-2); }
 [data-tone="3"] { background: var(--tone-3); }
-[data-tone="0"] :focus-visible { outline-color: var(--on-dark-focus); }
 
 /* 작업 섹션: 작업 수만큼 창을 빈틈없이 똑같이 나눠 채운다. 가리킨 섹션만 넓어지며 내용이 보인다. */
 .works {
@@ -300,7 +268,6 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .work-open::after { content: ""; position: absolute; inset: 0; }
 .work-open:focus-visible { outline: 0; }
 .work-open:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -5px; border-radius: 8px; }
-[data-tone="0"] .work-open:focus-visible::after { outline-color: var(--on-dark-focus); }
 .work-open[aria-disabled="true"] { cursor: progress; }
 .work-name {
   display: -webkit-box;
@@ -334,8 +301,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .about p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: var(--text-body); line-height: 1.5; letter-spacing: -.015em; }
 .about .about-next { margin-top: 11px; -webkit-line-clamp: 3; font-weight: 680; }
 .about b, .side-next b { display: block; color: var(--on-soft); font-size: var(--text-small); font-weight: 600; }
-.resume { position: relative; z-index: 1; margin-top: 11px; background: var(--on-dark-button); border-color: var(--on-dark-button); color: var(--on-dark-button-ink); font-weight: 600; }
-[data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: var(--on-accent); }
+.resume { position: relative; z-index: 1; margin-top: 11px; background: var(--go); border-color: var(--go); color: var(--on-accent); font-weight: 600; }
 .about small { margin-top: 7px; }
 .toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 392px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
 
@@ -453,7 +419,6 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .side-next b { margin-bottom: var(--gap-item); font-size: var(--text-sub); }
 .side-next p { font-weight: 700; line-height: 1.4; }
 .side-next button { margin-top: var(--gap-block); }
-.side[data-tone="0"] .primary { background: var(--on-dark-button); border-color: var(--on-dark-button); color: var(--on-dark-button-ink); }
 .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--status-on); }
 .dot.off { background: var(--status-off); }
 .detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -605,9 +570,6 @@ dt { color: var(--soft); }
   .side-top { justify-content: flex-start; }
   .widget .handover { height: auto; min-height: 100%; }
   .widget .tabs { padding-right: 12px; }
-  /* 세로로 쌓으면 어두운 사진 위에 놓일 수 있다. */
-  .panel:has(.opened:not([hidden]) .side[data-tone="0"]) .plain { --hover: var(--on-dark-accent); }
-  .panel:has(.opened:not([hidden]) .side[data-tone="0"]) .plain .quiet:not(:hover) { color: var(--on-dark); }
 }
 /* 높이가 낮은 창에서는 긴 제목과 요약을 두 줄씩 보여 준다. */
 @container (max-height: 420px) {
