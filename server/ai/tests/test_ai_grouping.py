@@ -1,0 +1,80 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from server.ai import grouping
+from server.app.auth import AccessControl
+from server.app.main import create_app
+from server.app.schemas import ActivityGroup, GroupRequest, GroupResult
+
+TOKEN = "t" * 32
+BODY = {
+    "activities": [
+        {"id": "a", "app": "Chrome", "title": "부산 숙소", "minutes": 5},
+        {"id": "b", "app": "메모", "title": "발표 대본", "minutes": 3},
+    ],
+    "works": [{"id": "w", "title": "부산 여행"}],
+}
+
+
+def group(monkeypatch, works):
+    async def fake(system, text, schema):
+        assert "A1 | Chrome | 부산 숙소 | 5분" in text and "W1 | 부산 여행" in text
+        return {"works": works}
+
+    monkeypatch.setattr(grouping, "call_model", fake)
+    return asyncio.run(grouping.group_activities(GroupRequest.model_validate(BODY))).works
+
+
+def item(activities, existing=None, title="제목"):
+    return {"activities": activities, "existing": existing, "title": title}
+
+
+def test_maps_numbers_to_ids_and_keeps_known_titles(monkeypatch):
+    works = group(monkeypatch, [item(["A1", "A9"], " W1 "), item(["A1", "A2"], "W9", "발표 준비")])
+    assert [(w.workId, w.title, w.activityIds) for w in works] == [
+        ("w", "부산 여행", ["a"]), (None, "발표 준비", ["b"]),
+    ]
+
+
+def test_merges_repeated_work_and_drops_empty_groups(monkeypatch):
+    works = group(monkeypatch, [item(["A1"], "W1"), item(["A7"]), item(["A2"], "W1")])
+    assert [(w.workId, w.activityIds) for w in works] == [("w", ["a", "b"])]
+
+
+def client(grouper=None):
+    access = AccessControl({TOKEN: datetime.now(UTC) + timedelta(hours=1)})
+    return TestClient(create_app(access=access, grouper=grouper, mode="mock"), headers={"Authorization": f"Bearer {TOKEN}"})
+
+
+def test_endpoint_in_mock_mode():
+    response = client().post("/api/activity-groups", json=BODY)
+    assert response.status_code == 200 and response.headers["X-Briefing-Mode"] == "mock"
+    assert response.json()["works"][0]["activityIds"] == ["a", "b"]
+
+
+@pytest.mark.parametrize("change", [
+    {"activities": []},
+    {"activities": BODY["activities"] * 2},
+    {"path": "x"},
+    {"activities": [{"id": "a", "app": "Chrome", "title": "https://example.org/a", "minutes": 1}]},
+])
+def test_endpoint_rejects_bad_input_without_calling_the_model(change):
+    async def never(_):
+        raise AssertionError
+
+    assert client(never).post("/api/activity-groups", json={**BODY, **change}).status_code == 422
+
+
+@pytest.mark.parametrize("bad", [("x", None), ("a", "unknown")])
+def test_endpoint_rejects_unknown_ids(bad):
+    async def grouper(_):
+        return GroupResult(works=[ActivityGroup(workId=bad[1], title="제목", activityIds=[bad[0]])])
+
+    assert client(grouper).post("/api/activity-groups", json=BODY).status_code == 502
+
+
+def test_endpoint_needs_a_token():
+    assert client().post("/api/activity-groups", json=BODY, headers={"Authorization": "Bearer no"}).status_code == 401

@@ -44,6 +44,7 @@ SYSTEM = """\
 
 공통 규칙
 - 자료에 적힌 사실만 쓴다. 적혀 있지 않은 값, 날짜, 진행 상황을 추측하지 않는다.
+- 앱 자료는 사용자가 띄워 둔 창의 제목일 뿐이다. 무엇을 보고 있었는지만 말하고, 읽었다거나 끝냈다거나 결정했다고 말하지 않는다.
 - 발췌라서 일부가 빠졌을 수 있다. 보이지 않는다는 이유로 하지 않았다고 말하지 않는다.
 - evidence에는 그 문장을 직접 뒷받침하는 줄 번호만 넣는다. 가장 중요한 줄을 맨 앞에 둔다.
 - text, action, reason, label에는 줄 번호나 T1 같은 표시를 쓰지 않는다.
@@ -54,7 +55,8 @@ summary: 지금까지 한 일과 멈춘 지점 1~3개.
 suggestions: 바로 시작할 수 있는 구체적인 다음 할 일 0~3개. 먼저 할 일을 앞에 둔다.
 - 빈칸, 미정, 할 일 표시처럼 남은 일을 보여 주는 줄이 있으면 그 일을 제안한다. 이미 채워졌거나 끝난 일은 제안하지 않는다.
 - 여러 후보를 비교하는 자료에서 비교할 칸이 모두 채워졌고 고른 결과가 없으면, 그 조건으로 비교해 하나를 고르는 일을 제안한다. 빈칸이 남아 있으면 비교는 제안하지 않는다.
-- 두 경우가 아니면 제안하지 않는다.
+- 파일에서 남은 일을 찾을 수 없고 앱 자료의 최근 창 제목에서 하던 일이 분명하면, 그 창에서 이어서 할 일을 하나만 제안한다. 그 창 제목 줄이 evidence의 첫 줄이다.
+- 위 경우가 아니면 제안하지 않는다.
 - evidence의 첫 줄은 남은 일을 보여 주는 줄이다. 비교라면 후보가 적힌 줄이다. S1.0 같은 자료 이름은 쓸 수 없다.
 - 기존 할 일과 같은 일이면 표현이 달라도 existingTask에 그 번호를 넣는다. 다른 일이면 null이다.
 - '제안 금지'로 표시된 할 일과 같은 일은 제안하지 않는다.
@@ -64,7 +66,7 @@ question: 보통 null이다. 서로 대신하는 초안이 둘 이상이라 하�
 - 질문하면 suggestions는 빈 배열로 둔다. options에는 고를 자료(S1 형식)와 구별되는 짧은 이름을 넣는다."""
 
 
-def _object(**properties) -> dict:
+def object_schema(**properties) -> dict:
     return {
         "type": "object",
         "properties": properties,
@@ -76,11 +78,11 @@ def _object(**properties) -> dict:
 _STRING = {"type": "string"}
 _REFS = {"type": "array", "items": _STRING}
 # 요청마다 바뀌지 않는 스키마를 써야 제공자가 준비한 형식을 재사용한다. 개수와 줄 번호는 코드에서 검사한다.
-SCHEMA = _object(
-    summary={"type": "array", "items": _object(evidence=_REFS, text=_STRING)},
+SCHEMA = object_schema(
+    summary={"type": "array", "items": object_schema(evidence=_REFS, text=_STRING)},
     suggestions={
         "type": "array",
-        "items": _object(
+        "items": object_schema(
             evidence=_REFS,
             existingTask={"anyOf": [_STRING, {"type": "null"}]},
             action=_STRING,
@@ -89,11 +91,14 @@ SCHEMA = _object(
     },
     question={
         "anyOf": [
-            _object(text=_STRING, options={"type": "array", "items": _object(source=_STRING, label=_STRING)}),
+            object_schema(text=_STRING, options={"type": "array", "items": object_schema(source=_STRING, label=_STRING)}),
             {"type": "null"},
         ]
     },
 )
+
+
+KINDS = {"file": "파일", "web": "웹페이지", "app": "앱에서 본 창 제목, 최근 것이 마지막"}
 
 
 class Line(NamedTuple):
@@ -151,7 +156,7 @@ class Prompt:
         for number, source in enumerate(_active_sources(context), 1):
             alias = f"S{number}"
             self.sources[alias] = source
-            out.append(f"[{alias}] {'파일' if source.kind == 'file' else '웹페이지'}")
+            out.append(f"[{alias}] {KINDS[source.kind]}")
             for index, text in enumerate([_clean(source.title), *_split(source.evidence)]):
                 self.lines[f"{alias}.{index}"] = Line(source.id, text, index == 0)
                 out.append(f"{alias}.{index} | {text}")
@@ -241,7 +246,7 @@ def _client() -> anthropic.AsyncAnthropic:
     return anthropic.AsyncAnthropic(timeout=TIMEOUT_SECONDS, max_retries=0)
 
 
-async def _call_model(prompt: Prompt) -> dict:
+async def call_model(system: str, text: str, schema: dict) -> dict:
     model = os.environ.get("IEOON_AI_MODEL") or DEFAULT_MODEL
     options = {}
     if model.startswith("claude-sonnet-5-"):
@@ -251,11 +256,11 @@ async def _call_model(prompt: Prompt) -> dict:
         response = await _client().beta.messages.create(
             model=model,
             max_tokens=MAX_TOKENS,
-            system=SYSTEM,
-            messages=[{"role": "user", "content": prompt.text}],
+            system=system,
+            messages=[{"role": "user", "content": text}],
             output_config={
                 "effort": os.environ.get("IEOON_AI_EFFORT") or "low",
-                "format": {"type": "json_schema", "schema": SCHEMA},
+                "format": {"type": "json_schema", "schema": schema},
             },
             **options,
         )
@@ -278,18 +283,18 @@ async def _call_model(prompt: Prompt) -> dict:
         "AI 응답: model=%s stop=%s input=%s output=%s",
         response.model, response.stop_reason, usage.input_tokens, usage.output_tokens,
     )
-    text = next((block.text for block in reversed(response.content) if block.type == "text"), None)
-    if response.stop_reason != "end_turn" or text is None:
+    body = next((block.text for block in reversed(response.content) if block.type == "text"), None)
+    if response.stop_reason != "end_turn" or body is None:
         raise InvalidModelOutput
     try:
-        return json.loads(text)
+        return json.loads(body)
     except ValueError:
         raise InvalidModelOutput from None
 
 
 async def generate_briefing(context: BriefingContext) -> BriefingResult:
     prompt = Prompt(context)
-    output = await _call_model(prompt)
+    output = await call_model(SYSTEM, prompt.text, SCHEMA)
     try:
         return to_result(output, prompt, context)
     except (KeyError, TypeError, AttributeError):

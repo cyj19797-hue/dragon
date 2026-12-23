@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from starlette.requests import ClientDisconnect
 
 from . import mock
@@ -19,6 +19,8 @@ from .schemas import (
     BriefingRequest,
     BriefingResponse,
     BriefingResult,
+    GroupRequest,
+    GroupResult,
     InvalidModelOutput,
     ProviderUnavailable,
 )
@@ -28,6 +30,7 @@ MAX_BODY_BYTES = 64 * 1024
 BEARER_AUTH = HTTPBearer(auto_error=False)
 Mode = Literal["mock", "live"]
 Generator = Callable[[BriefingContext], Awaitable[BriefingResult | dict]]
+Grouper = Callable[[GroupRequest], Awaitable[GroupResult]]
 
 ERRORS = {
     401: ("UNAUTHORIZED", "인증을 갱신해 주세요."),
@@ -72,7 +75,7 @@ def contains_private_text(value, tokens: dict) -> bool:
     return False
 
 
-async def read_request(request: Request) -> BriefingRequest:
+async def read_request(request: Request, model: type[BaseModel] = BriefingRequest):
     content_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
     if content_type != "application/json":
         raise ValueError("Expected application/json")
@@ -82,7 +85,7 @@ async def read_request(request: Request) -> BriefingRequest:
             raise ValueError("Payload limit exceeded")
         body.extend(chunk)
     payload = json.loads(body.decode("utf-8"), object_pairs_hook=unique_json_object)
-    return BriefingRequest.model_validate(payload)
+    return model.model_validate(payload)
 
 
 def checked_result(raw: BriefingResult | dict, context: BriefingContext) -> BriefingResult:
@@ -119,10 +122,25 @@ def checked_result(raw: BriefingResult | dict, context: BriefingContext) -> Brie
     return result.model_copy(update={"suggestions": suggestions})
 
 
+def checked_groups(result: GroupResult, request: GroupRequest) -> GroupResult:
+    result = GroupResult.model_validate(result.model_dump())
+    used = [activity for work in result.works for activity in work.activityIds]
+    known = [work.workId for work in result.works if work.workId is not None]
+    if (
+        len(set(used)) != len(used)
+        or not {activity.id for activity in request.activities}.issuperset(used)
+        or len(set(known)) != len(known)
+        or not {work.id for work in request.works}.issuperset(known)
+    ):
+        raise InvalidModelOutput
+    return result
+
+
 def create_app(
     *,
     access: AccessControl | None = None,
     generator: Generator | None = None,
+    grouper: Grouper | None = None,
     mode: Mode | None = None,
     analysis_timeout: float = 20.0,
 ) -> FastAPI:
@@ -135,6 +153,9 @@ def create_app(
             generator = import_module("server.ai.briefing").generate_briefing
         else:
             generator = mock.generate_briefing
+
+    if grouper is None:
+        grouper = import_module("server.ai.grouping").group_activities if mode == "live" else mock.group_activities
 
     app = FastAPI(title="이어온 브리핑 API", version="4", redoc_url=None)
 
@@ -198,6 +219,37 @@ def create_app(
             revision=body.revision,
             tasksRevision=body.tasksRevision,
         )
+
+    @app.post("/api/activity-groups", response_model=GroupResult)
+    async def activity_groups(
+        request: Request,
+        response: Response,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(BEARER_AUTH)],
+    ):
+        token = access.authenticate(credentials.credentials) if credentials else None
+        if token is None:
+            return error(401, {"WWW-Authenticate": "Bearer"})
+        retry_after = access.retry_after(token)
+        if retry_after is not None:
+            return error(429, {"Retry-After": str(retry_after)})
+        try:
+            body = await read_request(request, GroupRequest)
+            if contains_private_text(body.model_dump(), access.expirations):
+                return error(422)
+        except (ValueError, RecursionError, ClientDisconnect):
+            return error(422)
+        try:
+            async with asyncio.timeout(analysis_timeout):
+                result = checked_groups(await grouper(body), body)
+        except TimeoutError:
+            return error(504)
+        except (ValidationError, InvalidModelOutput):
+            return error(502)
+        except Exception:
+            return error(503)
+        response.headers["X-Briefing-Mode"] = mode
+        response.headers["Cache-Control"] = "no-store"
+        return result
 
     default_openapi = app.openapi
 

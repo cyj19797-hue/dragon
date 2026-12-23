@@ -14,7 +14,7 @@ class ContractModel(BaseModel):
 
 class Source(ContractModel):
     id: Identifier
-    kind: Literal["file", "web"]
+    kind: Literal["file", "web", "app"]
     title: Text
     evidence: Evidence
 
@@ -94,6 +94,43 @@ class BriefingResponse(BriefingResult):
     workId: Identifier
     revision: int
     tasksRevision: int
+
+
+class Activity(ContractModel):
+    """같은 앱에서 같은 제목의 창을 쓴 기록. 경로와 주소는 받지 않는다."""
+
+    id: Identifier
+    app: Text
+    title: Text
+    minutes: int = Field(ge=0)
+
+
+class KnownWork(ContractModel):
+    id: Identifier
+    title: Text
+
+
+class GroupRequest(ContractModel):
+    # 오래된 기록부터 최근 기록 순서다.
+    activities: list[Activity] = Field(min_length=1, max_length=60)
+    works: list[KnownWork] = Field(max_length=50)
+
+    @model_validator(mode="after")
+    def validate_ids(self):
+        for items in (self.activities, self.works):
+            if len({item.id for item in items}) != len(items):
+                raise ValueError("Duplicate ID")
+        return self
+
+
+class ActivityGroup(ContractModel):
+    workId: Identifier | None
+    title: Text
+    activityIds: list[Identifier] = Field(min_length=1, max_length=60)
+
+
+class GroupResult(ContractModel):
+    works: list[ActivityGroup] = Field(max_length=3)
 
 
 class InvalidModelOutput(Exception):
