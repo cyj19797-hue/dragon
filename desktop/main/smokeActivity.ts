@@ -49,6 +49,8 @@ export async function checkActivity(base: string) {
   await use(window('자리 비움'), 60)
   idle = 0
   assert(activity.status().count === 3, 'Unexpected entries')
+  // 한 번만 보인 창도 다음 창으로 넘어갈 때까지 본 것으로 센다.
+  assert(activity.pending().every(({ from, to }) => to - from >= 25_000), 'Window time was lost')
   activity.setPaused(true)
   await use(window('멈춘 동안'), 60)
   activity.setPaused(false)
@@ -83,6 +85,9 @@ export async function checkActivity(base: string) {
     await handover.run()
     assert(store.getState().works.length === count && !analyzed.length, 'Invalid group was saved')
   }
+  groups()
+  await handover.run(true)
+  assert(!!handover.status().error && activity.pending().length === 3, 'Empty result was silent or lost entries')
   calls = 0
   groups({ workId: null, title: '부산 숙소', activityIds: ['a1', 'a2'] })
   await Promise.all([handover.run(), handover.run()])

@@ -8,8 +8,10 @@ import { redact } from './redact'
 import { fileExtensions } from './sourceFile'
 import type { WorkStore } from './workStore'
 
-const minWindowMs = 10_000
+const minWindowMs = 5000
 const minTotalMs = 60_000
+// 직접 눌렀을 때는 짧은 기록도 정리한다.
+const minManualMs = 20_000
 const maxWindows = 60
 
 export interface Window extends Entry {
@@ -68,8 +70,8 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     activity.flush()
     const entries = activity.pending()
     const windows = mergeWindows(entries)
-    if (windows.reduce((sum, { spent }) => sum + spent, 0) < minTotalMs) {
-      if (manual) error = '아직 정리할 기록이 부족해요. 1분 넘게 작업한 뒤 다시 눌러 주세요.'
+    if (windows.reduce((sum, { spent }) => sum + spent, 0) < (manual ? minManualMs : minTotalMs)) {
+      if (manual) error = '아직 정리할 기록이 부족해요. 조금 더 작업한 뒤 다시 눌러 주세요.'
       return
     }
     notify()
@@ -92,6 +94,12 @@ export function createHandover({ activity, getStore, group, analyze, notify }: O
     // 기다리는 동안 멈추거나 지웠으면 쓰지 않는다.
     if (activity.generation() !== started) return
     if (!isGroups(answer.body, windows, known.map(({ id }) => id))) return void (error = '다시 정리해 주세요.')
+
+    // 이어 갈 일을 못 찾았으면 기록을 남겨 두고 다음 활동과 함께 다시 본다.
+    if (!answer.body.works.length) {
+      if (manual) error = '이어 갈 작업을 찾지 못했어요. 기록은 남겨 두었다가 다음에 함께 정리할게요.'
+      return
+    }
 
     const until = Math.max(...entries.map(({ to }) => to))
     const home = homedir()

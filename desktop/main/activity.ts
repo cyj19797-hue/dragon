@@ -140,6 +140,8 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
         if (found.path) current.path = found.path
         dirty = true
       } else {
+        // 다음 창으로 넘어갈 때까지 앞 창을 본 것으로 센다. 그러지 않으면 잠깐 본 창이 0초가 된다.
+        if (current && time - current.to < sampleMs * 4) current.to = time
         current = { ...found, from: time, to: time }
         saved.entries.push(current)
         dirty = true
