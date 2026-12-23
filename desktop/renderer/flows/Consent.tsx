@@ -18,7 +18,10 @@ export default function Consent({ api, state, refresh, onCancel, onApprove }: Pr
   const [excluded, setExcluded] = useState<string[]>([])
   const [ready, setReady] = useState<{ key: string; previewId?: string; payload?: Payload } | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const picked = state.sources.map(({ id }) => id).filter(id => !excluded.includes(id))
+  // 기록에서 제외한 자료는 보내지 않는다.
+  const sources = state.sources.filter(source => !source.excluded)
+  const skipped = state.sources.length - sources.length
+  const picked = sources.map(({ id }) => id).filter(id => !excluded.includes(id))
   // 고른 자료나 기록이 바뀌면 이전 미리보기로는 보낼 수 없다.
   const key = JSON.stringify([workId, state.revision, state.tasksRevision, picked, attempt])
 
@@ -51,13 +54,14 @@ export default function Consent({ api, state, refresh, onCancel, onApprove }: Pr
     <p>동의하면 아래 내용만 AI 서버로 보내요. 파일 원본, 경로, 웹 주소는 보내지 않아요.</p>
     <fieldset>
       <legend>보낼 자료</legend>
-      {state.sources.map(source => ({ ...source, ...sending.get(source.id) })).map(({ id, kind, ext, title, evidence }) => <label key={id} className="check">
+      {sources.map(source => ({ ...source, ...sending.get(source.id) })).map(({ id, kind, ext, title, evidence }) => <label key={id} className="check">
         <input type="checkbox" checked={!excluded.includes(id)}
           onChange={({ target }) => setExcluded(ids => target.checked ? ids.filter(item => item !== id) : [...ids, id])} />
         <span><SourceName source={{ kind, ext }}><b>{title}</b></SourceName>
           <span className="why">{evidence || '내용이 비어 있어요.'}</span></span>
       </label>)}
     </fieldset>
+    {skipped > 0 && <p className="why">기록에서 제외한 자료 {skipped}개는 보내지 않아요.</p>}
     {payload && <div className="sending">
       <h3>함께 보내는 내용</h3>
       <dl>

@@ -25,7 +25,7 @@ export function describe(data: WorkState | undefined, loaded: boolean) {
   if (!data.sources.length) return '아직 자료가 없어요. 이어 갈 파일을 골라 주세요.'
   const briefing = briefingOf(data)
   if (!briefing) return '아직 요약이 없어요.'
-  if (isStale(data)) return '요약을 만든 뒤 자료가 바뀌었어요.'
+  if (isStale(data)) return '요약을 만든 뒤 작업 내용이 바뀌었어요.'
   const { question } = briefing
   if (question && !data.answers.some(({ questionId }) => questionId === question.id)) return question.text
   return briefing.summary[0]?.text ?? ''

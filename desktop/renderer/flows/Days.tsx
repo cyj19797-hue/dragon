@@ -14,7 +14,7 @@ export default function Days({ state }: Pick<FlowProps, 'state'>) {
     <ul>{(all ? days : days.slice(0, shown)).map(({ date, ms, topics, last }) => <li key={date}>
       <h4><time dateTime={date}>{dayLabel(date)}</time><small>{formatMs(ms)}</small></h4>
       {topics.length > 0 && <p>{topics.map(({ name, ms: spent }) => `${name} ${formatMs(spent)}`).join(' · ')}</p>}
-      <p className="last">마지막으로 본 자료 <b>{last.title}</b>{last.place && ` · ${last.place}`}</p>
+      {last && <p className="last">마지막으로 본 자료 <b>{last.title}</b>{last.place && ` · ${last.place}`}</p>}
     </li>)}</ul>
     {days.length > shown && <button className="text" aria-expanded={all} onClick={() => setAll(!all)}>
       {all ? '최근 기록만 보기' : `이전 기록 ${days.length - shown}일 더 보기`}</button>}

@@ -28,7 +28,7 @@ function nextMidnight(time: number) {
 
 /** 구간을 현지 자정에서 나눠 날짜별로 더한다. */
 export function splitDays(spans: Span[]): DayRecord[] {
-  const days = new Map<string, DayRecord & { key: string }>()
+  const days = new Map<string, DayRecord & { key: string; last: NonNullable<DayRecord['last']> }>()
   for (const { from, to, key, title, topic, place } of [...spans].sort((a, b) => a.to - b.to)) {
     for (let start = from; start < to;) {
       const end = Math.min(to, nextMidnight(start))
@@ -58,10 +58,10 @@ export function mergeDays(old: DayRecord[] = [], added: DayRecord[] = []): DayRe
       days.set(day.date, day)
       continue
     }
-    const [late, early] = day.last.at >= before.last.at ? [day, before] : [before, day]
+    const [late, early] = (day.last?.at ?? 0) >= (before.last?.at ?? 0) ? [day, before] : [before, day]
     const names = [...new Set([...late.topics, ...early.topics].map(({ name }) => name))]
     const spent = (name: string) => [...late.topics, ...early.topics].reduce((sum, topic) => topic.name === name ? sum + topic.ms : sum, 0)
-    days.set(day.date, { date: day.date, ms: before.ms + day.ms, topics: names.map(name => ({ name, ms: spent(name) })), last: late.last })
+    days.set(day.date, { date: day.date, ms: before.ms + day.ms, topics: names.map(name => ({ name, ms: spent(name) })), ...(late.last && { last: late.last }) })
   }
   return [...days.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, maxDays)
 }

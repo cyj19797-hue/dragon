@@ -76,17 +76,20 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
   function build(target: unknown, sourceIds: unknown): AnalysisPayload {
     const { id, title, data } = getStore().getWork(target)
     if (!Array.isArray(sourceIds) || !sourceIds.length) throw new Error('보낼 자료를 골라 주세요.')
-    const sources = data.sources.filter(source => sourceIds.includes(source.id))
+    // 기록에서 제외한 앱, 사이트, 폴더의 자료는 고르더라도 보내지 않는다.
+    const hidden = getStore().hiddenSources(id)
+    const sources = data.sources.filter(source => sourceIds.includes(source.id) && !hidden.has(source.id))
     if (sources.length !== new Set(sourceIds).size) throw new Error('등록된 자료가 아니에요.')
     const picked = new Set(sources.map(source => source.id))
     // 본문 분석 동의를 거뒀으면 전에 저장한 발췌도 보내지 않는다.
-    const hidden = new Set(readsContent() ? [] : [...(data.docs ?? []), ...(data.web ?? [])].map(item => item.id))
+    const unread = new Set(readsContent() ? [] : [...(data.docs ?? []), ...(data.web ?? [])].map(item => item.id))
+    const unsent = new Set(data.briefing?.suggestions.filter(item => item.sourceIds.length && item.sourceIds.every(source => hidden.has(source))).map(({ key }) => key))
     const payload: AnalysisPayload = {
       workId: id, revision: data.revision, tasksRevision: data.tasksRevision, title: clip(title) || '제목 없음',
       sources: sources.map(source => ({
-        id: source.id, kind: source.kind, title: clip(source.title) || '제목 없음', evidence: clip(hidden.has(source.id) ? withoutExcerpt(source.evidence) : source.evidence)
+        id: source.id, kind: source.kind, title: clip(source.title) || '제목 없음', evidence: clip(unread.has(source.id) ? withoutExcerpt(source.evidence) : source.evidence)
       })),
-      tasks: data.tasks.map(({ key, action, evidenceHash, status, userEdited }) =>
+      tasks: data.tasks.filter(({ key }) => !unsent.has(key)).map(({ key, action, evidenceHash, status, userEdited }) =>
         ({ key, action: clip(action), evidenceHash, status, userEdited })),
       answers: data.answers.filter(({ sourceId }) => picked.has(sourceId))
         .map(({ questionId, sourceId }) => ({ questionId, sourceId }))
@@ -174,7 +177,8 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
   async function analyzeWork(workId: string) {
     let payload: AnalysisPayload
     try {
-      payload = build(workId, getStore().getWork(workId).data.sources.map(({ id }) => id))
+      const hidden = getStore().hiddenSources(workId)
+      payload = build(workId, getStore().getWork(workId).data.sources.map(({ id }) => id).filter(id => !hidden.has(id)))
     } catch {
       return fail('INVALID_INPUT')
     }

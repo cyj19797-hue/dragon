@@ -24,10 +24,10 @@ export async function checkDays(base: string) {
     { from: midnight + 10 * minute, to: midnight + 15 * minute, key: 'b', title: '검색' }
   ])
   assert(split.map(({ date, ms }) => `${date} ${ms / minute}`).join() === `${after} 15,${before} 10`, 'Midnight was not split')
-  assert(split[0].last.title === '검색' && !split[0].last.place && split[1].last.title === '논문.pdf' && !split[1].last.place, 'Position was guessed')
+  assert(split[0].last?.title === '검색' && !split[0].last?.place && split[1].last?.title === '논문.pdf' && !split[1].last?.place, 'Position was guessed')
   assert(split[0].topics.map(({ name, ms }) => name + ms / minute).join() === '동시성10', 'Unexpected topic time')
   const merged = mergeDays(split, splitDays([{ from: midnight + 20 * minute, to: midnight + 25 * minute, key: 'a', title: '논문.pdf', topic: '스케줄링', place: '12쪽' }]))
-  assert(merged.length === 2 && merged[0].ms === 20 * minute && merged[0].last.place === '12쪽' &&
+  assert(merged.length === 2 && merged[0].ms === 20 * minute && merged[0].last?.place === '12쪽' &&
     merged[0].topics.map(({ name }) => name).join() === '스케줄링,동시성', 'Days were not merged')
   const long = splitDays([{ from: midnight - 1, to: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime(), key: 'a', title: '긴 작업' }])
   assert(long.length === 3 && long.at(-1)!.ms === 1, 'Whole day was not split')
@@ -81,7 +81,7 @@ export async function checkDays(base: string) {
   const expected = `${after} 10,${before} 10`
   assert(days() === expected, `Unexpected days: ${days()}`)
   const [today, yesterday] = store.getState().days!
-  assert(today.last.title === '강의.pdf' && today.last.place === '9쪽 (전체 15쪽)' && !yesterday.last.place, 'Unexpected last position')
+  assert(today.last?.title === '강의.pdf' && today.last?.place === '9쪽 (전체 15쪽)' && !yesterday.last?.place, 'Unexpected last position')
   assert(requests === 2, 'History asked the server again')
 
   // 요약만 다시 받을 때는 시간이 늘지 않는다.

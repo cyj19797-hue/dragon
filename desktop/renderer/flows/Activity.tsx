@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ActivityStatus } from '../../shared/state'
 import { formatTime } from '../briefing'
+import { Erase, Exclusions } from './Privacy'
 
 type Action = Parameters<NonNullable<typeof window.ieoon>['setActivity']>[0]
 
@@ -28,14 +29,16 @@ export default function Activity({ hidden }: { hidden: boolean }) {
     setFailed(false)
     try {
       setStatus(await change())
+      return true
     } catch {
       setFailed(true)
+      return false
     }
   }
 
   if (!status?.supported) return null
-  const { consented, allowed, paused, running, error, count, handledUntil, content, web } = status
-  const label = !consented ? '자동 기록 켜기' : !allowed ? '기록 권한 필요' : paused ? '기록 멈춤' : running ? '정리 중' : '기록 중'
+  const { consented, allowed, paused, running, error, handledUntil, pausedUntil, content, web } = status
+  const label = !consented ? '자동 기록 켜기' : !allowed ? '기록 권한 필요' : paused ? pausedUntil ? `${formatTime(pausedUntil)}까지 멈춤` : '기록 멈춤' : running ? '정리 중' : '기록 중'
   return <>
     <button className="quiet" popoverTarget="activity" hidden={hidden}>
       <span className={consented && allowed && !paused ? 'dot' : 'dot off'} aria-hidden="true" />{label}
@@ -53,15 +56,16 @@ export default function Activity({ hidden }: { hidden: boolean }) {
       </> : <>
         <h3>자동 기록</h3>
         <p role="status">{running ? '지난 작업을 정리하고 있어요…'
-          : paused ? '모든 자동 기록을 멈췄어요.'
+          : paused ? pausedUntil ? `모든 자동 기록을 멈췄어요. ${formatTime(pausedUntil)}에 다시 시작해요.` : '모든 자동 기록을 멈췄어요. 다시 기록을 누를 때까지 시작하지 않아요.'
             : handledUntil ? `기록하고 있어요. ${formatTime(handledUntil)}까지 정리했어요.` : '기록하고 있어요. 창을 다시 열거나 PC 잠금을 풀면 지난 작업을 정리해 드려요.'}</p>
         {error && !running && <p className="error" role="alert">{error}</p>}
         <div className="row">
-          {paused ? <button onClick={() => void act('resume')}>다시 기록</button> : <>
+          {paused ? <button onClick={() => void act('resume')}>지금 다시 기록</button> : <>
             <button disabled={running} onClick={() => void act('summarize')}>지금 정리</button>
             <button onClick={() => void act('pause')}>기록 멈추기</button>
+            {[[30, '30분'], [60, '1시간'], [180, '3시간']].map(([minutes, label]) =>
+              <button key={minutes} onClick={() => void update(() => window.ieoon!.pauseFor(Number(minutes)))}>{label}만 멈추기</button>)}
           </>}
-          {count > 0 && <button onClick={() => void act('clear')}>활동 기록 지우기</button>}
         </div>
         <h3>본문 분석</h3>
         {!content ? <>
@@ -81,6 +85,8 @@ export default function Activity({ hidden }: { hidden: boolean }) {
             <button onClick={() => void act('unread')}>본문 분석 끄기</button>
           </div>
         </>}
+        <Exclusions status={status} update={update} />
+        <Erase status={status} update={update} />
       </>}
       {failed && <p className="error" role="alert">바꾸지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.</p>}
     </div>

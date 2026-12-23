@@ -355,6 +355,11 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .sheet .sites { margin: 6px 0; padding: 0; list-style: none; font-size: var(--text-sub); }
 .sheet { max-height: 80vh; overflow-y: auto; }
 .sheet .error { color: var(--warn); }
+.privacy { margin-top: var(--gap-block); padding-top: var(--gap-block); border-top: 1px solid var(--line); }
+.privacy form.row { flex-wrap: nowrap; }
+.privacy input[name="site"], .privacy select { flex: 1; min-width: 0; color: var(--ink); }
+.privacy .row + .why { margin-top: var(--gap-item); }
+.privacy .check:first-of-type { margin-top: var(--gap-item); }
 .create label { display: block; margin-bottom: 5px; font-size: var(--text-sub); font-weight: 600; color: var(--soft); }
 .create .row { flex-wrap: nowrap; margin: 0; }
 .create input { flex: 1; }
@@ -428,6 +433,16 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .delete .archive-work { background: var(--shade); border-color: transparent; color: var(--on); }
 .delete .archive-work:hover { background: var(--shade-hover); border-color: transparent; }
 .delete .row { margin-top: var(--gap-item); }
+/* 이름 변경과 합치기. 삭제 버튼 바로 위에 붙는다. */
+.arrange + .delete { margin-top: 0; padding-top: 0; }
+.arrange label, .move label { display: block; margin: var(--gap-item) 0 4px; font-size: var(--text-sub); font-weight: 600; }
+.arrange :is(input, select), .move select { width: 100%; color: var(--ink); }
+.arrange .primary { color: var(--on-accent); }
+.plan { margin-top: var(--gap-item); font-size: var(--text-sub); line-height: 1.45; }
+.plan ul { margin: 4px 0 0; padding-left: 16px; list-style: disc; }
+.sources .plan li { padding: 0; background: none; border: 0; }
+.sources .plan li + li { margin-top: 0; }
+.move { margin-top: var(--gap-block); padding: var(--card); border: 1px solid var(--line); border-radius: 9px; }
 /* 먼저 할 일은 작업 이름 바로 아래에 두고, 작업 삭제만 맨 아래로 내린다. */
 .side-next:not(:empty) { margin-top: var(--gap-section); }
 .side-next b { margin-bottom: var(--gap-item); font-size: var(--text-sub); }

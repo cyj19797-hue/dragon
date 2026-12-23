@@ -41,6 +41,8 @@ $chromium = 'chrome', 'chromium', 'msedge', 'whale', 'brave', 'vivaldi', 'opera'
 $root = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), 'BrowserRootView'
 
 $webPage = ''
+$blocked = @{}
+$blockedFor = ''
 $webUntil = [DateTime]::MinValue
 function New-Condition($property, $value) {
   New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::$property), $value
@@ -165,7 +167,26 @@ function Find-App($name) {
   }
 }
 
-function Read-Front($excluded, $window) {
+# 주소가 제외한 사이트인지 이 프로세스 안에서만 본다. 주소는 돌려주지 않는다. 확인하지 못했으면 읽지 않아야 하는 창으로 본다.
+function Test-Open($h, $title, $sites) {
+  $joined = $sites -join ' '
+  if ($script:blockedFor -ne $joined -or $script:blocked.Count -gt 500) { $script:blocked = @{}; $script:blockedFor = $joined }
+  $box = [Windows.Automation.AutomationElement]::FromHandle($h).FindFirst($inside, (New-Condition 'ClassNameProperty' 'OmniboxViewViews'))
+  # 주소를 입력하는 중이면 지금 페이지의 주소가 아니다.
+  if (-not $box -or $box.Current.HasKeyboardFocus) { return $false }
+  $address = Read-Value $box
+  if (-not $address) { return $false }
+  if ($address -notmatch '^(?:file:///)?[a-z]:/') {
+    $site = (($address -replace '^[a-z][a-z0-9+.\\-]*://', '') -split '[/?#]')[0] -replace '^.*@', '' -replace ':\\d+$', ''
+    foreach ($item in $sites) {
+      if ($site -eq $item -or $site.EndsWith(".$item", [StringComparison]::OrdinalIgnoreCase)) { $script:blocked["$h|$title"] = $true; return $false }
+    }
+  }
+  # 다른 주소로 옮기는 동안에는 제목이 아직 앞 페이지의 것이다.
+  -not $script:blocked["$h|$title"]
+}
+
+function Read-Front($excluded, $window, $sites) {
   $h = if ($window) { [IntPtr][int64]$window } else { [Ieoon.Win]::GetForegroundWindow() }
   $id = [uint32]0
   [void][Ieoon.Win]::GetWindowThreadProcessId($h, [ref]$id)
@@ -180,11 +201,18 @@ function Read-Front($excluded, $window) {
   }
   $text = New-Object Text.StringBuilder 1024
   [void][Ieoon.Win]::GetWindowText($h, $text, 1024)
+  if ($sites -and $chromium -contains $name) {
+    if (-not (Test-Open $h $text.ToString() $sites)) { return $null }
+    $after = New-Object Text.StringBuilder 1024
+    [void][Ieoon.Win]::GetWindowText($h, $after, 1024)
+    if ($after.ToString() -cne $text.ToString()) { return $null }
+    $checked = $true
+  }
   $app = ''
   try { $app = $process.MainModule.FileVersionInfo.FileDescription } catch { }
   if (-not $app) { $app = $process.ProcessName }
   $document = Read-Document $name $h $text.ToString()
-  @{ name = $name; app = ($app.Trim() -replace '\\.exe$', ''); title = $text.ToString(); path = $document.path; place = $document.place }
+  @{ name = $name; app = ($app.Trim() -replace '\\.exe$', ''); title = $text.ToString(); path = $document.path; place = $document.place; checked = [bool]$checked }
 }
 
 function Search-Index($home_, $condition) {
@@ -234,7 +262,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   $answer = @{ ok = $true; value = $null }
   try {
     $ask = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) | ConvertFrom-Json
-    if ($ask.command -eq 'front') { $answer.value = Read-Front $ask.excluded $ask.window }
+    if ($ask.command -eq 'front') { $answer.value = Read-Front $ask.excluded $ask.window $ask.sites }
     elseif ($ask.command -eq 'named') { $answer.value = @(Search-Index $ask.home (Join-Names 'System.FileName' $ask.names)) }
     elseif ($ask.command -eq 'recent') {
       $since = [DateTime]::UtcNow.AddDays(-7).ToString('yyyy-MM-dd HH:mm:ss')
@@ -421,13 +449,13 @@ export function localPath(value: unknown) {
 let last: { key: string; path?: string; until: number } | undefined
 
 /** 맨 앞 창의 앱, 제목, 열린 파일과 멈춘 곳을 읽는다. 제외할 앱과 시크릿 창은 제목을 읽지 않는다. window는 시험할 때만 창을 지정한다. */
-export async function readWindowsFront(excluded: string[], window?: number): Promise<Sample | null> {
-  const value = await ask({ command: 'front', window, excluded: excluded.filter(item => item.startsWith(prefix)) }) as
-    { name: string; app: string; title: string; path?: unknown; place?: Place | null } | null
+export async function readWindowsFront(excluded: string[], window?: number, sites: string[] = []): Promise<Sample | null> {
+  const value = await ask({ command: 'front', window, sites, excluded: excluded.filter(item => item.startsWith(prefix)) }) as
+    { name: string; app: string; title: string; path?: unknown; place?: Place | null; checked?: boolean } | null
   if (!value?.title) return null
   const { of, name, ...where } = value.place ?? {}
   const place = { ...where, ...(of && { of }), ...(name && { name: name.slice(0, 100) }) }
-  const found = { app: value.app, bundle: `${prefix}${value.name}`, title: value.title, ...(isPlace(place) && { place }) }
+  const found = { app: value.app, bundle: `${prefix}${value.name}`, title: value.title, ...(isPlace(place) && { place }), ...(value.checked && { siteChecked: true }) }
   const exact = localPath(value.path)
   if (exact) return { ...found, path: exact }
   const key = JSON.stringify([value.name, value.title])
