@@ -52,7 +52,7 @@ export default function Suggestions({ api, workId, auto, disabled, onAdd }: Prop
         <legend>최근에 자주 쓴 파일이에요. 이 작업의 자료만 골라 주세요.</legend>
         {files.map(file => <label key={file.id}>
           <input type="checkbox" name="file" value={file.id}/>
-          <span>{file.name} <small>{file.folder} 폴더 · {reason(file)}</small></span>
+          <span>{file.name}<small>{file.folder} 폴더 · {reason(file)}</small></span>
         </label>)}
         <button className="primary" type="submit">고른 파일 등록</button>
       </fieldset>

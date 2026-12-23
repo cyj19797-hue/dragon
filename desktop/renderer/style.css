@@ -144,7 +144,11 @@ button:disabled { opacity: .5; cursor: default; }
 .row { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin-top: var(--gap-block); }
 input:not([type="checkbox"]) { min-width: 0; padding: 4px 11px; background: #fff; border: 1px solid var(--edge-line); border-radius: 8px; }
 input[aria-invalid="true"] { border-color: var(--warn); }
-input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0; accent-color: var(--go); }
+/* 기본 체크박스는 모서리를 바꿀 수 없어 직접 그린다. */
+input[type="checkbox"] { appearance: none; display: grid; flex: none; width: 19px; height: 19px; margin: 2px 0 0; background: #fff; border: 1px solid var(--soft); border-radius: 6px; cursor: pointer; }
+input[type="checkbox"]:checked { background: var(--go); border-color: var(--go); }
+input[type="checkbox"]:checked::after { content: ""; place-self: center; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 /* 오류 문구는 12px, 단추가 함께 있는 안내 상자(.note)는 14px이다. */
 .error { color: var(--warn); font-size: var(--text-small); }
 .error button { font-size: inherit; }
@@ -306,7 +310,7 @@ summary::before {
 summary:hover::before { border-color: var(--ink); }
 .evidence details:has(> summary:hover) { border-color: var(--soft); }
 
-.setting, .closed, .suggestions label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+.setting, .closed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
 .setting > div:first-child, .closed span { flex: 1; min-width: 0; }
 .setting > button { flex: none; }
 .evidence details p, .excerpt { white-space: pre-wrap; }
@@ -317,7 +321,7 @@ summary:hover::before { border-color: var(--ink); }
 .source-title { display: flex; align-items: center; gap: var(--gap-item); }
 /* 버튼이 없는 웹 자료와 제목 줄 높이가 같도록 위아래 여백만큼 되돌린다. */
 .source-title button { flex: none; margin: calc(-1 * var(--gap-title)) calc(-1 * var(--gap-item)) calc(-1 * var(--gap-title)) auto; padding: var(--gap-title) var(--gap-item); }
-.excerpt { color: var(--soft); font-size: var(--text-sub); }
+.excerpt { margin-top: var(--gap-title); color: var(--soft); font-size: var(--text-sub); }
 .excerpt.short { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sources .row > :not(button) { flex-basis: 100%; }
 
@@ -330,8 +334,11 @@ summary:hover::before { border-color: var(--ink); }
 .closed { padding: 4px 0; color: var(--soft); }
 .closed button { flex: none; }
 .closed label { display: flex; gap: var(--gap-block); cursor: pointer; }
-.suggestions label { flex-wrap: nowrap; justify-content: flex-start; padding: 4px 0; cursor: pointer; }
-.suggestions small { color: var(--soft); }
+/* 체크박스는 파일 이름 줄의 가운데에 맞추고, 설명은 이름과 한 묶음으로 그 아래에 둔다. */
+.suggestions label { display: flex; gap: var(--gap-block); padding: var(--gap-title) 0; cursor: pointer; }
+.suggestions input { margin-top: calc((1lh - 19px) / 2); }
+.suggestions span { min-width: 0; }
+.suggestions small { display: block; color: var(--soft); }
 .suggestions fieldset { margin-top: 0; }
 .suggestions .primary { margin-top: var(--gap-item); }
 
