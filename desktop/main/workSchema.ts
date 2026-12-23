@@ -1,6 +1,9 @@
 import type { WorkState } from '../shared/state'
 
-export type WorkData = Omit<WorkState, 'works' | 'workId'>
+export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
+  /** 파일 자료의 실제 경로. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
+  files?: { id: string; path: string }[]
+}
 export interface WorkIndex extends Pick<WorkState, 'works' | 'workId'> {
   version: 1
 }
@@ -11,6 +14,7 @@ const isFlag: Check = value => typeof value === 'boolean'
 const isCount: Check = value => Number.isSafeInteger(value) && (value as number) >= 0
 const oneOf = (...allowed: unknown[]): Check => value => allowed.includes(value)
 const nullable = (check: Check): Check => value => value === null || check(value)
+const optional = (check: Check): Check => value => value === undefined || check(value)
 const list = (check: Check): Check => value => Array.isArray(value) && value.every(check)
 const shape = (fields: Record<string, Check>): Check => value =>
   typeof value === 'object' && value !== null &&
@@ -27,6 +31,7 @@ const checkIndex = shape({
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
   sources: list(shape({ id: isText, kind: oneOf('file', 'web'), title: isText, evidence: isText })),
+  files: optional(list(shape({ id: isText, path: isText }))),
   tasks: list(shape({
     key: isText, action: isText, evidenceHash: isText,
     status: oneOf('open', 'done', 'dismissed'), userEdited: isFlag

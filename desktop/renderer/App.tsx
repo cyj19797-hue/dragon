@@ -6,8 +6,9 @@ export default function App() {
   const [failed, setFailed] = useState(false)
   const [creating, setCreating] = useState(false)
   const [selectingId, setSelectingId] = useState<string | null>(null)
-  const [error, setError] = useState<{ from: 'create' | 'select'; message: string } | null>(null)
-  // 생성과 전환은 한 번에 하나만 실행해 늦은 응답이 화면을 덮지 않게 한다.
+  const [pickingFiles, setPickingFiles] = useState(false)
+  const [error, setError] = useState<{ from: 'create' | 'select' | 'files'; message: string } | null>(null)
+  // 생성, 전환, 파일 등록은 한 번에 하나만 실행해 늦은 응답이 화면을 덮지 않게 한다.
   // state는 다음 렌더링부터 반영되므로 연속 입력은 ref로 막는다.
   const busy = useRef(false)
 
@@ -64,9 +65,25 @@ export default function App() {
     }
   }
 
-  const pending = creating || selectingId !== null
+  async function handleFiles(id: string) {
+    if (busy.current) return
+    busy.current = true
+    setPickingFiles(true)
+    setError(null)
+    try {
+      setState(await window.ieoon.selectFiles(id))
+    } catch {
+      setError({ from: 'files', message: '파일을 등록하지 못했어요. 읽을 수 있는 .md, .txt, .csv 파일인지, 자료가 20개를 넘지 않는지, 저장 공간이 충분한지 확인해 주세요.' })
+    } finally {
+      busy.current = false
+      setPickingFiles(false)
+    }
+  }
+
+  const pending = creating || pickingFiles || selectingId !== null
   const createError = error?.from === 'create' ? error.message : ''
   const selectError = error?.from === 'select' ? error.message : ''
+  const filesError = error?.from === 'files' ? error.message : ''
   const shownId = selectingId ?? state?.workId
   const work = state?.works.find(item => item.id === shownId)
   const briefing = state?.briefing
@@ -102,6 +119,16 @@ export default function App() {
               ? briefing.summary.map(({ text }, index) => <p key={index}>{text}</p>)
               : <p>아직 이 작업의 최신 요약이 없어요.</p>}
             {current && briefing.suggestions[0] && <p>먼저 할 일 · {briefing.suggestions[0].action}</p>}
+            <div className="sources">
+              {state.sources.map(({ id, kind, title, evidence }) => <details key={id}>
+                <summary>{kind === 'file' ? '파일' : '웹'} · {title}</summary>
+                <p>{evidence || '내용이 비어 있어요.'}</p>
+              </details>)}
+              <button type="button" disabled={pending || state.paused}
+                aria-describedby={filesError ? 'files-error' : undefined}
+                onClick={() => void handleFiles(work.id)}>{pickingFiles ? '고르는 중' : '파일 선택'}</button>
+              {filesError && <p id="files-error" role="alert">{filesError}</p>}
+            </div>
           </>}
         {state && <form onSubmit={handleCreate}>
           <label htmlFor="work-title">작업명</label>

@@ -8,4 +8,7 @@ p, footer { color: #526968; }
 form { margin: 28px 0; }
 input, button, select { font: inherit; padding: 8px 12px; margin: 4px; }
 select { max-width: 280px; }
+details { max-width: 560px; margin: 8px auto; text-align: left; overflow-wrap: anywhere; }
+details p { margin: 4px 0 12px; white-space: pre-wrap; }
+summary { cursor: pointer; }
 footer { font-size: 13px; }

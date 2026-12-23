@@ -3,7 +3,10 @@ import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, r
 import { join } from 'node:path'
 import type { WorkState } from '../shared/state'
 import { mockState } from './mockState'
+import { readSourceFile } from './sourceFile'
 import { isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
+
+const maxSources = 20
 
 function emptyData(): WorkData {
   return {
@@ -101,7 +104,8 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   function getState(): WorkState {
-    const data = (workId && dataById.get(workId)) || emptyData()
+    const data = { ...((workId && dataById.get(workId)) || emptyData()) }
+    delete data.files
     return { ...data, works: [...works], workId }
   }
 
@@ -127,7 +131,45 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return getState()
   }
 
-  return { getState, createWork, selectWork }
+  /** 파일을 등록할 수 있는 작업인지 확인한다. 선택창을 열기 전과 저장하기 직전에 모두 쓴다. */
+  function requireRecording(id: unknown) {
+    const data = typeof id === 'string' ? dataById.get(id) : undefined
+    if (typeof id !== 'string' || !data) throw new Error('작업을 찾을 수 없어요.')
+    if (data.paused) throw new Error('기록이 일시정지된 작업이에요.')
+    return { id, data }
+  }
+
+  /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
+  function addFiles(target: unknown, paths: string[]): WorkState {
+    const { id, data } = requireRecording(target)
+    const sources = [...data.sources]
+    const files = [...(data.files ?? [])]
+    let changed = false
+    for (const { path, title, evidence } of paths.map(readSourceFile)) {
+      const known = files.find(file => file.path === path)
+      const at = known ? sources.findIndex(source => source.id === known.id) : -1
+      if (at >= 0) {
+        if (sources[at].evidence === evidence) continue
+        sources[at] = { ...sources[at], evidence }
+      } else {
+        const sourceId = randomUUID()
+        sources.push({ id: sourceId, kind: 'file', title, evidence })
+        files.push({ id: sourceId, path })
+      }
+      changed = true
+    }
+    if (sources.length > maxSources) throw new Error(`자료는 작업마다 ${maxSources}개까지 등록할 수 있어요.`)
+    if (changed) {
+      const next: WorkData = {
+        ...data, sources, files, revision: data.revision + 1, updatedAt: new Date().toISOString()
+      }
+      write(dataFile(id), next)
+      dataById.set(id, next)
+    }
+    return getState()
+  }
+
+  return { getState, createWork, selectWork, requireRecording, addFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

@@ -1,11 +1,13 @@
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
 import { mockState } from './mockState'
+import { checkSelectFiles } from './smokeFiles'
 import { checkStorage } from './smokeStorage'
+import { fileExtensions } from './sourceFile'
 import { openStore, type WorkStore } from './workStore'
 
 const smoke = process.argv.includes('--ieoon-smoke')
@@ -188,13 +190,14 @@ async function openWindow() {
     if (!isDeepStrictEqual(state, mockState)) throw new Error('Unexpected IPC state')
     await checkCreateWork(win)
     await checkSelectWork(win)
+    await checkSelectFiles(win, dataDir)
     await checkStorage(win, dataDir, async () => {
       store = undefined
       const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
       win.webContents.reload()
       await loaded
     })
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, storage, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, storage, React')
     app.exit(0)
   }
 }
@@ -223,6 +226,18 @@ async function main() {
   ipcMain.handle('work:select', (event, id: unknown) => {
     assertMainFrame(event)
     return getStore().selectWork(id)
+  })
+  ipcMain.handle('files:select', async (event, id: unknown) => {
+    assertMainFrame(event)
+    getStore().requireRecording(id)
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) throw new Error('Window is closed')
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: '이 작업의 자료 선택', buttonLabel: '등록',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Markdown, 텍스트, CSV', extensions: fileExtensions }]
+    })
+    return canceled ? getStore().getState() : getStore().addFiles(id, filePaths)
   })
   start()
   app.on('activate', () => {
