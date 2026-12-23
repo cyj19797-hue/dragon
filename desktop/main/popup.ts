@@ -1,4 +1,6 @@
 import { BrowserWindow, screen } from 'electron'
+import { listTasks } from '../shared/tasks'
+import type { WorkStore } from './workStore'
 
 export interface PopupContent {
   /** 작업 이름. */
@@ -9,6 +11,16 @@ export interface PopupContent {
   stoppedAt?: string | null
   /** 먼저 할 일 하나. */
   next?: string | null
+}
+
+/** 저장된 요약과 할 일로 팝업 내용을 만든다. 멈춘 곳은 자료의 마지막 위치를 저장하게 되면 넣는다. */
+export function popupOf({ id, title, data }: ReturnType<WorkStore['getWork']>): PopupContent {
+  const briefing = data.briefing?.workId === id ? data.briefing : null
+  return {
+    title,
+    summary: briefing?.summary.slice(0, 3).map(({ text }) => text).join(' '),
+    next: listTasks({ ...data, workId: id }).find(({ status }) => status === 'open')?.action
+  }
 }
 
 const width = 340

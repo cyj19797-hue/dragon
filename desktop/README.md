@@ -14,7 +14,7 @@ Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm 
 - selectFiles(workId)는 files:select 채널로 요청한다. Main이 파일 선택창을 열고 고른 .md, .txt, .csv를 그 작업의 자료로 등록한 뒤 최신 Promise<WorkState>를 반환한다. 취소하면 상태를 그대로 반환한다. 없는 작업, 일시정지한 작업, 읽을 수 없는 파일, 자료 20개 초과, 저장 실패는 거절하며 함께 고른 파일도 등록하지 않는다.
 - suggestFiles(workId)는 files:suggest 채널로 최근 7일 안에 열거나 수정한 .md, .txt, .csv 중 최대 5개를 Promise<FileSuggestion[]>로 반환한다. main/recentFiles.ts가 macOS Spotlight(mdfind, mdls)에서 연 횟수, 마지막으로 연 시각, 수정 시각만 조회하며 파일은 열지 않는다. 숨김 폴더, Library, node_modules와 이미 등록한 파일은 뺀다. Windows에서는 main/windows.ts가 최근 문서 바로가기와 Windows 검색 색인을 조회하고 AppData를 뺀다. Windows는 파일별로 연 횟수를 남기지 않아 최근에 쓴 순서로만 추천한다. 그 밖의 운영체제에서는 빈 배열을 반환하고 추천을 표시하지 않는다.
 - addSuggested(workId, ids)는 files:add-suggested 채널로 사용자가 고른 추천을 등록한다. Main이 추천한 적 있는 ID만 받으며 이후 처리는 selectFiles와 같다. 앱을 다시 실행하면 추천 ID가 바뀌므로 다시 조회한다.
-- openSources(workId, sourceIds)는 sources:open 채널로 그 작업에 등록된 파일을 기본 앱에서 열고 Promise<{ opened, failed }>에 자료 ID를 나눠 반환한다. 중복 ID는 한 번만 연다. 등록되지 않은 ID, 없어진 파일, 허용하지 않는 종류로 바뀐 파일은 열지 않고 failed에 넣는다. 웹 자료는 아직 주소를 저장하지 않아 failed로 반환한다.
+- openSources(workId, sourceIds)는 sources:open 채널로 그 작업에 등록된 파일을 기본 앱에서 열고 Promise<{ opened, failed }>에 자료 ID를 나눠 반환한다. 중복 ID는 한 번만 연다. 등록되지 않은 ID, 없어진 파일, 허용하지 않는 종류로 바뀐 파일은 열지 않고 failed에 넣는다. 모두 열었으면 앱 창을 숨기고 미니 팝업을 띄우고, 하나라도 실패하면 안내를 볼 수 있게 앱 창을 그대로 둔다. 웹 자료는 아직 주소를 저장하지 않아 failed로 반환한다.
 - updateTask(workId, key, patch)는 task:update 채널로 할 일의 action이나 status(open, done, dismissed)를 바꿔 저장하고 최신 Promise<WorkState>를 반환한다. 바뀔 때마다 tasksRevision을 올리고, 문구를 고치면 userEdited를 true로 둔다. 문구는 1~500자다. shared/tasks.ts의 listTasks()가 추천과 저장된 할 일을 합친다. key와 evidenceHash가 모두 같으면 사용자의 상태를 유지하고, 근거가 달라지면 할 일을 다시 열되 직접 고친 문구는 유지한다. 다른 작업의 요약은 쓰지 않는다.
 - 화면은 할 일을 바꾸거나 자료가 바뀌어도 이전 요약을 작성 시각과 함께 계속 보여 주고, 자료가 바뀌었으면 이전 요약임을 알린다.
 - preview(workId, sourceIds)는 analysis:preview 채널로 서버에 보낼 내용을 만들어 Promise<{ previewId, payload }>를 반환한다. 아직 아무것도 보내지 않는다. main/redact.ts가 주소, 경로, 비밀번호나 키로 보이는 글자를 [가림]으로 바꾸므로 화면에는 실제로 보낼 내용이 그대로 보인다.
@@ -23,7 +23,7 @@ Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm 
 - onChange(listener)는 등록한 파일이 저장돼 자료가 바뀔 때마다 state:changed 채널로 최신 WorkState를 전달하고, 구독 해제 함수를 반환한다. main/watchFiles.ts가 파일이 있는 폴더를 감시하고 0.3초 동안 잠잠해지면 등록한 파일만 읽는다. 앱을 시작할 때와 창으로 돌아올 때도 다시 확인한다. 일시정지한 작업은 읽지 않고, 지우거나 옮긴 파일은 마지막 발췌를 유지한다. 앱을 완전히 종료하면 감지하지 않는다.
 - main/sourceFile.ts는 파일 앞부분 256 KiB만 읽어 최대 500자를 발췌한다. 500자를 넘는 파일의 뒤쪽이 바뀌면 첫 줄과 바뀐 곳 주변을 발췌한다. UTF-8이 아니면 EUC-KR로 읽는다. 같은 파일을 다시 고르면 자료 ID를 유지하고, 내용이 달라졌을 때만 발췌와 revision을 갱신한다. 바뀐 줄은 원문 대신 저장한 줄별 지문으로 찾는다.
 - main/background.ts는 창을 닫아도 메뉴 막대에 남아 계속 기록하게 하고, PC 잠금을 풀면 기존 창 하나를 앞으로 가져온다. 잠긴 동안에는 창을 숨기고 어떤 방법으로도 열지 않는다. 절전 해제만으로는 창을 띄우지 않고 파일만 다시 확인한다. 메뉴 막대 아이콘에서 ‘이어온 열기’와 ‘완전히 종료’를 고를 수 있다. Windows에서는 작업 표시줄의 아이콘을 왼쪽 클릭하면 창이 열리고 오른쪽 클릭하면 메뉴가 열린다. 완전히 종료하면 잠금 해제를 감지하지 않는다.
-- main/popup.ts의 `showPopup({ title, summary, stoppedAt, next })`는 앱 창을 숨기고 화면 오른쪽 아래에 미니 팝업을 하나만 띄운다. title만 필수이고 없는 항목은 빼고 보여 준다. 포커스를 가져가지 않으며, 누르거나 앱을 다시 열거나 PC를 잠그면 사라진다. 자료를 연 뒤 Main에서 부르며, 아직 부르는 곳은 없다.
+- main/popup.ts의 `showPopup({ title, summary, stoppedAt, next })`는 앱 창을 숨기고 화면 오른쪽 아래에 미니 팝업을 하나만 띄운다. title만 필수이고 없는 항목은 빼고 보여 준다. 포커스를 가져가지 않으며, 누르거나 앱을 다시 열거나 PC를 잠그면 사라진다. openSources()가 자료를 모두 열면 popupOf()가 만든 작업 이름, 저장된 요약(최대 3문장), 남은 첫 할 일로 띄운다. stoppedAt은 마지막 위치를 저장하는 기능이 생기면 popupOf()에서 넣는다.
 - renderer/index.tsx는 React를 초기화하고 renderer/App.tsx가 시작 화면을 그린다.
 
 ## 로컬 저장
