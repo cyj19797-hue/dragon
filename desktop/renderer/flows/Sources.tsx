@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { IeoonApi, Source } from '../bridge'
 import type { FlowProps } from '../Handover'
-import { briefingOf, listItems } from '../briefing'
+import { briefingOf, isStale, listItems } from '../briefing'
 import { SourceName } from './Evidence'
 import FileButton from './FileButton'
 import Suggestions from './Suggestions'
@@ -64,7 +64,8 @@ export default function Sources({ api, state, open, ask, files, failedIds, runni
       {/* 추천은 운영체제의 파일 사용 기록으로 만든다. */}
       {['darwin', 'win32'].includes(window.ieoon?.platform ?? '') && !state.paused &&
         <Suggestions key={`${workId}:${length}`} api={api} workId={workId} auto={!length} disabled={files.picking} onAdd={files.add} />}
-      {length > 0 && briefingOf(state) && <button onClick={ask} disabled={running}>요약 새로 만들기</button>}
+      {/* 자료가 바뀌었으면 위쪽 안내의 ‘다시 분석’이 같은 일을 한다. */}
+      {length > 0 && briefingOf(state) && !isStale(state) && <button onClick={ask} disabled={running}>요약 새로 만들기</button>}
     </div>
   </div>
 }

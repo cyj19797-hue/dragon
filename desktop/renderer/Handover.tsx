@@ -236,7 +236,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
   } else if (stale) {
     status = <div className="note" role="status">
       <p>요약을 만든 뒤 자료가 바뀌었어요.</p>
-      <div className="row"><button className="primary" onClick={ask}>다시 분석</button></div>
+      <div className="row"><button onClick={ask}>다시 분석</button></div>
     </div>
   }
 
