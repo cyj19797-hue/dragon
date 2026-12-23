@@ -86,7 +86,7 @@ main {
 .widget .panel { width: 100%; height: 100%; scrollbar-width: thin; background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
 .widget :is(.content, .opened, .works, .handover) { height: 100%; }
 .widget .strip { position: absolute; z-index: 1; inset: 0 0 auto; height: 38px; pointer-events: none; app-region: drag; }
-.widget :is(.controls button, .back, .tabs button, #create-work) { app-region: no-drag; }
+.widget :is(.controls button, .back, .tabs button, .sheet) { app-region: no-drag; }
 
 /* 접은 위젯 */
 .widget .folded { display: flex; align-items: center; padding: 8px 8px 8px 16px; app-region: drag; }
@@ -186,13 +186,16 @@ input[type="checkbox"] { flex: none; width: 19px; height: 19px; margin: 2px 0 0;
 .resume { position: relative; z-index: 1; margin-top: 11px; padding: 6px 12px; background: #fff; border-color: #fff; color: var(--go); font-size: .88rem; font-weight: 600; }
 [data-tone="2"] .resume, [data-tone="3"] .resume, [data-tone="1"] .resume { background: var(--go); border-color: var(--go); color: #fff; }
 .about small { margin-top: 7px; }
-.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 180px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
+.toast { position: absolute; z-index: 1; top: 7px; left: 9px; max-width: calc(100% - 290px); padding: 5px 11px; background: var(--warnbg); border-radius: 9px; }
 
+.sheet h3 { margin: 0; font-size: .95rem; }
+.sheet p { color: var(--soft); font-size: .875rem; }
+.sheet .error { color: var(--warn); }
 .create label { display: block; margin-bottom: 5px; font-size: .85rem; font-weight: 600; color: var(--soft); }
 .create .row { flex-wrap: nowrap; margin: 0; }
 .create input { flex: 1; }
 .create .error { margin-top: 7px; }
-#create-work {
+.sheet {
   inset: auto;
   position-area: bottom span-left;
   width: min(380px, 90vw);
