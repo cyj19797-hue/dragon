@@ -494,7 +494,7 @@ h3 { margin-bottom: var(--gap-item); color: var(--soft); font-size: var(--text-s
 .summary { padding: var(--card); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .summary > li > p { line-height: 1.55; }
 /* 요약 문장 사이만 나눈다. 안쪽 근거 목록의 li에는 걸리지 않게 바로 아래 자식만 고른다. */
-.summary > li + li { margin-top: var(--gap-block); padding-top: var(--gap-block); border-top: 1px solid var(--line); }
+.summary > li + li { margin-top: var(--gap-line); }
 .summary .evidence { align-items: center; margin: var(--gap-item) 0 0; }
 .summary .evidence::before { content: "근거"; color: var(--soft); font-size: var(--text-small); }
 .summary .ref { padding: var(--button); }
@@ -509,6 +509,9 @@ h3 { margin-bottom: var(--gap-item); color: var(--soft); font-size: var(--text-s
 /* 먼저 할 일에 쓰는 자료. 상자 없이 아이콘과 굵은 글씨로만 강조한다. */
 .lead-mark { display: inline-flex; flex: none; align-items: center; gap: var(--gap-title); color: var(--go); font-weight: 700; }
 .evidence { display: flex; flex-wrap: wrap; gap: var(--gap-item); margin: var(--gap-item) 0; }
+/* 근거 상자에는 종류 아이콘 없이 형식(Word, 웹 등)과 이름만 보인다. 어떤 상태에서도 밑줄을 긋지 않는다. */
+.evidence .kind { display: none; }
+.ref, .ref:hover { text-decoration: none; }
 /* 근거로 쓴 자료. 아이콘과 이름을 상자 하나로 감싼다. 웹 자료는 누를 수 없어 마우스에 반응하지 않는다. */
 .ref { display: flex; background: transparent; border: 1px solid var(--line); border-radius: 8px; color: var(--soft); font-size: var(--text-sub); }
 button.ref:hover { background: var(--surface); border-color: var(--soft); color: var(--ink); }
