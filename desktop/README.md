@@ -4,12 +4,13 @@ Node.js 22.20.0, npm 10.9.3으로 확인했다. desktop에서 처음에는 `npm 
 
 - main/index.ts는 창을 만들고 개발 서버 또는 빌드된 HTML을 연다.
 - main/widget.ts는 창을 제목 표시줄 없는 위젯으로 만든다. 화면 오른쪽 위에 다른 창보다 앞에 뜨고, 가장자리를 끌어 크기를 바꾸면(최소 360×320) 화면이 창을 따라간다. 접으면 작은 막대가 되고 펼치면 접기 전 크기로 돌아온다. 바꾼 크기는 앱을 종료하면 처음 크기로 돌아간다.
-- preload/index.ts는 window.ieoon.platform, getState(), getAllStates(), createWork(title), selectWork(workId), setPaused(workId, paused), selectFiles(workId), suggestFiles(workId), addSuggested(workId, ids), openSources(workId, sourceIds), updateTask(workId, key, patch), preview(workId, sourceIds), analyze(previewId), setFolded(folded), onChange(listener)를 제공한다.
+- preload/index.ts는 window.ieoon.platform, getState(), getAllStates(), createWork(title), selectWork(workId), setPaused(workId, paused), deleteWork(workId), selectFiles(workId), suggestFiles(workId), addSuggested(workId, ids), openSources(workId, sourceIds), updateTask(workId, key, patch), preview(workId, sourceIds), analyze(previewId), setFolded(folded), onChange(listener)를 제공한다.
 - getState()는 인자 없이 state:get 채널을 통해 Main에 요청하고 shared/state.ts의 Promise<WorkState>를 반환한다. Main은 main/workStore.ts가 디스크에서 읽어 둔 상태를 돌려주며, 첫 실행에는 main/mockState.ts의 예시 작업을 저장하고 시작한다.
 - getAllStates()는 state:all 채널로 열 수 있는 모든 작업의 상태를 Promise<WorkState[]>로 반환한다. 선택은 바꾸지 않으며, 파일이 손상된 작업은 뺀다. 첫 화면이 작업마다 섹션 하나를 그릴 때 쓴다.
 - createWork(title)은 work:create 채널로 요청한다. Main은 앞뒤 공백을 제거하고 문자열이 아니거나 빈 이름이면 거절한다. 성공하면 빈 작업을 만들어 선택하고 최신 Promise<WorkState>를 반환한다. 저장에 실패하면 거절하고 기존 파일과 상태를 유지한다.
 - selectWork(workId)는 work:select 채널로 요청한다. Main은 목록에 있는 ID만 허용하고 그 작업의 최신 Promise<WorkState>를 반환한다. 없는 ID이거나 저장에 실패하면 거절하고 현재 작업을 유지한다. 화면은 생성과 전환을 한 번에 하나만 실행하고, 전환 중에는 이전 요약을 숨긴다.
 - setPaused(workId, paused)는 work:pause 채널로 그 작업의 기록만 멈추거나 재개하고 최신 Promise<WorkState>를 반환한다. 멈춘 작업은 파일을 감시하지 않고 자동 기록도 넣지 않는다. 재개할 때의 파일 내용을 새 기준으로 삼으므로 멈춘 동안의 변경만으로는 자료를 갱신하지 않는다. 자동 정리는 멈춘 작업의 이름을 서버에 함께 보내고, 그 작업으로 묶인 활동은 버린다.
+- deleteWork(workId)는 work:delete 채널로 작업의 자료 목록, 요약, 할 일과 그 작업으로 묶인 활동 기록을 지우고 최신 Promise<WorkState>를 반환한다. 지운 작업을 보고 있었으면 남은 첫 작업을 고르고, 없으면 workId가 null이다. 원본 파일은 그대로 둔다. 활동 기록은 자료에 남은 창 제목으로 찾으므로, 500자를 넘어 자료에서 빠진 오래된 제목은 7일이 지나야 지워진다.
 - selectFiles(workId)는 files:select 채널로 요청한다. Main이 파일 선택창을 열고 고른 .md, .txt, .csv를 그 작업의 자료로 등록한 뒤 최신 Promise<WorkState>를 반환한다. 취소하면 상태를 그대로 반환한다. 없는 작업, 일시정지한 작업, 읽을 수 없는 파일, 자료 20개 초과, 저장 실패는 거절하며 함께 고른 파일도 등록하지 않는다.
 - suggestFiles(workId)는 files:suggest 채널로 최근 7일 안에 열거나 수정한 .md, .txt, .csv 중 최대 5개를 Promise<FileSuggestion[]>로 반환한다. main/recentFiles.ts가 macOS Spotlight(mdfind, mdls)에서 연 횟수, 마지막으로 연 시각, 수정 시각만 조회하며 파일은 열지 않는다. 숨김 폴더, Library, node_modules와 이미 등록한 파일은 뺀다. macOS가 아니면 빈 배열을 반환하고 화면은 추천을 표시하지 않는다.
 - addSuggested(workId, ids)는 files:add-suggested 채널로 사용자가 고른 추천을 등록한다. Main이 추천한 적 있는 ID만 받으며 이후 처리는 selectFiles와 같다. 앱을 다시 실행하면 추천 ID가 바뀌므로 다시 조회한다.
@@ -34,7 +35,7 @@ Main만 `app.getPath('userData')/ieoon-data`에 저장한다. macOS에서는 `~/
 - 작업 파일 하나만 손상됐으면 나머지 작업을 연다. 손상된 작업은 목록과 파일에 남지만 선택하면 거절하고 화면에 안내한다. 자동 복구는 없다.
 - 앱은 한 번에 하나만 실행된다. 다시 실행하면 이미 열린 창을 앞으로 가져온다.
 
-`npm run lint`는 정적 규칙, `npm test`는 타입 검사와 빌드 후 실제 Electron 창에서 React 렌더링과 preload 연결, getState() 응답, createWork()의 생성·거절과 입력 화면, selectWork()의 왕복 전환·거절과 작업 섹션, getAllStates(), selectFiles()의 등록·갱신·거절과 자료 목록(선택창은 결과를 대신 넣음), suggestFiles()와 addSuggested()의 순위·동의·거절(사용 기록은 대신 넣음), openSources()의 열기 결과와 이어하기 버튼(기본 앱은 실행하지 않음), 실제 파일 저장 후 onChange()와 화면 갱신, 잠금·해제·창 닫기·트레이(잠금은 OS 이벤트를 대신 보냄), 창 크기 조절과 접기, setPaused()의 중지·재개와 자동 정리 제외, updateTask()의 완료·수정·삭제·되돌리기와 재실행 후 유지, preview()와 analyze()의 가림·전송·실패·늦은 응답(이 PC의 가짜 서버 사용), 저장 후 복원, 저장 실패와 손상 파일 처리, require 미노출을 검사한다. 테스트 데이터는 매번 새 임시 폴더에 두므로 실제 저장 데이터를 건드리지 않는다. 개발 서버를 종료한 뒤 실행한다. 빌드 결과는 `npm start`로 연다.
+`npm run lint`는 정적 규칙, `npm test`는 타입 검사와 빌드 후 실제 Electron 창에서 React 렌더링과 preload 연결, getState() 응답, createWork()의 생성·거절과 입력 화면, selectWork()의 왕복 전환·거절과 작업 섹션, getAllStates(), selectFiles()의 등록·갱신·거절과 자료 목록(선택창은 결과를 대신 넣음), suggestFiles()와 addSuggested()의 순위·동의·거절(사용 기록은 대신 넣음), openSources()의 열기 결과와 이어하기 버튼(기본 앱은 실행하지 않음), 실제 파일 저장 후 onChange()와 화면 갱신, 잠금·해제·창 닫기·트레이(잠금은 OS 이벤트를 대신 보냄), 창 크기 조절과 접기, setPaused()의 중지·재개와 자동 정리 제외, deleteWork()의 삭제와 실패 처리, updateTask()의 완료·수정·삭제·되돌리기와 재실행 후 유지, preview()와 analyze()의 가림·전송·실패·늦은 응답(이 PC의 가짜 서버 사용), 저장 후 복원, 저장 실패와 손상 파일 처리, require 미노출을 검사한다. 테스트 데이터는 매번 새 임시 폴더에 두므로 실제 저장 데이터를 건드리지 않는다. 개발 서버를 종료한 뒤 실행한다. 빌드 결과는 `npm start`로 연다.
 
 시작 화면에는 작업마다 섹션이 하나씩 가로로 놓인다. 섹션에서 요약과 먼저 할 일을 확인하고, 눌러서 연 작업에서 ‘파일 선택’이나 자주 쓴 파일 추천으로 자료를 등록할 수 있다. 웹 기록, 토큰 입력 창은 포함하지 않는다.
 

@@ -188,6 +188,12 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
       reset()
       save({ entries: [] })
     },
+    /** 지운 작업의 창 기록만 지운다. 남겨 두면 다음 정리에서 작업이 다시 생길 수 있다. */
+    forget(windows: { bundle: string; title: string }[]) {
+      const keys = new Set(windows.map(({ bundle, title }) => JSON.stringify([bundle, title])))
+      reset()
+      save({ entries: saved.entries.filter(({ bundle, title }) => !keys.has(JSON.stringify([bundle, title]))) })
+    },
     status: () => ({ consented: !!saved.consentAt, paused: saved.paused, count: saved.entries.length, handledUntil: saved.handledUntil }),
     /** 아직 정리하지 않은 기록. */
     pending: () => saved.entries.filter(({ to }) => to > saved.handledUntil)

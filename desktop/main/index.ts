@@ -16,7 +16,7 @@ import { checkAnalysis } from './smokeAnalysis'
 import { checkActivity } from './smokeActivity'
 import { checkBackground } from './smokeBackground'
 import { checkOpenSources } from './smokeOpen'
-import { checkPause } from './smokeManage'
+import { checkDelete, checkPause } from './smokeManage'
 import { checkTasks } from './smokeTasks'
 import { checkStorage } from './smokeStorage'
 import { checkWatchFiles } from './smokeWatch'
@@ -297,11 +297,12 @@ async function openWindow() {
       await loaded
     }
     await checkPause(win, dirname(dataDir))
+    await checkDelete(win, dirname(dataDir))
     await checkTasks(win, dataDir, reopen)
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
     await checkActivity(dirname(dataDir))
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, setPaused, updateTask, analyze, storage, activity, React')
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, resize, setPaused, deleteWork, updateTask, analyze, storage, activity, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -340,6 +341,13 @@ async function main() {
   ipcMain.handle('work:pause', (event, id: unknown, paused: unknown) => {
     assertMainFrame(event)
     const state = getStore().setPaused(id, paused)
+    syncWatcher(getStore().watchedPaths())
+    return state
+  })
+  ipcMain.handle('work:delete', (event, id: unknown) => {
+    assertMainFrame(event)
+    activity.forget(getStore().getWindows(id))
+    const state = getStore().deleteWork(id)
     syncWatcher(getStore().watchedPaths())
     return state
   })
