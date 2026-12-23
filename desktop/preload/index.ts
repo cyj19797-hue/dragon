@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ArchiveItem, Category } from '../shared/archive'
-import type { ActivityStatus, AnalysisError, Briefing, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
+import type { ActivityStatus, AnalysisError, Briefing, EditPlan, EraseScope, ExclusionKind, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
   platform: process.platform,
@@ -13,6 +13,11 @@ const api = {
   setPaused: (workId: string, paused: boolean): Promise<WorkState> => ipcRenderer.invoke('work:pause', workId, paused),
   /** 작업과 그 활동 기록을 지운다. 원본 파일은 그대로 둔다. */
   deleteWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:delete', workId),
+  renameWork: (workId: string, title: string): Promise<WorkState> => ipcRenderer.invoke('work:rename', workId, title),
+  /** 합치거나 옮긴 결과를 미리 본다. applyEdit에 planId를 줘야 실제로 바뀐다. */
+  planMerge: (keepId: string, removeId: string): Promise<EditPlan> => ipcRenderer.invoke('work:plan-merge', keepId, removeId),
+  planMove: (fromId: string, sourceIds: string[], toId: string): Promise<EditPlan> => ipcRenderer.invoke('work:plan-move', fromId, sourceIds, toId),
+  applyEdit: (planId: string): Promise<WorkState> => ipcRenderer.invoke('work:apply-edit', planId),
   /** 끝낸 작업을 보관함으로 옮기거나 되돌린다. 요약과 할 일은 남는다. */
   archiveWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:archive', workId),
   restoreWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:restore', workId),
@@ -31,6 +36,13 @@ const api = {
   getActivity: (): Promise<ActivityStatus> => ipcRenderer.invoke('activity:get'),
   setActivity: (action: 'consent' | 'allow' | 'pause' | 'resume' | 'clear' | 'summarize' | 'read' | 'unread' | 'pair'): Promise<ActivityStatus> =>
     ipcRenderer.invoke('activity:do', action),
+  /** 정한 시간(분)만 멈추고 저절로 다시 시작한다. */
+  pauseFor: (minutes: number): Promise<ActivityStatus> => ipcRenderer.invoke('activity:pause-for', minutes),
+  /** 기록에서 뺄 앱, 사이트, 폴더를 정한다. 폴더는 Main이 선택창을 연다. */
+  exclude: (kind: ExclusionKind, value?: string): Promise<ActivityStatus> => ipcRenderer.invoke('privacy:exclude', kind, value),
+  include: (kind: ExclusionKind, id: string): Promise<ActivityStatus> => ipcRenderer.invoke('privacy:include', kind, id),
+  /** 고른 정보만 지운다. 원본 파일과 기록 설정은 그대로 둔다. */
+  erase: (scopes: EraseScope[]): Promise<ActivityStatus> => ipcRenderer.invoke('privacy:erase', scopes),
   /** '*'은 모든 사이트 허용을 거둔다. 이 사이트의 본문을 더 읽지 않고, 읽어 둔 글도 지운다. */
   removeSite: (origin: string): Promise<ActivityStatus> => ipcRenderer.invoke('site:remove', origin),
   onActivity: (listener: (status: ActivityStatus) => void) => {

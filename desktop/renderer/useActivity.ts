@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { ActivitySource, Status } from './progress'
+import type { ActivityStatus } from '../shared/state'
+import type { ActivitySource } from './progress'
 
 const DONE_MS = 4000
 
 /** 자동 기록의 상태. 위쪽 버튼, 작업 섹션, 전체 목록, 연 작업이 같은 상태를 쓴다. */
 export function useActivity(source?: ActivitySource) {
-  const [status, setStatus] = useState<Status | null>(null)
+  const [status, setStatus] = useState<ActivityStatus | null>(null)
   const [failed, setFailed] = useState(false)
   const [seenDone, setSeenDone] = useState(false)
 
@@ -23,7 +24,7 @@ export function useActivity(source?: ActivitySource) {
   }, [source])
 
   // ‘정리 완료’는 잠시만 보이고 ‘기록 중’으로 돌아간다.
-  const stage = status?.progress?.stage
+  const stage = status?.progress.stage
   useEffect(() => {
     if (stage !== 'done') return
     const timer = setTimeout(() => setSeenDone(true), DONE_MS)
@@ -33,19 +34,21 @@ export function useActivity(source?: ActivitySource) {
     }
   }, [stage])
 
-  async function update(change: () => Promise<Status>) {
+  async function update(change: () => Promise<ActivityStatus>) {
     setFailed(false)
     try {
       setStatus(await change())
+      return true
     } catch {
       setFailed(true)
+      return false
     }
   }
 
-  const retryWork = source?.retryWork
   return {
     source, status, failed, update, justDone: stage === 'done' && !seenDone,
-    retry: retryWork && (async (workId: string) => { setStatus(await retryWork(workId)) })
+    /** ‘지금 정리’와 같다. 작업 하나만 고를 수 없어 실패한 작업을 모두 다시 받는다. */
+    retry: () => update(() => source!.setActivity('summarize'))
   }
 }
 export type ActivityView = ReturnType<typeof useActivity>

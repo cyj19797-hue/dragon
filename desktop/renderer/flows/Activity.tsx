@@ -1,7 +1,8 @@
 import { useRef } from 'react'
 import { formatTime } from '../briefing'
-import { isBusy, labelOf, spokenOf, type ActivitySource } from '../progress'
+import { labelOf, spokenOf, type ActivitySource } from '../progress'
 import type { ActivityView } from '../useActivity'
+import { Erase, Exclusions } from './Privacy'
 import Progress from './Progress'
 
 type Action = Parameters<ActivitySource['setActivity']>[0]
@@ -9,26 +10,25 @@ type Action = Parameters<ActivitySource['setActivity']>[0]
 interface Props {
   hidden: boolean
   activity: ActivityView
-  workIds: string[]
+  works: { id: string; title: string }[]
   onOpen: (workId: string) => void
 }
 
 // 새 작업 옆의 자동 기록. 누르면 자세한 상태와 버튼이 펼쳐진다. 동의 → 권한 → 정리 진행 → 지난번에 멈춘 시각 순서로 바뀐다.
-export default function Activity({ hidden, activity, workIds, onOpen }: Props) {
+export default function Activity({ hidden, activity, works, onOpen }: Props) {
   const sheet = useRef<HTMLDivElement>(null)
   const { source, status, failed, update, justDone, retry } = activity
   const act = (action: Action) => update(() => source!.setActivity(action))
 
   if (!source || !status?.supported) return null
-  const { consented, allowed, paused, error, count, handledUntil, content, web, progress } = status
-  const busy = isBusy(status)
+  const { consented, allowed, paused, running, error, handledUntil, pausedUntil, content, web } = status
   const { dot, lead, text } = labelOf(status, justDone)
   return <>
     <button className="quiet" popoverTarget="activity" hidden={hidden}>
       <span className={`dot ${dot}`} aria-hidden="true" />{lead && <span className="lead-count">{lead}</span>}{text}
     </button>
     {/* 상세 창이 닫혀 있어도 단계가 바뀔 때만 읽어 준다. */}
-    <p className="spoken" aria-live="polite">{spokenOf(progress)}</p>
+    <p className="spoken" aria-live="polite">{spokenOf(status)}</p>
     <div id="activity" className="sheet" popover="auto" ref={sheet}>
       {!consented ? <>
         <h3>자동 기록</h3>
@@ -41,18 +41,19 @@ export default function Activity({ hidden, activity, workIds, onOpen }: Props) {
         <div className="row"><button className="primary" onClick={() => void act('allow')}>권한 허용하기</button></div>
       </> : <>
         <h3>자동 기록</h3>
-        <p role={progress ? undefined : 'status'}>{busy ? '지난 작업을 정리하고 있어요…'
-          : paused ? '모든 자동 기록을 멈췄어요.'
+        <p>{running ? '지난 작업을 정리하고 있어요…'
+          : paused ? pausedUntil ? `모든 자동 기록을 멈췄어요. ${formatTime(pausedUntil)}에 다시 시작해요.` : '모든 자동 기록을 멈췄어요. 다시 기록을 누를 때까지 시작하지 않아요.'
             : handledUntil ? `기록하고 있어요. ${formatTime(handledUntil)}까지 정리했어요.` : '기록하고 있어요. 창을 다시 열거나 PC 잠금을 풀면 지난 작업을 정리해 드려요.'}</p>
-        {error && !busy && progress?.stage !== 'empty' && <p className="error" role="alert">{error}</p>}
+        {error && !running && <p className="error" role="alert">{error}</p>}
         <div className="row">
-          {paused ? <button onClick={() => void act('resume')}>다시 기록</button> : <>
-            <button disabled={busy} onClick={() => void act('summarize')}>{busy ? '정리 중…' : '지금 정리'}</button>
+          {paused ? <button onClick={() => void act('resume')}>지금 다시 기록</button> : <>
+            <button disabled={running} onClick={() => void act('summarize')}>{running ? '정리 중…' : '지금 정리'}</button>
             <button onClick={() => void act('pause')}>기록 멈추기</button>
+            {[[30, '30분'], [60, '1시간'], [180, '3시간']].map(([minutes, label]) =>
+              <button key={minutes} onClick={() => void update(() => source.pauseFor(Number(minutes)))}>{label}만 멈추기</button>)}
           </>}
-          {count > 0 && <button onClick={() => void act('clear')}>활동 기록 지우기</button>}
         </div>
-        <Progress status={status} workIds={workIds} retry={retry} onOpen={id => {
+        <Progress status={status} works={works} retry={retry} onOpen={id => {
           sheet.current?.hidePopover()
           onOpen(id)
         }} />
@@ -74,6 +75,8 @@ export default function Activity({ hidden, activity, workIds, onOpen }: Props) {
             <button onClick={() => void act('unread')}>본문 분석 끄기</button>
           </div>
         </>}
+        <Exclusions status={status} update={update} source={source} />
+        <Erase status={status} update={update} source={source} />
       </>}
       {failed && <p className="error" role="alert">바꾸지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.</p>}
     </div>

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { WorkState } from '../shared/state'
+import type { ActivityStatus, Failure, WorkState } from '../shared/state'
 import type { IeoonApi } from './bridge'
 import Consent from './flows/Consent'
+import Days from './flows/Days'
 import DeleteWork from './flows/DeleteWork'
+import EditWork from './flows/EditWork'
 import type { Files } from './flows/FileButton'
 import Recap from './flows/Recap'
 import Retry from './flows/Retry'
 import Sources from './flows/Sources'
 import Tasks from './flows/Tasks'
 import { briefingOf, explain, formatTime, isStale } from './briefing'
-import type { Mark } from './progress'
 import { headingOf, nameOf, openedText, resumeTargetOf } from './resume'
 import ResumeButton from './ResumeButton'
 
@@ -38,17 +39,17 @@ interface Props {
   apply: (next: WorkState, forWork: string) => void
   onHome: () => void
   pin: ReactNode
-  /** 자동 정리에서 이 작업이 요약 중이거나 실패했는지. */
-  mark: Mark | null
-  tidying: boolean
-  retry?: (workId: string) => Promise<void>
+  activity: ActivityStatus | null
+  /** 자동 정리에서 이 작업의 요약이 실패했으면 그 까닭. */
+  failure: Failure | null
+  retry: () => Promise<boolean>
   /** 섹션에서 이어하기를 눌러 들어왔으면 이어할 자료를 바로 열고, 없으면 파일 추가로 옮긴다. */
   resume: boolean
   onResumed: () => void
 }
 
 // 작업마다 새로 만들어지므로(key) 열린 화면, 동의, 분석 상태가 다른 작업으로 넘어가지 않는다.
-export default function Handover({ api, missing, state, title, tone, apply, onHome, pin, mark, tidying, retry, resume, onResumed }: Props) {
+export default function Handover({ api, missing, state, title, tone, apply, onHome, pin, activity, failure, retry, resume, onResumed }: Props) {
   const workId = state.workId!
   const [flow, setFlow] = useState<Flow>('recap')
   const [asking, setAsking] = useState(false)
@@ -257,9 +258,9 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         ? <button className="primary" onClick={() => void renew()}>접근 권한 갱신</button>
         : <button className="primary" onClick={ask}>{fix === 'pick' ? '자료 다시 고르기' : '다시 시도'}</button>}</div>
     </div>
-  } else if (stale && !(mark?.kind === 'failed' && flow === 'recap')) {
+  } else if (stale && !(failure && flow === 'recap')) {
     status = <div className="note" role="status">
-      <p>요약을 만든 뒤 자료가 바뀌었어요.</p>
+      <p>요약을 만든 뒤 작업 내용이 바뀌었어요.</p>
       <div className="row"><button onClick={ask}>다시 분석</button></div>
     </div>
   }
@@ -284,6 +285,7 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         {target.kind === 'none' && !briefing && !analysis && !asking && state.sources.length > 0 &&
           <button className="primary main" onClick={ask}>요약 만들기</button>}
       </div>
+      <EditWork api={api} run={run} state={state} title={title} />
       <DeleteWork run={run} title={title} />
     </aside>
 
@@ -300,12 +302,13 @@ export default function Handover({ api, missing, state, title, tone, apply, onHo
         <div hidden={asking}>
           {status}
           <div hidden={flow !== 'recap'}>
-            {mark?.kind === 'failed' && !running && <div className="note tidy-failed">
+            {activity && failure && !running && <div className="note tidy-failed">
               <p>이번 요약을 만들지 못했어요.{briefing && ' 이전 요약을 보여 드려요.'}</p>
-              <div className="row"><Retry failure={mark.failure} busy={tidying} retry={retry} /></div>
+              <div className="row"><Retry failure={failure} status={activity} retry={retry} /></div>
             </div>}
             {state.sources.length > 0 && <Recap {...props} />}
-            <Sources {...props} failedIds={failedIds} />
+            <Days state={state} />
+            <Sources {...props} api={api} failedIds={failedIds} />
           </div>
           <div hidden={flow !== 'tasks'}><Tasks {...props} /></div>
         </div>

@@ -1,26 +1,37 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, parse } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { isCategory, type ArchiveItem, type Category } from '../shared/archive'
 import { withoutExcerpt } from '../shared/recent'
-import type { Briefing, Task, WorkState } from '../shared/state'
+import type { Briefing, DayRecord, EditPlan, Task, WorkState } from '../shared/state'
 import { listTasks } from '../shared/tasks'
+import { maxSources, maxTopics, mergeWorks, moveSources, placeKeysOf, relocate, type EditResult } from '../shared/workEdit'
+import { mergeDays } from './days'
+import type { Target } from './exclusions'
 import { mockState } from './mockState'
 import { mockWorks } from './mockWorks'
 import type { Scroll } from './place'
+import { redact } from './redact'
 import { describePlace, type Place } from './places'
 import { excerpt, hashLines, readSourceFile } from './sourceFile'
 import { isTaskPatch, isWorkData, isWorkIndex, type WorkData, type WorkIndex } from './workSchema'
 
-const maxSources = 20
 const maxAction = 500
+const maxTitle = 80
+const maxPlacements = 2000
+const maxMerged = 200
 // 예시 자료는 실제 파일이 없다. 형식을 넣기 전에 저장한 예시에도 보이도록 고정 ID로 찾는다. 등록한 자료의 ID는 UUID라 겹치지 않는다.
 const exampleTypes = new Map([...mockState.sources, ...mockWorks.flatMap(({ data }) => data.sources)].map(({ id, ext }) => [id, ext]))
 // 웹페이지가 문서와 파일의 자리를 다 차지하지 않게 한다.
 const maxWeb = 12
-const maxTopics = 12
 const clipEvidence = (lines: string[]) => Array.from(lines.join('\n')).slice(0, 500).join('')
+
+/** 서버(server/ai/briefing.py)의 _split과 _evidence_hash와 같은 규칙. 서버는 가린 글로 지문을 만든다. */
+export function evidenceHashes(sourceId: string, evidence: string) {
+  return redact(evidence).split(/\n|(?<=[^\d\s][.!?])\s+/).map(line => line.split(/\s+/).filter(Boolean).join(' ')).filter(Boolean)
+    .map(line => createHash('sha256').update(['evidence', sourceId, line].join('\0')).digest('hex').slice(0, 16))
+}
 
 function emptyData(): WorkData {
   return {
@@ -58,7 +69,7 @@ function readJson(file: string): unknown {
 }
 
 /** dir에는 이 저장소의 파일만 둔다. 작업 목록을 읽을 수 없으면 아무것도 덮어쓰지 않고 오류를 던진다. */
-export function openStore(dir: string, write: (file: string, value: unknown) => void = writeJson) {
+export function openStore(dir: string, write: (file: string, value: unknown) => void = writeJson, isHidden: (target: Target) => boolean = () => false) {
   const indexFile = join(dir, 'index.json')
   const worksDir = join(dir, 'works')
   // ID는 workSchema에서 형식을 검사했거나 직접 만든 UUID라 폴더 밖을 가리킬 수 없다.
@@ -97,6 +108,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   mkdirSync(worksDir, { recursive: true })
   const index = readIndex()
   let works = index.works
+  let places = { placements: index.placements ?? [], merged: index.merged ?? [] }
   const dataById = new Map<string, WorkData>()
   // 읽지 못한 작업도 목록에는 남겨 다음 저장 때 사라지지 않게 한다.
   for (const { id } of works) {
@@ -115,19 +127,109 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     ? index.workId
     : firstOpen(works)
 
-  function saveIndex(nextWorks: WorkIndex['works'], nextId: string | null) {
-    write(indexFile, { version: 1, works: nextWorks, workId: nextId } satisfies WorkIndex)
+  function saveIndex(nextWorks: WorkIndex['works'], nextId: string | null, nextPlaces = places) {
+    const exists = (id: string) => nextWorks.some(work => work.id === id)
+    const kept = {
+      placements: nextPlaces.placements.filter(item => exists(item.workId)).slice(-maxPlacements),
+      merged: nextPlaces.merged.filter(({ to }) => exists(to)).slice(-maxMerged)
+    }
+    write(indexFile, {
+      version: 1, works: nextWorks, workId: nextId,
+      ...(kept.placements.length && { placements: kept.placements }), ...(kept.merged.length && { merged: kept.merged })
+    } satisfies WorkIndex)
     works = nextWorks
     workId = nextId
+    places = kept
+  }
+
+  /** 사용자가 기록에서 제외한 앱, 사이트, 폴더의 자료. */
+  function hiddenIn({ files = [], docs = [], web = [], apps = [] }: WorkData) {
+    return new Set([
+      ...[...files, ...docs].filter(({ path, bundle }) => isHidden({ path, bundle })),
+      ...web.filter(({ origin, bundle }) => isHidden({ url: origin, bundle })), ...apps.filter(({ bundle, url }) => isHidden({ bundle, url }))
+    ].map(({ id }) => id))
+  }
+  const hiddenSources = (target: unknown) => hiddenIn(requireWork(target).data)
+
+  /** 여러 창을 모아 둔 앱 자료에서 제외한 파일과 사이트의 창 제목만 지운다. */
+  function dropTitles(data: WorkData): WorkData {
+    const names = [...(data.files ?? []), ...(data.docs ?? [])].filter(({ path }) => isHidden({ path })).map(({ path }) => basename(path).normalize('NFC'))
+    let changed = false
+    const apps = data.apps?.map(app => ({ ...app }))
+    const sources = data.sources.map(source => {
+      const app = apps?.find(({ id }) => id === source.id)
+      if (!app || isHidden({ bundle: app.bundle })) return source
+      const out = new Set((app.from ?? []).filter(({ path, url }) => isHidden({ path, url })).map(({ title }) => title))
+      const lines = source.evidence.split('\n')
+      const kept = lines.filter(line => !out.has(line) && !names.some(name => line.normalize('NFC').includes(name)))
+      if (kept.length === lines.length) return source
+      changed = true
+      app.from = app.from?.filter(({ title }) => kept.includes(title))
+      // 남은 제목의 주소를 모두 알 때만 마지막 주소를 뗀다. 모르면 이 자료 전체를 계속 제외한다.
+      if (isHidden({ url: app.url }) && kept.length && kept.every(line => app.from?.some(({ title }) => title === line))) {
+        const url = app.from!.filter(item => item.url).at(-1)?.url
+        if (url) app.url = url
+        else delete app.url
+      }
+      return { ...source, evidence: kept.join('\n') || source.title }
+    })
+    if (!changed) return data
+    const next: WorkData = { ...data, sources, apps }
+    if (data.recent) next.recent = relocate(next, data)
+    return next
+  }
+
+  /** AI에 알려도 되는 작업이나 주제인지. 제외한 자료에서만 나온 이름은 알리지 않는다. */
+  function isShared(id: string, topic?: string) {
+    const data = dataById.get(id)
+    const hidden = data ? hiddenIn(data) : new Set<string>()
+    return !hidden.size || data!.sources.some(source => !hidden.has(source.id) && (topic === undefined || source.topic === topic))
+  }
+
+  /** 제외한 자료가 든 작업의 요약을 갱신 대상으로 표시하고, 기다리던 분석 결과를 버리게 한다. */
+  function outdateHidden() {
+    for (const [id, data] of [...dataById]) {
+      const cleaned = dropTitles(data)
+      if (cleaned === data && !hiddenIn(data).size) continue
+      const next = { ...cleaned, revision: data.revision + 1 }
+      write(dataFile(id), next)
+      dataById.set(id, next)
+    }
+  }
+
+  /** 지금 내용을 새 기준으로 삼아 다음 변경부터 기록한다. */
+  const freshLines = (files: NonNullable<WorkData['files']>, match: (target: Target) => boolean = () => true) => files.map(file => {
+    if (!match(file)) return file
+    try {
+      const next = { ...file, lines: hashLines(readSourceFile(file.path, true).text) }
+      delete next.skip
+      return next
+    } catch {
+      // 잠겨 있으면 다음에 읽히는 내용을 기준으로만 삼고 변경으로 기록하지 않는다.
+      return { ...file, skip: true }
+    }
+  })
+
+  /** 전체 기록을 멈추거나 폴더를 제외한 동안 바뀐 내용은 다시 시작해도 가져오지 않는다. */
+  function skipChanges(match?: (target: Target) => boolean) {
+    for (const [id, data] of [...dataById]) {
+      if (!data.files?.length) continue
+      const next = { ...data, files: freshLines(data.files, match) }
+      if (isDeepStrictEqual(next, data)) continue
+      write(dataFile(id), next)
+      dataById.set(id, next)
+    }
   }
 
   function stateOf(id: string | null): WorkState {
     const data = { ...((id && dataById.get(id)) || emptyData()) }
     // 경로는 Main에만 두고 확장자만 화면에 알린다.
     const paths = new Map([...(data.files ?? []), ...(data.docs ?? [])].map(({ id, path }) => [id, path]))
+    const hidden = hiddenIn(data)
     data.sources = data.sources.map(source => {
       const ext = extname(paths.get(source.id) ?? '').slice(1).toLowerCase() || exampleTypes.get(source.id)
-      return ext ? { ...source, ext } : source
+      const shown = ext ? { ...source, ext } : source
+      return hidden.has(source.id) ? { ...shown, excluded: true } : shown
     })
     delete data.files
     delete data.apps
@@ -135,6 +237,8 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     delete data.web
     delete data.done
     delete data.seen
+    delete data.summaryPending
+    delete data.countedUntil
     return { ...data, works: works.filter(work => !work.archivedAt).map(({ id, title }) => ({ id, title })), workId: id }
   }
 
@@ -188,14 +292,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     if (data.paused === paused) return getState()
     const next: WorkData = { ...data, paused }
     if (!paused && data.files) {
-      // 지금 내용을 새 기준으로 삼아 다음 변경부터 기록한다.
-      next.files = data.files.map(file => {
-        try {
-          return { ...file, lines: hashLines(readSourceFile(file.path, true).text) }
-        } catch {
-          return file
-        }
-      })
+      next.files = freshLines(data.files)
     }
     write(dataFile(id), next)
     dataById.set(id, next)
@@ -205,19 +302,175 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   /** 작업의 자료 목록, 요약, 할 일을 지운다. 원본 파일은 건드리지 않는다. */
   function deleteWork(target: unknown): WorkState {
     const { id } = requireWork(target)
-    const [oldWorks, oldId] = [works, workId]
+    const [oldWorks, oldId, oldPlaces] = [works, workId, places]
     const rest = works.filter(work => work.id !== id)
     saveIndex(rest, workId === id ? firstOpen(rest) : workId)
     try {
       rmSync(dataFile(id), { force: true })
     } catch (error) {
       // 내용이 남았는데 지운 것처럼 보이지 않게 목록을 되돌린다.
-      saveIndex(oldWorks, oldId)
+      saveIndex(oldWorks, oldId, oldPlaces)
       throw error
     }
     dataById.delete(id)
     return getState()
   }
+
+  /** 보관함을 포함한 모든 작업을 지운다. 읽지 못한 작업의 파일도 지운다. 원본 파일은 건드리지 않는다. */
+  function deleteAll(): WorkState {
+    const failed: WorkIndex['works'] = []
+    let problem: unknown
+    for (const work of works) {
+      try {
+        rmSync(dataFile(work.id), { force: true })
+        dataById.delete(work.id)
+      } catch (error) {
+        // 지우지 못한 작업은 목록에 남겨 지운 것처럼 보이지 않게 한다.
+        failed.push(work)
+        problem = error
+      }
+    }
+    planned = undefined
+    saveIndex(failed, firstOpen(failed))
+    if (problem) throw problem
+    return getState()
+  }
+
+  /** 읽어 둔 본문 발췌가 있는 자료의 수. */
+  const countExcerpts = () => [...dataById.values()].flatMap(({ docs = [], web = [] }) => [...docs, ...web]).filter(({ excerptAt }) => excerptAt !== undefined).length
+
+  function requireActive(target: unknown) {
+    const work = requireWork(target)
+    if (isArchived(work.id)) throw new Error('보관한 작업이에요.')
+    return { ...work, title: works.find(({ id }) => id === work.id)!.title }
+  }
+
+  /** 이름을 바꾼다. 자동 분류는 이미 있는 작업의 이름을 바꾸지 않는다. */
+  function renameWork(target: unknown, input: unknown): WorkState {
+    const { id, data, title: before } = requireActive(target)
+    const title = typeof input === 'string' ? input.trim() : ''
+    if (!title || Array.from(title).length > maxTitle) throw new Error(`작업 이름은 1~${maxTitle}자로 입력해 주세요.`)
+    if (title === before) return getState()
+    // 이름도 AI에 보내는 내용이라 요약을 갱신 대상으로 표시하고, 옛 이름으로 기다리던 분석은 버린다.
+    const next = { ...data, revision: data.revision + 1 }
+    commit([[id, next]], () => updateIndex(id, { title }))
+    return getState()
+  }
+
+  /** 여러 작업을 함께 저장한다. 하나라도 실패하면 먼저 쓴 것을 되돌린다. */
+  function commit(changes: [string, WorkData][], finish: () => void) {
+    const written: string[] = []
+    try {
+      for (const [id, data] of changes) {
+        write(dataFile(id), data)
+        written.push(id)
+      }
+      finish()
+    } catch (error) {
+      // 나중에 쓴 것(자료를 내준 작업)부터 되돌린다. 되돌리지 못하면 받은 작업도 그대로 두어 자료가 양쪽에서 사라지지 않게 한다.
+      for (const [at, id] of [...written.entries()].reverse()) {
+        try {
+          write(dataFile(id), dataById.get(id))
+        } catch (problem) {
+          console.warn('작업 파일을 되돌리지 못했어요.', problem)
+          for (const [stuck, data] of changes.slice(0, at + 1)) dataById.set(stuck, data)
+          break
+        }
+      }
+      throw error
+    }
+    for (const [id, data] of changes) dataById.set(id, data)
+  }
+
+  // 마지막으로 보여 준 계획만 실행한다. 그사이 작업이 바뀌었으면 다시 확인받는다.
+  let planned: { planId: string; current: () => boolean; run: () => void } | undefined
+
+  function plan(kind: EditPlan['kind'], target: ReturnType<typeof requireActive>, source: ReturnType<typeof requireActive>, after: WorkData, result: EditResult, run: () => void): EditPlan {
+    const planId = randomUUID()
+    planned = {
+      planId, run,
+      current: () => [target, source].every(({ id, data, title }) => dataById.get(id) === data && !isArchived(id) && works.some(work => work.id === id && work.title === title))
+    }
+    return {
+      planId, kind, target: { id: target.id, title: target.title }, source: { id: source.id, title: source.title },
+      sources: after.sources.length, tasks: listTasks({ ...after, workId: target.id }).filter(({ status }) => status === 'open').length,
+      duplicates: result.duplicates, dropped: result.dropped, droppedTopics: result.droppedTopics, paused: after.paused
+    }
+  }
+
+  const placed = (keys: string[], id: string) => {
+    const own = new Set(keys)
+    return [...places.placements.filter(({ key }) => !own.has(key)), ...[...own].map(key => ({ key, workId: id }))]
+  }
+
+  /** 두 작업을 합친 결과를 미리 보여 준다. 아직 아무것도 바꾸지 않는다. */
+  function planMerge(keepId: unknown, removeId: unknown): EditPlan {
+    planned = undefined
+    const keep = requireActive(keepId)
+    const remove = requireActive(removeId)
+    if (keep.id === remove.id) throw new Error('서로 다른 작업을 골라 주세요.')
+    const { data: after, ...result } = mergeWorks(keep, remove, { now: new Date().toISOString(), hashes: evidenceHashes })
+    return plan('merge', keep, remove, after, result, () => {
+      const [oldWorks, oldId, oldPlaces] = [works, workId, places]
+      // 따로 놓았던 자료가 다시 갈라지지 않게 양쪽 자료의 자리를 모두 남은 작업으로 정한다.
+      const placements = placed([...placeKeysOf(keep.data), ...placeKeysOf(remove.data)], keep.id)
+        .map(item => item.workId === remove.id ? { ...item, workId: keep.id } : item)
+      const merged = [...places.merged.map(item => item.to === remove.id ? { ...item, to: keep.id } : item), { from: remove.id, to: keep.id }]
+      const category = works.find(({ id }) => id === remove.id)?.category
+      commit([[keep.id, after]], () => {
+        saveIndex(works.filter(({ id }) => id !== remove.id).map(work =>
+          work.id === keep.id && work.category === undefined && category !== undefined ? { ...work, category } : work), keep.id, { placements, merged })
+        try {
+          rmSync(dataFile(remove.id), { force: true })
+        } catch (error) {
+          saveIndex(oldWorks, oldId, oldPlaces)
+          throw error
+        }
+      })
+      dataById.delete(remove.id)
+    })
+  }
+
+  /** 고른 자료를 다른 작업으로 옮긴 결과를 미리 보여 준다. 한도를 넘으면 거절해 자료를 잃지 않는다. */
+  function planMove(fromId: unknown, sourceIds: unknown, toId: unknown): EditPlan {
+    planned = undefined
+    const from = requireActive(fromId)
+    const to = requireActive(toId)
+    if (from.id === to.id) throw new Error('서로 다른 작업을 골라 주세요.')
+    if (!Array.isArray(sourceIds) || !sourceIds.length) throw new Error('옮길 자료를 골라 주세요.')
+    const ids = [...new Set(sourceIds as string[])]
+    if (!ids.every(id => from.data.sources.some(source => source.id === id))) throw new Error('등록된 자료가 아니에요.')
+    const { from: rest, to: after, ...result } = moveSources(from, ids, to, { now: new Date().toISOString(), hashes: evidenceHashes })
+    return plan('move', to, from, after, result, () =>
+      // 받는 쪽부터 써서 도중에 꺼져도 자료가 사라지지 않게 한다.
+      commit([[to.id, after], [from.id, rest]], () =>
+        saveIndex(works, workId, { ...places, placements: placed(placeKeysOf(from.data, ids), to.id) })))
+  }
+
+  function applyEdit(planId: unknown): WorkState {
+    const next = planned
+    planned = undefined
+    if (!next || next.planId !== planId || !next.current()) throw new Error('작업이 바뀌었어요. 바뀔 내용을 다시 확인해 주세요.')
+    next.run()
+    return getState()
+  }
+
+  /** 합쳐서 없어진 작업의 ID면 남은 작업의 ID를 준다. */
+  function resolveWork(id: string) {
+    return works.some(work => work.id === id) ? id : places.merged.find(({ from }) => from === id)?.to ?? id
+  }
+
+  /** 사용자가 이 자료의 자리로 정한 작업. 보관했거나 지운 작업이면 없다. */
+  function placeOfWork(keys: string[]) {
+    for (const key of keys) {
+      const id = places.placements.find(item => item.key === key)?.workId
+      if (id && dataById.has(id) && !isArchived(id)) return id
+    }
+    return undefined
+  }
+
+  /** 사용자가 자료를 옮기거나 합쳐 둔 작업인지. */
+  const isArranged = (id: string) => places.placements.some(({ workId }) => workId === id)
 
   function updateIndex(id: string, change: Partial<WorkIndex['works'][number]>) {
     const next = works.map(work => work.id === id ? { ...work, ...change } : work)
@@ -243,8 +496,11 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
 
   /** 카테고리를 정한 적이 없는 작업. 사용자가 고른 미분류는 null이라 빠진다. */
   function getUncategorized() {
-    return works.filter(({ id, category }) => category === undefined && dataById.has(id)).map(({ id, title }) =>
-      ({ id, title, summary: dataById.get(id)!.briefing?.summary.map(({ text }) => text).join(' ') ?? '' }))
+    return works.filter(({ id, category }) => category === undefined && dataById.has(id) && isShared(id)).map(({ id, title }) => {
+      const data = dataById.get(id)!
+      const hidden = hiddenIn(data)
+      return { id, title, summary: data.briefing?.summary.filter(({ sourceIds }) => !sourceIds.some(source => hidden.has(source))).map(({ text }) => text).join(' ') ?? '' }
+    })
   }
 
   /** 보관한 작업과 모든 작업에서 완료한 할 일. */
@@ -272,7 +528,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   }
 
   /** 읽은 파일을 자료에 반영해 저장한다. 내용이 달라졌으면 true를 반환한다. */
-  function mergeFiles(id: string, data: WorkData, read: ReturnType<typeof readSourceFile>[]) {
+  function mergeFiles(id: string, data: WorkData, read: ReturnType<typeof readSourceFile>[], { bundle, nameOnly }: { bundle?: string; nameOnly?: boolean } = {}) {
     const sources = [...data.sources]
     const files = [...(data.files ?? [])]
     let changed = false
@@ -283,13 +539,18 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       const at = known < 0 ? -1 : sources.findIndex(source => source.id === files[known].id)
       if (at < 0) {
         const sourceId = randomUUID()
-        sources.push({ id: sourceId, kind: 'file', title, evidence: excerpt(text) })
-        files.push({ id: sourceId, path, lines })
+        sources.push({ id: sourceId, kind: 'file', title, evidence: nameOnly ? title : excerpt(text) })
+        files.push({ id: sourceId, path, lines, ...(bundle && { bundle }) })
         changed = true
         continue
       }
-      const before = files[known].lines
-      files[known] = { ...files[known], lines }
+      const { skip, ...file } = files[known]
+      const before = file.lines
+      files[known] = { ...file, lines }
+      if (skip) {
+        upgraded = true
+        continue
+      }
       // 이전 버전이 저장한 자료에는 지문이 없어 발췌로 비교한다.
       if (before ? isDeepStrictEqual(before, lines) : sources[at].evidence === excerpt(text)) {
         upgraded ||= !before
@@ -311,13 +572,24 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   /** 하나라도 읽지 못하거나 한도를 넘으면 아무것도 등록하지 않는다. 이미 등록한 파일은 ID를 유지하고 발췌만 갱신한다. */
   function addFiles(target: unknown, paths: string[]): WorkState {
     const { id, data } = requireRecording(target)
-    mergeFiles(id, data, paths.map(path => readSourceFile(path)))
+    if (paths.some(path => isHidden({ path }))) throw new Error('기록에서 제외한 폴더의 파일이에요.')
+    const read = paths.map(path => readSourceFile(path))
+    // 직접 고른 파일은 처음 찾은 앱을 제외해도 계속 쓴다.
+    const picked = new Set(read.map(({ path }) => path))
+    const isFound = (file: NonNullable<WorkData['files']>[number]) => !!file.bundle && picked.has(file.path)
+    mergeFiles(id, data, read)
+    const latest = dataById.get(id)!
+    if (latest.files?.some(isFound)) {
+      const next = { ...latest, files: latest.files.map(file => isFound(file) ? { ...file, bundle: undefined } : file) }
+      write(dataFile(id), next)
+      dataById.set(id, next)
+    }
     return getState()
   }
 
   /** 자동 기록을 작업에 더한다. 작업이 없으면 만들고, 그 작업을 선택한 뒤 ID를 돌려준다. */
-  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt, category, pathTopics, topics: spent = [] }: {
-    windows: { app: string; bundle: string; title: string; url?: string; topic?: string }[]
+  function addActivity(target: string | null, title: string, { windows, paths, docs: opened = [], web: seen = [], recent: trail = [], lastActiveAt, category, pathTopics, pathBundles, nameOnly, topics: spent = [], days = [], countedUntil }: {
+    windows: { app: string; bundle: string; title: string; url?: string; path?: string; topic?: string }[]
     paths: string[]
     docs?: { path: string; bundle: string; place?: Place; excerpt?: string[]; topic?: string }[]
     web?: { page: string; title: string; origin: string; bundle: string; url?: string; scroll?: Scroll; excerpt: string[]; topic?: string }[]
@@ -326,8 +598,15 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     category?: Category
     /** 등록할 파일의 세부 주제. */
     pathTopics?: Map<string, string>
+    /** 파일을 연 앱. 그 앱을 제외하면 파일도 뺀다. */
+    pathBundles?: Map<string, string>
+    /** 내용은 읽지 않고 이름만 남길 파일. */
+    nameOnly?: Set<string>
     /** 이번에 한 세부 주제와 쓴 시간(분). 최근에 한 것이 뒤에 온다. */
     topics?: { name: string; minutes: number }[]
+    /** 이번에 한 일을 날짜별로 나눈 것과, 그 시간을 센 마지막 시각. */
+    days?: DayRecord[]
+    countedUntil?: number
   }): string {
     if (target === null) createWork(title)
     else selectWork(target)
@@ -395,16 +674,20 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       const evidence = lines.reverse().join('\n')
       // 창은 본 순서대로 온다. 마지막으로 본 페이지로 돌아갈 수 있게 한다.
       const url = used.filter(item => item.url).at(-1)?.url
+      // 나중에 폴더나 사이트를 제외하면 그 창 제목만 지울 수 있게 출처를 남긴다.
+      const origins = new Map([...(at < 0 ? [] : apps.find(({ id }) => id === sources[at].id)?.from ?? []), ...used.map(({ title, path, url }) => ({ title, ...(path && { path }), ...(url && { url }) }))]
+        .filter(({ title }) => lines.includes(title)).map(item => [JSON.stringify(item), item]))
+      const from = [...origins.values()].slice(-50)
       if (at >= 0) {
         const { id: sourceId } = sources[at]
-        if (url) apps = apps.map(item => item.id === sourceId ? { ...item, url } : item)
+        apps = apps.map(item => item.id === sourceId ? { ...item, ...(url && { url }), from } : item)
         sources[at] = { ...sources[at], evidence }
         touched.add(sourceId)
       } else if (makeRoom(apps)) {
         const sourceId = randomUUID()
         sources.push({ id: sourceId, kind: 'app', title: used[0].app, evidence, ...(topic && { topic }) })
         touched.add(sourceId)
-        apps.push({ id: sourceId, bundle, ...(url && { url }) })
+        apps.push({ id: sourceId, bundle, ...(url && { url }), from })
       }
     }
     // 실제로 저장된 자료만 가리킨다. 경로와 창 제목을 별도로 복제하지 않는다.
@@ -434,6 +717,10 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     const next: WorkData = {
       ...data, sources, apps, docs, web, ...(topics.length && { topics: topics.slice(0, maxTopics) }),
       seen: [...(data.seen ?? []).filter(id => !touched.has(id)), ...touched].filter(id => kept.has(id)),
+      // 분류와 같은 파일에 함께 남겨야 앱이 바로 꺼져도 요약할 작업을 다시 찾는다.
+      summaryPending: true,
+      // 쓴 시간과 센 시각을 한 번에 저장해 같은 활동을 다시 분류해도 두 번 더하지 않는다.
+      ...(days.length && { days: mergeDays(data.days, days) }), ...(countedUntil && { countedUntil }),
       recent: recent.slice(-3), lastActiveAt, revision: data.revision + 1, updatedAt: new Date().toISOString()
     }
     write(dataFile(id), next)
@@ -445,7 +732,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
       try {
         const file = readSourceFile(path)
         if (!known.has(file.path) && room-- <= 0) break
-        mergeFiles(id, dataById.get(id)!, [file])
+        mergeFiles(id, dataById.get(id)!, [file], { bundle: pathBundles?.get(path), nameOnly: nameOnly?.has(path) })
         const topic = pathTopics?.get(path)
         const latest = dataById.get(id)!
         const sourceId = latest.files?.find(item => item.path === file.path)?.id
@@ -551,13 +838,24 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
   function saveBriefing(briefing: Briefing, mode: 'mock' | 'live') {
     const { id, data } = requireWork(briefing.workId)
     const next: WorkData = { ...data, briefing, mode, briefingAt: new Date().toISOString() }
+    delete next.summaryPending
     write(dataFile(id), next)
     dataById.set(id, next)
   }
 
+  /** 자동 기록을 넣었지만 요약을 못 받은 작업. 멈췄거나 보관한 작업은 뺀다. 표시를 남기기 전 버전에서 실패한 작업은 요약이 아예 없다. */
+  function getPendingSummaries() {
+    return works.flatMap(({ id, archivedAt }) => {
+      const data = dataById.get(id)
+      // 자료를 모두 기록에서 제외했으면 보낼 것이 없다.
+      const hidden = data && hiddenIn(data)
+      return data && !archivedAt && !data.paused && data.sources.some(source => !hidden?.has(source.id)) && (data.summaryPending || (data.lastActiveAt && !data.briefing)) ? [id] : []
+    })
+  }
+
   /** 기록 중인 모든 작업의 파일 경로. */
   function watchedPaths() {
-    return [...new Set([...dataById].flatMap(([id, { paused, files }]) => paused || isArchived(id) ? [] : files ?? []).map(({ path }) => path))]
+    return [...new Set([...dataById].flatMap(([id, { paused, files }]) => paused || isArchived(id) ? [] : files ?? []).filter(file => !isHidden(file)).map(({ path }) => path))]
   }
 
   /** 등록한 파일을 다시 읽는다. 읽지 못한 파일은 마지막 발췌를 유지한다. 바뀐 작업이 있으면 true를 반환한다. */
@@ -573,7 +871,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     let changed = false
     for (const [id, data] of [...dataById]) {
       if (data.paused || isArchived(id)) continue
-      const files = (data.files ?? []).flatMap(({ path }) => read.get(path) ?? [])
+      const files = (data.files ?? []).filter(file => !isHidden(file)).flatMap(({ path }) => read.get(path) ?? [])
       try {
         if (files.length && mergeFiles(id, data, files)) changed = true
       } catch (error) {
@@ -583,7 +881,7 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
     return changed
   }
 
-  return { getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, watchedPaths, refreshFiles }
+  return { isShared, hiddenSources, outdateHidden, skipChanges, deleteAll, countExcerpts, countWorks: () => works.length, listWorks: () => [...dataById.keys()], renameWork, planMerge, planMove, applyEdit, resolveWork, placeOfWork, isArranged, getState, getAllStates, createWork, selectWork, setPaused, deleteWork, archiveWork, restoreWork, setCategory, getUncategorized, getArchive, getArchivedWorks, requireRecording, getFiles, getApps, getDocs, getWeb, placeOf, dropExcerpts, getWindows, addFiles, addActivity, updateTask, getWork, saveBriefing, getPendingSummaries, watchedPaths, refreshFiles }
 }
 
 export type WorkStore = ReturnType<typeof openStore>

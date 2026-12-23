@@ -1,10 +1,10 @@
 import { net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { AnalysisError, AnalysisPayload, Briefing, Preview } from '../shared/state'
-import { needsRecentAI } from '../shared/recent'
+import { needsRecentAI, withoutExcerpt } from '../shared/recent'
 import { redact } from './redact'
 import { isBriefing } from './workSchema'
-import type { WorkStore } from './workStore'
+import { evidenceHashes, type WorkStore } from './workStore'
 
 const maxText = 500
 const maxBody = 64 * 1024
@@ -66,7 +66,10 @@ function checkBriefing(value: unknown, payload: AnalysisPayload): Briefing | nul
   }
 }
 
-export function createAnalysis(getStore: () => WorkStore, getConfig: () => ServerConfig) {
+export function createAnalysis(getStore: () => WorkStore, getConfig: () => ServerConfig, readsContent: () => boolean = () => true, getRules: () => unknown = () => null) {
+  // 만든 뒤 기록 제외 목록이 바뀐 요청은 작업의 버전이 같아도 보내거나 저장하지 않는다.
+  const rulesOf = new WeakMap<AnalysisPayload, string>()
+  const rules = () => JSON.stringify(getRules())
   // 마지막 미리보기만 보낼 수 있다. 보여 준 내용과 보내는 내용이 같도록 payload를 Main에 둔다.
   let pending: Preview | undefined
   // 먼저 보낸 분석이 나중에 끝나도 그사이 저장된 새 결과를 덮지 않게 보낸 순서를 센다.
@@ -76,15 +79,24 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
   function build(target: unknown, sourceIds: unknown): AnalysisPayload {
     const { id, title, data } = getStore().getWork(target)
     if (!Array.isArray(sourceIds) || !sourceIds.length) throw new Error('보낼 자료를 골라 주세요.')
-    const sources = data.sources.filter(source => sourceIds.includes(source.id))
+    // 기록에서 제외한 앱, 사이트, 폴더의 자료는 고르더라도 보내지 않는다.
+    const hidden = getStore().hiddenSources(id)
+    const sources = data.sources.filter(source => sourceIds.includes(source.id) && !hidden.has(source.id))
     if (sources.length !== new Set(sourceIds).size) throw new Error('등록된 자료가 아니에요.')
     const picked = new Set(sources.map(source => source.id))
+    // 본문 분석 동의를 거뒀으면 전에 저장한 발췌도 보내지 않는다.
+    const unread = new Set(readsContent() ? [] : [...(data.docs ?? []), ...(data.web ?? [])].map(item => item.id))
+    // 할 일은 어느 자료에서 나왔는지 저장하지 않는다. 제외한 자료가 있으면 보내도 되는 자료에서 나온 것이 확실한 할 일만 보낸다.
+    const suggested = new Map(data.briefing?.suggestions.map(({ key, sourceIds }) => [key, sourceIds]))
+    const visible = new Set(hidden.size ? data.sources.filter(source => !hidden.has(source.id)).flatMap(source => evidenceHashes(source.id, source.evidence)) : [])
+    const canSend = ({ key, evidenceHash }: { key: string; evidenceHash: string }) => !hidden.size ||
+      (suggested.has(key) ? !suggested.get(key)!.some(source => hidden.has(source)) : visible.has(evidenceHash))
     const payload: AnalysisPayload = {
       workId: id, revision: data.revision, tasksRevision: data.tasksRevision, title: clip(title) || '제목 없음',
       sources: sources.map(source => ({
-        id: source.id, kind: source.kind, title: clip(source.title) || '제목 없음', evidence: clip(source.evidence)
+        id: source.id, kind: source.kind, title: clip(source.title) || '제목 없음', evidence: clip(unread.has(source.id) ? withoutExcerpt(source.evidence) : source.evidence)
       })),
-      tasks: data.tasks.map(({ key, action, evidenceHash, status, userEdited }) =>
+      tasks: data.tasks.filter(canSend).map(({ key, action, evidenceHash, status, userEdited }) =>
         ({ key, action: clip(action), evidenceHash, status, userEdited })),
       answers: data.answers.filter(({ sourceId }) => picked.has(sourceId))
         .map(({ questionId, sourceId }) => ({ questionId, sourceId }))
@@ -92,6 +104,7 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
     // 일부 자료만 보낼 때 중간 단계를 생략해 잘못된 순서를 만들지 않는다.
     if (needsRecentAI({ sources: payload.sources, recent: data.recent })) payload.recent = data.recent
     if (Buffer.byteLength(JSON.stringify(payload)) > maxBody) throw new Error('보낼 내용이 너무 많아요. 자료를 줄여 주세요.')
+    rulesOf.set(payload, rules())
     return payload
   }
 
@@ -132,7 +145,9 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
     }
   }
 
-  const isCurrent = ({ workId, revision, tasksRevision }: AnalysisPayload) => {
+  const isCurrent = (payload: AnalysisPayload) => {
+    const { workId, revision, tasksRevision } = payload
+    if (rulesOf.get(payload) !== rules()) return false
     try {
       const { data } = getStore().getWork(workId)
       return data.revision === revision && data.tasksRevision === tasksRevision
@@ -172,7 +187,8 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
   async function analyzeWork(workId: string) {
     let payload: AnalysisPayload
     try {
-      payload = build(workId, getStore().getWork(workId).data.sources.map(({ id }) => id))
+      const hidden = getStore().hiddenSources(workId)
+      payload = build(workId, getStore().getWork(workId).data.sources.map(({ id }) => id).filter(id => !hidden.has(id)))
     } catch {
       return fail('INVALID_INPUT')
     }

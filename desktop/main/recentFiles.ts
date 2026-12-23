@@ -77,7 +77,7 @@ export function rank(files: RecentFile[], now: number) {
 const idByPath = new Map<string, string>()
 const pathById = new Map<string, string>()
 
-export async function suggestFiles(registered: string[]): Promise<FileSuggestion[]> {
+export async function suggestFiles(registered: string[], isHidden: (path: string) => boolean = () => false): Promise<FileSuggestion[]> {
   let files: RecentFile[]
   try {
     files = await fileSearch.find()
@@ -86,7 +86,7 @@ export async function suggestFiles(registered: string[]): Promise<FileSuggestion
     throw new Error('자주 쓴 파일을 찾지 못했어요.')
   }
   const known = new Set(registered.map(path => path.normalize('NFC')))
-  return rank(files.filter(({ path }) => !known.has(path.normalize('NFC'))), Date.now())
+  return rank(files.filter(({ path }) => !known.has(path.normalize('NFC')) && !isHidden(path)), Date.now())
     .slice(0, maxSuggestions)
     .map(({ path, useCount, lastUsedAt, modifiedAt }) => {
       const id = idByPath.get(path) ?? randomUUID()

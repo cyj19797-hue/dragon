@@ -374,6 +374,12 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .progress li > :first-child { min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .progress small { font-size: var(--text-small); }
 .progress .lost { color: var(--warn); font-weight: 600; }
+
+.privacy { margin-top: var(--gap-block); padding-top: var(--gap-block); border-top: 1px solid var(--line); }
+.privacy form.row { flex-wrap: nowrap; }
+.privacy input[name="site"], .privacy select { flex: 1; min-width: 0; color: var(--ink); }
+.privacy .row + .why { margin-top: var(--gap-item); }
+.privacy .check:first-of-type { margin-top: var(--gap-item); }
 .create label { display: block; margin-bottom: 5px; font-size: var(--text-sub); font-weight: 600; color: var(--soft); }
 .create .row { flex-wrap: nowrap; margin: 0; }
 .create input { flex: 1; }
@@ -447,6 +453,16 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .delete .archive-work { background: var(--shade); border-color: transparent; color: var(--on); }
 .delete .archive-work:hover { background: var(--shade-hover); border-color: transparent; }
 .delete .row { margin-top: var(--gap-item); }
+/* 이름 변경과 합치기. 삭제 버튼 바로 위에 붙는다. */
+.arrange + .delete { margin-top: 0; padding-top: 0; }
+.arrange label, .move label { display: block; margin: var(--gap-item) 0 4px; font-size: var(--text-sub); font-weight: 600; }
+.arrange :is(input, select), .move select { width: 100%; color: var(--ink); }
+.arrange .primary { color: var(--on-accent); }
+.plan { margin-top: var(--gap-item); font-size: var(--text-sub); line-height: 1.45; }
+.plan ul { margin: 4px 0 0; padding-left: 16px; list-style: disc; }
+.sources .plan li { padding: 0; background: none; border: 0; }
+.sources .plan li + li { margin-top: 0; }
+.move { margin-top: var(--gap-block); padding: var(--card); border: 1px solid var(--line); border-radius: 9px; }
 /* 먼저 할 일은 작업 이름 바로 아래에 두고, 작업 삭제만 맨 아래로 내린다. */
 .side-next:not(:empty) { margin-top: var(--gap-section); }
 .side-next b { margin-bottom: var(--gap-item); font-size: var(--text-sub); }
@@ -547,6 +563,14 @@ summary:hover::before { border-color: var(--ink); }
 /* 요약 카드(흰 바탕)보다 한 단계 낮게 보이도록 바탕을 옅게 하고 제목을 14px로 둔다. */
 /* 위아래 여백을 같게 보이도록 아래는 발췌의 줄 간격(약 2px)만큼 덜 준다. */
 .sources li { padding: var(--card); padding-bottom: calc(var(--gap-block) - 2px); background: var(--surface-weak); border: 1px solid var(--line); border-radius: 9px; }
+.days li + li { margin-top: var(--gap-block); }
+.days h4 { display: flex; align-items: baseline; gap: var(--gap-item); font-size: var(--text-body); font-weight: 600; }
+.days h4 small, .days .last { color: var(--soft); font-size: var(--text-small); }
+.days h4 small { font-weight: 500; }
+.days .last b { font-weight: 500; }
+.days li > h4, .days li > p { margin: 0; }
+.days li > p { margin-top: 4px; overflow-wrap: anywhere; }
+.days > button { margin-top: var(--gap-block); }
 .topic + .topic { margin-top: var(--gap-block); }
 .topic h4 { display: flex; align-items: baseline; gap: var(--gap-item); margin-bottom: var(--gap-title); font-size: var(--text-body); font-weight: 600; }
 .topic h4 small { color: var(--soft); font-size: var(--text-small); font-weight: 500; }

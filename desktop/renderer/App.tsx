@@ -8,7 +8,7 @@ import Activity from './flows/Activity'
 import Archive from './Archive'
 import Handover from './Handover'
 import Pin, { usePins } from './Pin'
-import { markOf, isBusy, type ActivitySource } from './progress'
+import { failureOf, type ActivitySource } from './progress'
 import Theme from './Theme'
 import { useActivity } from './useActivity'
 import { MAX_SECTIONS } from './workList'
@@ -16,7 +16,6 @@ import Works, { toneOf } from './Works'
 
 export default function App({ api, missing, widget, source }: { api: IeoonApi; missing: string[]; widget: boolean; source?: ActivitySource }) {
   const activity = useActivity(source)
-  const progress = activity.status?.progress
   const [state, setState] = useState<WorkState | null>(null)
   const [failed, setFailed] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -212,13 +211,13 @@ export default function App({ api, missing, widget, source }: { api: IeoonApi; m
     content = <>
       {work && <div className="opened" hidden={!inside}>
         <Handover key={work.id} api={api} missing={missing} state={state} title={work.title} tone={toneOf(state, work.id)}
-          apply={apply} onHome={() => setOpened(false)} mark={markOf(progress, work.id)} tidying={!!activity.status && isBusy(activity.status)} retry={activity.retry}
+          apply={apply} onHome={() => setOpened(false)} activity={activity.status} failure={failureOf(activity.status, work.id)} retry={activity.retry}
           pin={state.works.length > 1 && <Pin id={work.id} title={work.title} pins={pins} onToggle={() => togglePin(work.id)} />} resume={resume && inside} onResumed={() => setResume(false)} />
       </div>}
-      {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError} pins={pins} progress={progress}
+      {!inside && listing && <AllWorks state={state} all={all} openingId={selectingId} disabled={pending} error={selectError} pins={pins} activity={activity.status}
         onOpen={id => void handleOpen(id)} onBack={() => showList(false)} />}
       {!inside && !listing && <>
-        <Works state={state} all={all} openingId={selectingId} disabled={pending} pins={pins} onPin={togglePin} progress={progress}
+        <Works state={state} all={all} openingId={selectingId} disabled={pending} pins={pins} onPin={togglePin} activity={activity.status}
           onOpen={(id, resume) => void handleOpen(id, resume)} onShowAll={() => showList(true)} />
         {selectError && <p className="toast error" role="alert">{selectError}</p>}
       </>}
@@ -233,7 +232,7 @@ export default function App({ api, missing, widget, source }: { api: IeoonApi; m
       {/* 위젯을 끌어 옮기는 띠. 버튼보다 먼저 있어야 그 위의 버튼을 누를 수 있다. */}
       {widget && <div className="strip" aria-hidden="true" />}
       <div className={inside || listing || archiving ? 'controls plain' : 'controls'}>
-        {!failed && <Activity hidden={inside || folded} activity={activity} workIds={state?.works.map(({ id }) => id) ?? []} onOpen={id => void handleOpen(id)} />}
+        {!failed && <Activity hidden={inside || folded} activity={activity} works={state?.works ?? []} onOpen={id => void handleOpen(id)} />}
         {!failed && state && <button ref={archiveButton} className="quiet" hidden={inside || listing || folded || archiving} onClick={() => setArchiving(true)}>보관함</button>}
         {!failed && !!state?.works.length && <>
           <button className="quiet" popoverTarget="create-work" hidden={inside || listing || folded || archiving}>+ 새 작업</button>

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createExample } from './example.ts'
 import { headingOf, openedText, resumeTargetOf, targetName } from './resume.ts'
 
 const file = { id: 'f', kind: 'file', title: '메모', evidence: '내용' }
@@ -62,4 +63,16 @@ test('연 결과를 개수와 이름으로 알린다', () => {
   assert.equal(openedText(1, 2, ['비교표', '초안']), '1개를 열었어요. ‘비교표’, ‘초안’은 찾을 수 없어요.')
   assert.equal(openedText(0, 1, ['Lect1']), '‘Lect1’을(를) 열지 못했어요.')
   assert.equal(openedText(1, 1, []), '1개를 열었어요. 자료 1개는 찾을 수 없어요.')
+})
+test('작업을 합치거나 자료를 옮겨도 남은 자료로 이어진다', async () => {
+  const merge = createExample(null).api
+  const joined = await merge.applyEdit((await merge.planMerge('report', 'trip')).planId)
+  const target = resumeTargetOf(joined)
+  assert.deepEqual([joined.workId, target.missing], ['report', 0])
+  assert.ok(target.kind !== 'none' && target.sourceIds.every(id => joined.sources.some(source => source.id === id)))
+
+  const move = createExample(null).api
+  await move.applyEdit((await move.planMove('trip', ['s2'], 'report')).planId)
+  const left = resumeTargetOf(await move.selectWork('trip'))
+  assert.deepEqual([left.kind, left.sourceIds, left.missing], ['task', ['s1'], 0])
 })

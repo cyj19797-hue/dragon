@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { isExcluded, readExclusions, siteNames, withExclusion, withoutExclusion, type Exclusions, type Target } from './exclusions'
 import { findImported, isPlace, readPlace, splitPlace, type Place } from './places'
 import { isScroll, type Scroll } from './place'
 import { redact } from './redact'
@@ -30,6 +31,8 @@ export interface Sample {
   page?: string
   /** 브라우저에서 보던 주소. 다시 열 때만 쓰고 Main 밖으로 보내지 않는다. */
   url?: string
+  /** 제외한 사이트가 아닌 것을 확인했는지. 저장하지 않는다. */
+  siteChecked?: boolean
 }
 /** 확장이 허용된 사이트에서 읽은 화면. 이 PC에만 둔다. */
 export interface Page {
@@ -58,6 +61,11 @@ interface Saved {
   version: 1
   consentAt: string | null
   paused: boolean
+  /** 시간을 정해 멈췄으면 다시 시작하는 시각. */
+  pausedUntil?: number
+  /** 마지막으로 멈춘 시각. */
+  pausedAt?: number
+  excluded?: Exclusions
   /** 이 시각까지의 기록은 이미 정리했다. */
   handledUntil: number
   entries: Entry[]
@@ -88,6 +96,7 @@ const excludedApps = [
 // 브라우저 제목으로만 알 수 있는 민감한 화면과 비공개 창.
 const privateTitle = /시크릿|사생활 보호|개인정보 보호 브라우징|incognito|inprivate|private brows|로그인|log ?in\b|sign ?in\b|결제|비밀번호|password|은행|뱅킹|bank|메일|mail\b|받은편지함|inbox|messenger|whatsapp/i
 // 제목 끝의 브라우저 이름 뒤에는 프로필 이름이 붙을 수 있어 끝까지 뗀다. 예: '숙소 비교 - Chrome - 홍길동 (내 Chrome)'
+const otherBrowsers = /^win\.(?:vivaldi|opera|zen|arc)$|vivaldi|operasoftware/i
 const browsers = /chrome|chromium|safari|firefox|edgemac|msedge|brave|whale|thebrowser/i
 // Chrome이 제목에 붙이는 탭 상태. 숫자가 계속 바뀌어 같은 창이 여러 개로 나뉜다.
 const browserNotice = /(?:\s+[-–—]\s+(?:메모리 사용량 많음|High memory usage)(?:\s+[-–—]\s+[\d.,]+\s*[KMG]B)?|\s+[-–—]\s+(?:오디오 재생 중|Audio playing))+$/
@@ -108,8 +117,8 @@ function run(argv) {
 }`
 
 /** 화면 맨 앞 창의 앱, 제목, 열린 파일 위치만 읽는다. 화면을 찍거나 창 안의 내용을 읽지 않는다. */
-export async function readFrontWindow(): Promise<Sample | null> {
-  if (process.platform === 'win32') return readWindowsFront(excludedApps)
+export async function readFrontWindow(sites: string[] = []): Promise<Sample | null> {
+  if (process.platform === 'win32') return readWindowsFront(excludedApps, undefined, sites)
   const { stdout } = await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script, ...excludedApps], { timeout: 4000 })
   const value = JSON.parse(stdout) as { app: string; bundle: string; title: string | null; doc: string | null } | null
   if (!value?.title) return null
@@ -158,14 +167,19 @@ const isPagePlace = (value: unknown): value is PagePlace =>
 
 interface Options {
   file: string
-  sample?: () => Promise<Sample | null>
+  /** 제외한 사이트를 주면 그 사이트의 창은 읽지 않는다. */
+  sample?: (sites: string[]) => Promise<Sample | null>
   /** 자리를 비운 시간(초). 잠겼으면 Infinity. */
   idle: () => number
   now?: () => number
+  /** 멈춘 기록을 다시 시작하기 직전에 부른다. 실패하면 멈춘 채로 둔다. */
+  beforeResume?: () => void
+  /** 정한 시간이 지나 저절로 다시 시작했을 때 부른다. */
+  onResume?: () => void
 }
 
 /** 동의한 뒤에만 기록한다. 기록은 이 PC의 파일 하나에만 둔다. */
-export function createActivity({ file, sample = readFrontWindow, idle, now = Date.now }: Options) {
+export function createActivity({ file, sample = readFrontWindow, idle, now = Date.now, beforeResume, onResume }: Options) {
   let saved: Saved = { version: 1, consentAt: null, paused: false, handledUntil: 0, entries: [] }
   try {
     const value = JSON.parse(readFileSync(file, 'utf8')) as Saved
@@ -175,6 +189,9 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
       if (!saved.places?.every(isPagePlace)) saved.places = []
       if (!saved.origins?.every(item => typeof item === 'string')) saved.origins = []
       if (typeof saved.content !== 'boolean') delete saved.content
+      if (!Number.isFinite(saved.pausedUntil)) delete saved.pausedUntil
+      if (!Number.isFinite(saved.pausedAt)) delete saved.pausedAt
+      saved.excluded = readExclusions(saved.excluded)
     }
   } catch { /* 없거나 손상됐으면 동의부터 다시 받는다. */ }
   let timer: NodeJS.Timeout | undefined
@@ -195,12 +212,37 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     dirty = false
   }
   const recording = () => !!saved.consentAt && !saved.paused
+  const rules = () => saved.excluded ?? { apps: [], sites: [], folders: [] }
+  const excludes = (target: Target) => isExcluded(rules(), target)
+  /** 크롬 확장이 보낸 화면. 확장은 앱 이름을 보내지 않지만 크롬에서만 온다. */
+  const outPage = (excluded: Exclusions, origin: string) => excluded.apps.some(({ bundle }) => chrome.test(bundle)) || isExcluded(excluded, { url: origin })
+  /** 제외한 사이트가 있으면, 주소를 확인하지 못한 브라우저 창은 그 사이트일 수 있어 기록하지 않는다. */
+  const hides = ({ bundle, path, url, siteChecked }: Sample) => excludes({ bundle, path, url }) ||
+    (rules().sites.length > 0 && !path && !url && !siteChecked && (browsers.test(bundle) || otherBrowsers.test(bundle)))
+  let settling = false
+  /** 정한 시간이 지났으면 다시 시작한다. */
+  function settle() {
+    if (settling || !saved.paused || !saved.pausedUntil || now() < saved.pausedUntil) return
+    settling = true
+    try {
+      beforeResume?.()
+      reset()
+      save({ paused: false, pausedUntil: undefined })
+    } catch (error) {
+      console.warn('기록을 다시 시작하지 못했어요. 다음에 다시 시도해요.', error)
+      return
+    } finally {
+      settling = false
+    }
+    onResume?.()
+  }
   const reads = () => recording() && saved.content === true
   /** 같은 제목의 페이지가 여럿이면 가장 최근에 화면에 보인 것이다. */
   const pageOf = ({ bundle, title }: Sample) =>
     reads() && chrome.test(bundle) ? saved.pages?.filter(page => page.title === title).at(-1)?.id : undefined
 
   async function tick() {
+    settle()
     if (!recording() || reading) return
     if (idle() >= idleSeconds) {
       current = undefined
@@ -209,9 +251,10 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     reading = true
     const started = generation
     try {
-      const raw = await sample()
+      const raw = await sample(siteNames(rules().sites))
       if (started !== generation) return
-      const found = raw && cleanSample(raw)
+      const found = raw && !hides(raw) ? cleanSample(raw) : null
+      if (found) delete found.siteChecked
       const time = now()
       const page = found && !found.path ? pageOf(found) : undefined
       if (page) found!.page = page
@@ -255,7 +298,7 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
   }
 
   return {
-    tick, flush,
+    tick, flush, settle, excludes,
     start() {
       timer ??= setInterval(() => void tick(), sampleMs)
     },
@@ -265,12 +308,41 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
       flush()
     },
     consent() {
-      save({ consentAt: new Date(now()).toISOString(), paused: false })
+      if (saved.paused) beforeResume?.()
+      save({ consentAt: new Date(now()).toISOString(), paused: false, pausedUntil: undefined })
     },
-    setPaused(paused: boolean) {
+    /** minutes를 주면 그만큼만 멈추고 저절로 다시 시작한다. */
+    setPaused(paused: boolean, minutes?: number) {
+      if (!paused && saved.paused) beforeResume?.()
       reset()
-      save({ paused })
+      save({ paused, pausedUntil: paused && minutes ? now() + minutes * 60_000 : undefined, ...(paused && !saved.paused && { pausedAt: now() }) })
     },
+    pausedAt: () => saved.pausedAt,
+    exclusions: rules,
+    /** 앞으로 기록하지 않고, 활동 기록에 남은 것도 지워 다음 정리에서 빠지게 한다. */
+    exclude(kind: keyof Exclusions, item: string | Exclusions['apps'][number]) {
+      const excluded = withExclusion(rules(), kind, item)
+      const out = (target: Target) => isExcluded(excluded, target)
+      const pages = (saved.pages ?? []).filter(({ origin }) => !outPage(excluded, origin))
+      const gone = new Set((saved.pages ?? []).filter(page => !pages.includes(page)).map(({ id }) => id))
+      reset()
+      save({
+        excluded, pages, places: (saved.places ?? []).filter(({ origin }) => !outPage(excluded, origin)),
+        entries: saved.entries.filter(entry => !out(entry) && !(entry.page && gone.has(entry.page)))
+      })
+    },
+    include(kind: keyof Exclusions, item: string | Exclusions['apps'][number]) {
+      reset()
+      save({ excluded: withoutExclusion(rules(), kind, item) })
+    },
+    /** 최근에 기록한 앱. */
+    apps: () => [...new Map([...saved.entries].reverse().map(({ bundle, app }) => [bundle, app]))].map(([bundle, name]) => ({ bundle, name })),
+    /** 확장이 읽어 둔 본문만 지운다. */
+    clearPages() {
+      reset()
+      save({ pages: [] })
+    },
+    pageCount: () => saved.pages?.length ?? 0,
     /** 활동 기록만 지운다. 이미 만든 작업과 원본 파일은 그대로다. */
     clear() {
       reset()
@@ -302,14 +374,14 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
     },
     /** 확장이 읽은 화면을 보관한다. 기록하면 안 되는 제목이면 false다. */
     addPage({ title, ...page }: Omit<Page, 'at'>) {
-      const found = reads() && (saved.allSites || saved.origins?.includes(page.origin)) ? cleanSample({ app: 'Chrome', bundle: 'com.google.Chrome', title }) : null
+      const found = reads() && !outPage(rules(), page.origin) && (saved.allSites || saved.origins?.includes(page.origin)) ? cleanSample({ app: 'Chrome', bundle: 'com.google.Chrome', title }) : null
       if (!found) return false
       save({ pages: [...(saved.pages ?? []).filter(({ id }) => id !== page.id), { ...page, title: found.title, at: now() }] })
       return true
     },
     /** 다시 열 때 내려갈 위치만 보관한다. */
     addPlace(place: Omit<PagePlace, 'at'>) {
-      if (reads()) save({ places: [...(saved.places ?? []).filter(({ id }) => id !== place.id), { ...place, at: now() }] })
+      if (reads() && !outPage(rules(), place.origin)) save({ places: [...(saved.places ?? []).filter(({ id }) => id !== place.id), { ...place, at: now() }] })
     },
     placeOf(id: string): Scroll | undefined {
       const place = reads() ? saved.places?.find(item => item.id === id) : undefined
@@ -321,6 +393,15 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
         const scroll = this.placeOf(page.id)
         return scroll ? { ...page, scroll } : page
       })
+    },
+    /** 이미 작업으로 정리한 기록만 지운다. 아직 정리하지 않은 활동은 그대로 둔다. */
+    forgetHandled() {
+      const { handledUntil } = saved
+      const entries = saved.entries.filter(({ to }) => to > handledUntil).map(entry => ({ ...entry, from: Math.max(entry.from, handledUntil) }))
+      const used = new Set(entries.flatMap(({ page, url }) => page ?? (url ? pageKeyOf(url) : undefined) ?? []))
+      const keep = ({ id, at }: { id: string; at: number }) => at > handledUntil || used.has(id)
+      reset()
+      save({ entries, pages: (saved.pages ?? []).filter(keep), places: (saved.places ?? []).filter(keep) })
     },
     /** 지운 작업의 창 기록만 지운다. 남겨 두면 다음 정리에서 작업이 다시 생길 수 있다. */
     forget(windows: { bundle: string; title: string }[], paths: string[] = [], pages: string[] = []) {
@@ -336,7 +417,7 @@ export function createActivity({ file, sample = readFrontWindow, idle, now = Dat
         pages: (saved.pages ?? []).filter(({ id }) => !pages.includes(id))
       })
     },
-    status: () => ({ consented: !!saved.consentAt, paused: saved.paused, count: saved.entries.length, content: saved.content === true, handledUntil: saved.handledUntil }),
+    status: () => ({ consented: !!saved.consentAt, paused: saved.paused, pausedUntil: saved.paused ? saved.pausedUntil ?? null : null, count: saved.entries.length, content: saved.content === true, handledUntil: saved.handledUntil }),
     /** 아직 정리하지 않은 기록. */
     pending: () => saved.entries.filter(({ to }) => to > saved.handledUntil)
       .map(entry => ({ ...entry, from: Math.max(entry.from, saved.handledUntil) })),

@@ -1,5 +1,5 @@
 import type { ArchiveItem, Category } from '../shared/archive'
-import type { Briefing, FileSuggestion, OpenResult, TaskPatch, AnalysisPayload, WorkState } from '../shared/state'
+import type { Briefing, EditPlan, FileSuggestion, OpenResult, TaskPatch, AnalysisPayload, WorkState } from '../shared/state'
 import { createExample } from './example'
 import type { ActivitySource } from './progress'
 
@@ -26,6 +26,10 @@ export interface IeoonApi {
   answer(workId: string, questionId: string, sourceId: string): Promise<WorkState>
   openSources(workId: string, sourceIds: string[]): Promise<OpenResult>
   deleteWork(workId: string): Promise<WorkState>
+  renameWork(workId: string, title: string): Promise<WorkState>
+  planMerge(keepId: string, removeId: string): Promise<EditPlan>
+  planMove(fromId: string, sourceIds: string[], toId: string): Promise<EditPlan>
+  applyEdit(planId: string): Promise<WorkState>
   archiveWork(workId: string): Promise<WorkState>
   restoreWork(workId: string): Promise<WorkState>
   setCategory(workId: string, category: Category | null): Promise<WorkState>
@@ -50,6 +54,8 @@ export function connect(native: Partial<IeoonApi & ActivitySource> = {}, scene: 
     const call = native[name] as (...args: unknown[]) => Promise<unknown>
     return [name, async (...args: unknown[]) => {
       const result = await call(...args)
+      // 합치거나 옮긴 뒤에는 옛 자료를 가리키는 예시 변경을 덧씌우지 않는다.
+      if (name === 'applyEdit') example.forget()
       if (Array.isArray(result) && result.every(isState)) return result.map(example.overlay)
       return isState(result) ? example.sync(result) : result
     }]

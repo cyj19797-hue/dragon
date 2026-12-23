@@ -28,8 +28,7 @@ export type ResumeTarget =
  * 이어할 대상을 정하는 유일한 곳. 작업 섹션, 왼쪽 패널, 전체 작업 목록, 이어하기 자동 열기가 모두 이 결과를 쓴다.
  * 먼저 할 일의 자료 → 마지막으로 본 자료 → 없음 순서로 찾는다. AI에 할 일을 더 요청하지 않는다.
  */
-// TODO(백엔드 ②): 작업을 합치거나 자료를 옮긴 뒤 남는 작업 ID와 자료 ID가 정해지면 옛 ID를 새 ID로 바꿔 찾는다.
-// 지금은 이 작업의 sources에 없는 ID를 모두 사라진 자료로 센다.
+// 작업을 합치거나 자료를 옮기면 shared/workEdit.ts가 할 일과 흐름의 자료 ID도 함께 바꾼다. 그래서 sources에 없는 ID는 정말 사라진 자료다.
 export function resumeTargetOf(state: WorkState): ResumeTarget {
   const { sourceIds, missing } = linkedOf(state.sources, listItems(state).open[0]?.sourceIds ?? [])
   if (sourceIds.length) return { kind: 'task', sourceIds, missing }
