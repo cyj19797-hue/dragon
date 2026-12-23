@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { FileSuggestion, OpenResult, TaskPatch, WorkState } from '../shared/state'
+import type { ActivityStatus, AnalysisError, Briefing, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
   platform: process.platform,
@@ -8,12 +8,27 @@ const api = {
   getAllStates: (): Promise<WorkState[]> => ipcRenderer.invoke('state:all'),
   createWork: (title: string): Promise<WorkState> => ipcRenderer.invoke('work:create', title),
   selectWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:select', workId),
+  /** 이 작업의 기록만 멈추거나 재개한다. */
+  setPaused: (workId: string, paused: boolean): Promise<WorkState> => ipcRenderer.invoke('work:pause', workId, paused),
+  /** 작업과 그 활동 기록을 지운다. 원본 파일은 그대로 둔다. */
+  deleteWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:delete', workId),
   selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),
   suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
   addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),
   openSources: (workId: string, sourceIds: string[]): Promise<OpenResult> => ipcRenderer.invoke('sources:open', workId, sourceIds),
   updateTask: (workId: string, key: string, patch: TaskPatch): Promise<WorkState> =>
     ipcRenderer.invoke('task:update', workId, key, patch),
+  preview: (workId: string, sourceIds: string[]): Promise<Preview> => ipcRenderer.invoke('analysis:preview', workId, sourceIds),
+  analyze: (previewId: string): Promise<Briefing | AnalysisError> => ipcRenderer.invoke('analysis:run', previewId),
+  /** 활동 자동 기록의 상태를 읽고 바꾼다. */
+  getActivity: (): Promise<ActivityStatus> => ipcRenderer.invoke('activity:get'),
+  setActivity: (action: 'consent' | 'allow' | 'pause' | 'resume' | 'clear' | 'summarize'): Promise<ActivityStatus> =>
+    ipcRenderer.invoke('activity:do', action),
+  onActivity: (listener: (status: ActivityStatus) => void) => {
+    const handle = (_event: unknown, status: ActivityStatus) => listener(status)
+    ipcRenderer.on('activity:changed', handle)
+    return () => { ipcRenderer.removeListener('activity:changed', handle) }
+  },
   /** 창을 작은 막대로 접거나 접기 전 크기로 펼친다. */
   setFolded: (folded: boolean): Promise<void> => ipcRenderer.invoke('window:fold', folded),
   /** 자료가 바뀔 때마다 최신 상태를 받는다. 반환한 함수를 부르면 구독을 해제한다. */

@@ -62,6 +62,8 @@ export default function Consent({ api, state, refresh, onCancel, onApprove }: Pr
       <h3>함께 보내는 내용</h3>
       <dl>
         <dt>작업명</dt><dd>{payload.title}</dd>
+        {payload.recent && <><dt>최근 자료 순서</dt><dd>{payload.recent.map(({ sourceId, line }) =>
+          sending.get(sourceId)?.evidence.split('\n')[line - 1]).join(' → ')}</dd></>}
         {payload.tasks.length > 0 && <><dt>할 일</dt><dd><ul>{payload.tasks.map(task =>
           <li key={task.key}>{task.action} ({STATUS[task.status]})</li>)}</ul></dd></>}
         {payload.answers.length > 0 && <><dt>고른 답</dt><dd>{payload.answers.map(({ sourceId }) => sending.get(sourceId)?.title ?? sourceId).join(', ')}</dd></>}

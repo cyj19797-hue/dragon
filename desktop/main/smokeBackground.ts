@@ -18,6 +18,8 @@ export async function checkBackground(win: BrowserWindow, menu: Menu) {
   const openFromTray = () => menu.getMenuItemById('open')?.click()
   try {
     assert(!!menu.getMenuItemById('quit'), 'Quit menu is missing')
+    // 다른 Electron 앱이 함께 실행 중이면 macOS가 이 앱을 활성화해 창이 이미 떠 있을 수 있다.
+    win.hide()
     powerMonitor.emit('resume')
     await expect(false, 'Resume showed the window')
     powerMonitor.emit('unlock-screen')

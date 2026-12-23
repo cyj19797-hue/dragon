@@ -37,7 +37,7 @@ function Card({ source, lead, failed, onOpen }: { source: Source; lead: boolean;
       <SourceName kind={kind}><b>{title}</b></SourceName>
       {lead && <small className="kind lead">먼저 할 일</small>}
       {/* 웹 자료는 Main이 아직 주소를 저장하지 않아 열 수 없다. */}
-      {kind === 'file' && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">↗</button>}
+      {kind !== 'web' && <button className="quiet" onClick={onOpen} aria-label={`${title} 열기`} title="이 자료만 열기">↗</button>}
     </div>
     <Excerpt text={evidence || '내용이 비어 있어요.'} title={title} />
     {failed && <p className="error">열지 못했어요. 자료가 옮겨졌거나 지워졌을 수 있어요.</p>}
@@ -59,8 +59,8 @@ export default function Sources({ api, state, open, ask, files, failedIds, runni
     </>}
     <div className="row">
       <FileButton {...files} primary={!length} />
-      {/* 추천은 macOS의 파일 사용 기록으로만 만든다. */}
-      {window.ieoon?.platform === 'darwin' && !state.paused &&
+      {/* 추천은 운영체제의 파일 사용 기록으로 만든다. */}
+      {['darwin', 'win32'].includes(window.ieoon?.platform ?? '') && !state.paused &&
         <Suggestions key={`${workId}:${length}`} api={api} workId={workId} auto={!length} disabled={files.picking} onAdd={files.add} />}
       {length > 0 && briefingOf(state) && <button onClick={ask} disabled={running}>요약 새로 만들기</button>}
     </div>

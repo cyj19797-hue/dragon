@@ -15,7 +15,14 @@ export interface Task {
 /** 사용자가 바꿀 수 있는 값. */
 export type TaskPatch = Partial<Pick<Task, 'action' | 'status'>>
 
+/** 최근 활동을 기존 자료의 근거 줄(1부터 시작)로 가리킨다. */
+export interface RecentStep {
+  sourceId: string
+  line: number
+}
+
 export interface Briefing extends Version {
+  recentText?: string | null
   summary: { text: string; sourceIds: string[] }[]
   suggestions: (Pick<Task, 'key' | 'action' | 'evidenceHash'> & {
     reason: string
@@ -34,12 +41,30 @@ export interface WorkState extends Omit<Version, 'workId'> {
   paused: boolean
   origins: string[]
   updatedAt: string | null
-  sources: { id: string; kind: 'file' | 'web'; title: string; evidence: string }[]
+  sources: { id: string; kind: 'file' | 'web' | 'app' | 'doc'; title: string; evidence: string }[]
   tasks: Task[]
   answers: { questionId: string; sourceId: string }[]
   briefingAt: string | null
   mode: 'mock' | 'live' | null
   briefing: Briefing | null
+  /** 자동 기록에서 이 작업을 마지막으로 한 시각. */
+  lastActiveAt?: string
+  recent?: RecentStep[]
+}
+
+/** 활동 자동 기록의 상태. */
+export interface ActivityStatus {
+  /** 창 제목을 읽을 수 있는 운영체제인지. macOS와 Windows에서 된다. */
+  supported: boolean
+  consented: boolean
+  /** macOS 손쉬운 사용 권한이 있는지. Windows는 권한이 필요 없어 항상 true다. */
+  allowed: boolean
+  paused: boolean
+  count: number
+  /** 정리를 마친 기록의 마지막 시각. */
+  handledUntil: string | null
+  running: boolean
+  error: string | null
 }
 
 /** 최근에 자주 쓴 파일. 전체 경로는 Main에만 두고 바로 위 폴더 이름만 보낸다. */
@@ -56,4 +81,19 @@ export interface FileSuggestion {
 export interface OpenResult {
   opened: string[]
   failed: string[]
+}
+
+/** 외부 서버로 보내는 내용 전체. 경로, 주소, 인증정보는 넣지 않는다. */
+export interface AnalysisPayload extends Version, Pick<WorkState, 'sources' | 'tasks' | 'answers'> {
+  title: string
+  recent?: RecentStep[]
+}
+
+export interface Preview {
+  previewId: string
+  payload: AnalysisPayload
+}
+
+export interface AnalysisError {
+  error: { code: string; message: string }
 }

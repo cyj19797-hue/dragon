@@ -1,10 +1,19 @@
 import type { FlowProps } from '../Handover'
 import { briefingOf, listItems } from '../briefing'
+import { recentOf } from '../../shared/recent'
 import { Refs } from './Evidence'
 
 export default function Recap({ state, run, open, go, show, ask, running }: FlowProps) {
   const briefing = briefingOf(state)
+  const recent = recentOf(state)
+  const trail = recent && <section className="block recent">
+    <h3>마지막으로 하던 작업</h3>
+    {recent.text && <p title={recent.labels.length === 1 ? recent.labels[0] : undefined}>{recent.text}</p>}
+    {recent.labels.length > 1 && <div className="trail">{recent.labels.map((label, index) =>
+      <span key={index} title={label}>{label}</span>)}</div>}
+  </section>
   if (!briefing) return <>
+    {trail}
     <p>아직 이 작업의 요약이 없어요. 자료를 확인하고 보내면 어디까지 했는지 정리해 드려요.</p>
     <div className="row"><button className="primary" onClick={ask} disabled={running}>요약 만들기</button></div>
   </>
@@ -20,6 +29,7 @@ export default function Recap({ state, run, open, go, show, ask, running }: Flow
         <Refs ids={sourceIds} sources={state.sources} open={open} />
       </li>)}
     </ol>
+    {trail}
 
     {question && !answer && <div className="block">
       <h3>확인이 필요해요</h3>

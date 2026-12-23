@@ -31,6 +31,11 @@ export async function checkSuggestFiles(win: BrowserWindow, dir: string) {
     assert(!isUserFile('/u', path), `Unexpected user file ${path}`)
   }
 
+  if (process.platform === 'win32') {
+    assert(isUserFile('C:\\u', 'C:\\u\\Documents\\a.md') && !isUserFile('C:\\u', 'D:\\a.md') &&
+      !isUserFile('C:\\u', 'C:\\u\\AppData\\Local\\a.md'), 'Unexpected Windows user file')
+  }
+
   const often = file('비교표.csv', 6, 1, 2)
   const recent = file('메모.md', 0, null, 0)
   const old = file('옛날.md', 3, 30, 6)

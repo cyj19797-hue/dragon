@@ -1,8 +1,13 @@
-import type { TaskPatch, WorkState } from '../shared/state'
+import type { Briefing, TaskPatch, WorkState } from '../shared/state'
+import { isPlace, type Place } from './places'
 
 export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   /** 파일 자료의 실제 경로와 줄별 지문. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
   files?: { id: string; path: string; lines?: string[] }[]
+  /** 앱 자료를 다시 열 때 쓰는 앱 식별자. */
+  apps?: { id: string; bundle: string }[]
+  /** 내용을 읽지 않는 문서의 실제 경로, 쓰던 앱, 마지막 위치. */
+  docs?: { id: string; path: string; bundle: string; place?: Place }[]
 }
 export interface WorkIndex extends Pick<WorkState, 'works' | 'workId'> {
   version: 1
@@ -28,27 +33,37 @@ const checkIndex = shape({
   version: oneOf(1), works: list(shape({ id: isId, title: isText })), workId: nullable(isText)
 })
 
+const checkBriefing = shape({
+  ...version, workId: isText,
+  recentText: optional(nullable(isText)),
+  summary: list(shape({ text: isText, sourceIds: list(isText) })),
+  suggestions: list(shape({
+    key: isText, action: isText, evidenceHash: isText, reason: isText, sourceIds: list(isText)
+  })),
+  question: nullable(shape({
+    id: isText, text: isText, options: list(shape({ sourceId: isText, label: isText }))
+  }))
+})
+
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
-  sources: list(shape({ id: isText, kind: oneOf('file', 'web'), title: isText, evidence: isText })),
+  recent: optional(list(shape({ sourceId: isText, line: isCount }))),
+  sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app', 'doc'), title: isText, evidence: isText })),
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
+  apps: optional(list(shape({ id: isText, bundle: isText }))),
+  docs: optional(list(shape({ id: isText, path: isText, bundle: isText, place: optional(isPlace) }))), lastActiveAt: optional(isText),
   tasks: list(shape({
     key: isText, action: isText, evidenceHash: isText,
     status: oneOf('open', 'done', 'dismissed'), userEdited: isFlag
   })),
   answers: list(shape({ questionId: isText, sourceId: isText })),
   briefingAt: nullable(isText), mode: oneOf('mock', 'live', null),
-  briefing: nullable(shape({
-    ...version, workId: isText,
-    summary: list(shape({ text: isText, sourceIds: list(isText) })),
-    suggestions: list(shape({
-      key: isText, action: isText, evidenceHash: isText, reason: isText, sourceIds: list(isText)
-    })),
-    question: nullable(shape({
-      id: isText, text: isText, options: list(shape({ sourceId: isText, label: isText }))
-    }))
-  }))
+  briefing: nullable(checkBriefing)
 })
+
+export function isBriefing(value: unknown): value is Briefing {
+  return checkBriefing(value)
+}
 
 export function isTaskPatch(value: unknown): value is TaskPatch {
   if (!shape({ action: optional(isText), status: optional(oneOf('open', 'done', 'dismissed')) })(value)) return false

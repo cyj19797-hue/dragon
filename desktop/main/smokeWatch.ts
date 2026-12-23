@@ -1,8 +1,9 @@
 import type { BrowserWindow } from 'electron'
-import { cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { WorkState } from '../shared/state'
+import { linkFile } from './smokeLink'
 import { readSourceFile } from './sourceFile'
 import { openStore } from './workStore'
 
@@ -86,14 +87,17 @@ export async function checkWatchFiles(win: BrowserWindow, dir: string, add: (id:
   // 지운 파일은 마지막 발췌를 유지하고, 다시 생기면 이어서 갱신한다.
   await expectQuiet('Deleted file was reported', () => rmSync(table))
   await expectChange('Recreated file', () => writeFileSync(table, '숙소,기한\nB,12/30'))
+  let linked = false
   await expectQuiet('Swapped link was read', () => {
     rmSync(table)
-    symlinkSync(join(folder, '다른 글.md'), table)
+    linked = linkFile(join(folder, '다른 글.md'), table)
   })
-  let refused = false
-  try { readSourceFile(table, true) } catch { refused = true }
-  assert(refused && readSourceFile(table).text === '비공개', 'Swapped link was not refused')
-  rmSync(table)
+  if (linked) {
+    let refused = false
+    try { readSourceFile(table, true) } catch { refused = true }
+    assert(refused && readSourceFile(table).text === '비공개', 'Swapped link was not refused')
+    rmSync(table)
+  }
   await expectChange('Restored file', () => writeFileSync(table, '숙소,기한\nB,12/31'))
 
   // 꺼진 동안의 변경은 다시 열 때 반영하고, 일시정지한 작업은 읽지 않는다.

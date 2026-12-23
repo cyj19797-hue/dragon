@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron .",
+    "start:mac": "open -n -a \"$PWD/node_modules/electron/dist/Electron.app\" --env IEOON_ACCESS_TOKEN=\"$IEOON_ACCESS_TOKEN\" --env IEOON_SERVER_URL=\"${IEOON_SERVER_URL:-http://127.0.0.1:8000}\" --args \"$PWD\"",
     "lint": "eslint main preload renderer shared electron.vite.config.ts",
     "test": "npm run build && electron . --ieoon-smoke"
   },

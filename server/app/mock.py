@@ -1,4 +1,20 @@
-from .schemas import BriefingContext, BriefingResult, Option, Question, Suggestion, Summary
+from .schemas import (
+    ActivityGroup,
+    BriefingContext,
+    BriefingResult,
+    GroupRequest,
+    GroupResult,
+    Option,
+    Question,
+    Suggestion,
+    Summary,
+)
+
+
+async def group_activities(request: GroupRequest) -> GroupResult:
+    return GroupResult(works=[ActivityGroup(
+        workId=None, title="최근에 하던 일", activityIds=[activity.id for activity in request.activities],
+    )])
 
 
 async def generate_briefing(context: BriefingContext) -> BriefingResult:
