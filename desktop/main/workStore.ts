@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join, parse } from 'node:path'
+import { basename, extname, join, parse } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { isCategory, type ArchiveItem, type Category } from '../shared/archive'
 import type { Briefing, Task, WorkState } from '../shared/state'
@@ -115,6 +115,12 @@ export function openStore(dir: string, write: (file: string, value: unknown) => 
 
   function stateOf(id: string | null): WorkState {
     const data = { ...((id && dataById.get(id)) || emptyData()) }
+    // 경로는 Main에만 두고 확장자만 화면에 알린다.
+    const paths = new Map([...(data.files ?? []), ...(data.docs ?? [])].map(({ id, path }) => [id, path]))
+    data.sources = data.sources.map(source => {
+      const ext = extname(paths.get(source.id) ?? '').slice(1).toLowerCase()
+      return ext ? { ...source, ext } : source
+    })
     delete data.files
     delete data.apps
     delete data.docs

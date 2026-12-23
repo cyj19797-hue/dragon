@@ -31,5 +31,5 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 할 일 나누기, 시각 표시 같은 계산은 `briefing.ts`에 있습니다. 계산과 예시 연결은 desktop 폴더에서 다음 명령으로 검사합니다.
 
 ```powershell
-node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs renderer/recent.test.mjs renderer/archive.test.mjs
+node --experimental-strip-types --test renderer/briefing.test.mjs renderer/example.test.mjs renderer/recent.test.mjs renderer/archive.test.mjs renderer/sourceType.test.mjs
 ```

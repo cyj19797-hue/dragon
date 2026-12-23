@@ -72,9 +72,11 @@ export async function checkSelectFiles(win: BrowserWindow, dir: string) {
       while (!more(cards[1])) await new Promise(resolve => setTimeout(resolve, 20))
       return cards.map(card => [card.querySelector('.excerpt').textContent, !!more(card)])
     })()`)
+    assert(await run(`[...document.querySelectorAll('.sources li .kind.file')].map(item => item.textContent).join()`) === 'CSV,TXT', 'File types were not shown')
     assert(cards[0][0] === '숙소,취소 기한\nB,' && !cards[0][1] && cards[1][1], 'Excerpts were not shown on the cards')
     const added = await getState()
     assert(added.revision === before.revision + 1 && added.updatedAt !== null, 'Version was not updated')
+    assert(added.sources.map(({ ext }) => ext).join() === 'csv,txt' && !readFileSync(join(dir, 'works', `${id}.json`), 'utf8').includes('"ext"'), 'File type was missing or saved')
     assert(added.sources.length === 2 && added.sources[0].id !== added.sources[1].id, 'Same file was added twice')
     assert(isDeepStrictEqual(added.sources.map(({ kind, title, evidence }) => [kind, title, evidence]), [
       ['file', '비교표', '숙소,취소 기한\nB,'], ['file', '메모', '😀'.repeat(500)]
