@@ -1,0 +1,7 @@
+body { margin: 0; background: #f5f7f5; color: #13353e; font-family: system-ui, sans-serif; }
+main { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; padding: 5vh 6vw; }
+strong { font-size: 24px; letter-spacing: -.06em; }
+section { text-align: center; }
+h1 { font-size: clamp(36px, 6vw, 66px); line-height: 1.17; letter-spacing: -.055em; margin: 18px 0; }
+p, footer { color: #526968; }
+footer { font-size: 13px; }
