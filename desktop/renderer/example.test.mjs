@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createExample } from './example.ts'
+import { categories, groupArchive } from '../shared/archive.ts'
+
+test('보관함 예시는 모든 분류와 여러 달에 걸쳐 있고, 수정은 해당 예시에만 남는다', async () => {
+  const { api } = createExample('archive')
+  const items = await api.getArchive()
+  assert.equal(items.filter(item => item.kind === 'work').length, 10)
+  assert.equal(items.filter(item => item.kind === 'task').length, 14)
+  assert.deepEqual(groupArchive(items, 'category').map(group => group.key), [...categories, ''])
+  const months = groupArchive(items, 'date')
+  assert.equal(months[0].key, '2026-12')
+  assert.equal(months.at(-2).key, '2025-12')
+  assert.equal(months.at(-1).key, '')
+
+  const work = items.find(item => item.kind === 'work')
+  await api.setCategory(work.id, '여행')
+  await api.restoreWork(work.id)
+  const remaining = (await api.getArchive()).filter(item => item.workId === work.id)
+  assert.ok(remaining.length && remaining.every(item => item.kind === 'task' && item.category === '여행'))
+  await api.deleteWork(work.id)
+  assert.ok(!(await api.getArchive()).some(item => item.workId === work.id))
+  assert.deepEqual(await createExample('archive').api.getArchive(), items)
+  assert.deepEqual(await createExample(null).api.getArchive(), [])
+})
 
 const suggestion = { key: 'k', evidenceHash: 'new', action: '추천 문구', reason: '이유', sourceIds: ['s'] }
 const fromMain = change => ({

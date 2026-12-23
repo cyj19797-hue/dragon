@@ -22,6 +22,7 @@ Electron에서는 창 전체가 패널인 위젯으로, 브라우저에서는 �
 | 주소 | 화면 |
 | --- | --- |
 | `?scene=empty` | 작업 없음 |
+| `?scene=archive` | 보관함을 열면 작업 10개와 완료한 할 일 14개가 보입니다. 예시에서 바꾼 내용은 새로고침하면 초기화됩니다. |
 | `?scene=question` | 확인 질문 |
 | `?scene=loadfail` | 불러오기 실패 |
 | `?scene=openfail` | 자료 하나 열기 실패 |

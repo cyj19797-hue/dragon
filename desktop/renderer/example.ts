@@ -20,6 +20,20 @@ const DRAFTS: Source[] = [
   { id: 'b', kind: 'file', title: '초안 B', evidence: '설문 결과를 인용함. 출처 쪽수는 빈칸.' }
 ]
 
+// 보관함 예시. 같은 달의 여러 작업, 해가 다른 같은 달, 분류와 완료 시각이 없는 기록도 포함한다.
+const ARCHIVE: [date: string, category: Category | null, title: string, summary: string, ...tasks: string[]][] = [
+  ['2026-12-21', '학업', '기말 발표 준비', '발표를 8분으로 줄이고 질의응답 자료를 덧붙였어요.', '발표 순서 정하기', '최종 슬라이드 제출하기'],
+  ['2026-12-14', '업무', '연말 회고', '팀 설문에서 나온 개선안 세 가지를 내년 계획에 반영했어요.', '팀 설문 결과 정리하기'],
+  ['2026-11-07', '여행', '경주 주말 여행', '황리단길과 동궁과 월지를 잇는 1박 2일 일정을 정했어요.', '왕복 열차 예매하기', '한옥 숙소 예약하기'],
+  ['2026-10-19', '쇼핑', '책상 조명 고르기', '밝기를 조절할 수 있는 집게형 스탠드를 골랐어요.', '책상 상판 두께 재기'],
+  ['2026-09-12', '생활', '이사 준비', '이삿짐센터 예약과 주소 변경을 마쳤어요.', '이사 견적 비교하기', '우편물 주소 변경하기'],
+  ['2026-08-25', '기타', '여름 사진집', '필름 사진 32장을 골라 작은 사진집을 만들었어요.', '인쇄용 표지 내보내기'],
+  ['2026-07-03', '업무', '신규 가입 화면 개선', '가입 단계를 세 단계로 줄인 시안을 전달했어요.', '가입 오류 문구 검토하기', '모바일 시안 공유하기'],
+  ['2026-06-17', '학업', '자료구조 과제', '탐색 방식별 실행 시간을 표로 정리했어요.', '실험 결과 그래프 만들기'],
+  ['2026-05-23', '여행', '제주 자전거 여행', '해안길을 따라 사흘간 달릴 코스를 정했어요.', '자전거 대여점에 문의하기'],
+  ['2025-12-28', null, '오래된 메모 정리', '노트별로 흩어진 메모를 한곳에 모았어요.', '중복 메모 확인하기']
+]
+
 // server/app/mock.py와 같은 규칙으로 답한다.
 function respond({ workId, revision, tasksRevision, title, sources, tasks, answers }: Payload): Briefing {
   const version = { workId, revision, tasksRevision }
@@ -64,9 +78,26 @@ export function createExample(scene: string | null) {
   const saved = initial(scene)
   let works: { id: string; title: string }[] = scene === 'empty' ? [] : [{ id: 'trip', title: '부산 여행 준비' }, { id: 'report', title: '보고서 작성' }]
   let workId: string | null = scene === 'question' ? 'report' : works[0]?.id ?? null
-  // 보관한 작업과 분류. 완료 시각은 예시에서 남기지 않는다.
   let archived: { id: string; title: string; at: string }[] = []
   const kinds = new Map<string, Category>()
+  const completedAt = new Map<string, string>()
+  if (scene === 'archive') {
+    ARCHIVE.forEach(([date, category, title, text, ...actions], index) => {
+      const id = `archive-${index}`
+      const at = new Date(`${date}T17:30:00`).toISOString()
+      archived.push({ id, title, at })
+      if (category) kinds.set(id, category)
+      const tasks = actions.map((action, order): Task => {
+        const key = String(order)
+        if (category) completedAt.set(`${id}:${key}`, new Date(`${date}T${10 + order}:15:00`).toISOString())
+        return { key, action, status: 'done', evidenceHash: 'sample', userEdited: false }
+      })
+      saved.set(id, {
+        ...empty(), updatedAt: at, briefingAt: at, mode: 'mock', tasks,
+        briefing: { workId: id, revision: 0, tasksRevision: 0, summary: [{ text, sourceIds: [] }], suggestions: [], question: null }
+      })
+    })
+  }
   const removed = new Set<string>()
   const changes = new Map<string, Partial<Data>>()
   // Main과 연결된 동안에는 Main만 버전을 올린다. 예시가 따로 올리면 Main의 미리보기와 어긋난다.
@@ -157,6 +188,9 @@ export function createExample(scene: string | null) {
         key, action, evidenceHash: item.evidenceHash, status: change.status ?? item.status,
         userEdited: item.userEdited || action !== item.action
       }
+      if (scene === 'archive' && next.status === 'done' && item.status !== 'done') {
+        completedAt.set(`${id}:${key}`, new Date().toISOString())
+      }
       return decide(id, { tasks: tasks.some(task => task.key === key) ? tasks.map(task => task.key === key ? next : task) : [...tasks, next] })
     },
     async answer(id, questionId, sourceId) {
@@ -203,8 +237,10 @@ export function createExample(scene: string | null) {
         return [
           ...('at' in work ? [{ ...base, id: work.id, kind: 'work' as const, text: work.title, at: String(work.at),
             summary: briefing?.summary.map(({ text }) => text).join(' ') || null }] : []),
-          ...tasks.filter(({ status }) => status === 'done').map(({ key, action }) =>
-            ({ ...base, id: `${work.id}:${key}`, kind: 'task' as const, text: action, summary: null, at: null }))
+          ...tasks.filter(({ status }) => status === 'done').map(({ key, action }) => {
+            const id = `${work.id}:${key}`
+            return { ...base, id, kind: 'task' as const, text: action, summary: null, at: completedAt.get(id) ?? null }
+          })
         ]
       })
     },
