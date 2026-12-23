@@ -70,17 +70,17 @@ export async function checkPause(win: BrowserWindow, base: string) {
   // 화면의 버튼으로 멈추고 재개한다.
   const run = (code: string) => win.webContents.executeJavaScript(code)
   const previous: WorkState = await run('window.ieoon.getState()')
-  const press = (name: string, expected: boolean) => run(`(async () => {
+  const press = (expected: boolean) => run(`(async () => {
     const until = async test => { while (!await test()) await new Promise(resolve => setTimeout(resolve, 20)) }
-    const button = () => [...document.querySelectorAll('.setting button')].find(item => item.textContent === '${name}' && !item.disabled)
+    const button = () => document.querySelector('.toggle[aria-checked="${expected}"]')
     await until(button)
     button().click()
     await until(async () => (await window.ieoon.getState()).paused === ${expected} &&
       document.querySelector('.state').textContent.includes('${expected ? '기록 멈춤' : '기록 중'}'))
   })()`)
   assert(!previous.paused, 'Pause check needs a recording work')
-  await press('일시정지', true)
-  await press('기록 재개', false)
+  await press(true)
+  await press(false)
 }
 
 export async function checkDelete(win: BrowserWindow, base: string) {
@@ -131,7 +131,7 @@ export async function checkDelete(win: BrowserWindow, base: string) {
   // 화면에서 확인을 거쳐 지우면 첫 화면으로 돌아간다.
   const problem: string | null = await win.webContents.executeJavaScript(`(async () => {
     const until = async test => { while (!await test()) await new Promise(resolve => setTimeout(resolve, 20)) }
-    const button = name => [...document.querySelectorAll('.setting button')].find(item => item.textContent === name)
+    const button = name => [...document.querySelectorAll('.delete button')].find(item => item.textContent === name)
     const { works, workId } = await window.ieoon.getState()
     if (document.querySelector('.back')?.checkVisibility()) document.querySelector('.back').click()
     await until(() => document.querySelector('.works'))
