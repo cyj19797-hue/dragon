@@ -1,8 +1,161 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import type { WorkState } from '../shared/state'
+import { mockState } from './mockState'
+import { checkSelectFiles } from './smokeFiles'
+import { checkStorage } from './smokeStorage'
+import { fileExtensions } from './sourceFile'
+import { openStore, type WorkStore } from './workStore'
 
 const smoke = process.argv.includes('--ieoon-smoke')
 app.setName('이어온')
+if (smoke) {
+  // 테스트가 실제 사용자 데이터를 읽거나 바꾸지 않도록 매번 새 임시 폴더를 쓴다.
+  const tempDir = mkdtempSync(join(tmpdir(), 'ieoon-smoke-'))
+  app.setPath('userData', tempDir)
+  app.on('quit', () => {
+    try {
+      rmSync(tempDir, { recursive: true, force: true, maxRetries: 3 })
+    } catch (error) {
+      console.warn('임시 폴더를 지우지 못했어요.', error)
+    }
+  })
+}
+const dataDir = join(app.getPath('userData'), 'ieoon-data')
+let store: WorkStore | undefined
+// 열지 못하면 IPC가 거절되고 화면이 오류를 안내한다. 다음 요청 때 다시 시도한다.
+function getStore() {
+  return store ??= openStore(dataDir)
+}
+
+async function checkCreateWork(win: BrowserWindow) {
+  const run = (code: string) => win.webContents.executeJavaScript(code)
+
+  const rejected: boolean[] = await run(`Promise.all(['', '   ', 123, null, undefined, {}].map(title =>
+    window.ieoon.createWork(title).then(() => false, () => true)))`)
+  if (!rejected.every(Boolean)) throw new Error('Invalid title accepted')
+  if (!isDeepStrictEqual(await run('window.ieoon.getState()'), mockState)) {
+    throw new Error('Rejected title changed state')
+  }
+
+  const { created, state }: { created: WorkState; state: WorkState } = await run(`(async () => ({
+    created: await window.ieoon.createWork('  보고서 초안  '),
+    state: await window.ieoon.getState()
+  }))()`)
+  const id = created.workId
+  if (!id || id === mockState.workId) throw new Error('Created work has no unique id')
+  if (!isDeepStrictEqual(created, {
+    works: [...mockState.works, { id, title: '보고서 초안' }], workId: id,
+    revision: 0, tasksRevision: 0, paused: false, origins: [], updatedAt: null,
+    sources: [], tasks: [], answers: [], briefingAt: null, mode: null, briefing: null
+  })) throw new Error('Unexpected created state')
+  if (!isDeepStrictEqual(state, created)) throw new Error('getState differs from createWork result')
+
+  // 화면: 빈 이름은 안내하고, 연속 제출해도 같은 이름의 작업을 하나만 만든다.
+  const formOk = await run(`(async () => {
+    const until = async test => {
+      while (!test()) await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    const form = document.querySelector('form')
+    form.elements.title.value = '   '
+    form.requestSubmit()
+    await until(() => form.querySelector('[role="alert"]'))
+    form.elements.title.value = ' 보고서 초안 '
+    form.requestSubmit()
+    form.requestSubmit()
+    await until(() => document.querySelector('h1').textContent === '보고서 초안')
+    const { works, workId } = await window.ieoon.getState()
+    return works.length === 3 && new Set(works.map(work => work.id)).size === 3 &&
+      works[2].id === workId && works[2].title === '보고서 초안' &&
+      !document.querySelector('[role="alert"]') && form.elements.title.value === '' &&
+      !document.querySelector('section').textContent.includes('예시 데이터')
+  })()`)
+  if (!formOk) throw new Error('Create work form check failed')
+}
+
+async function checkSelectWork(win: BrowserWindow) {
+  const run = (code: string) => win.webContents.executeJavaScript(code)
+  const select = (id: string): Promise<{ selected: WorkState; state: WorkState }> => run(`(async () => ({
+    selected: await window.ieoon.selectWork(${JSON.stringify(id)}),
+    state: await window.ieoon.getState()
+  }))()`)
+
+  const before: WorkState = await run('window.ieoon.getState()')
+  if (!before.workId || !mockState.workId) throw new Error('No work to select')
+  const rejected: boolean[] = await run(`Promise.all(['missing', '', 123, null, undefined, {}].map(id =>
+    window.ieoon.selectWork(id).then(() => false, () => true)))`)
+  if (!rejected.every(Boolean)) throw new Error('Invalid work id accepted')
+  if (!isDeepStrictEqual(await run('window.ieoon.getState()'), before)) {
+    throw new Error('Rejected work id changed state')
+  }
+
+  // 예시 작업으로 갔다가 새 작업으로 돌아와도 각 작업의 데이터가 그대로여야 한다.
+  const trip = await select(mockState.workId)
+  if (!isDeepStrictEqual(trip.selected, { ...mockState, works: before.works })) {
+    throw new Error('Example work data was not preserved')
+  }
+  if (!isDeepStrictEqual(trip.state, trip.selected)) throw new Error('getState differs from selectWork result')
+  const back = await select(before.workId)
+  if (!isDeepStrictEqual(back.selected, before)) throw new Error('New work data was not preserved')
+  if (!isDeepStrictEqual(back.state, before)) throw new Error('getState differs from selectWork result')
+
+  const uiError: string | null = await run(`(async () => {
+    const until = async test => {
+      while (!test()) await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    const picker = document.querySelector('#work-select')
+    const form = document.querySelector('form')
+    const alertBox = () => document.querySelector('[role="alert"]')
+    const pick = id => {
+      picker.value = id
+      picker.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    const shown = title => until(() => document.querySelector('h1').textContent === title &&
+      picker.getAttribute('aria-disabled') === 'false')
+    const hasExample = () => document.querySelector('section').textContent
+      .includes(${JSON.stringify(mockState.briefing?.summary[0].text)})
+    const tripId = ${JSON.stringify(mockState.workId)}
+    const newId = ${JSON.stringify(before.workId)}
+    const count = ${before.works.length}
+
+    // 목록에 없는 ID: 안내를 띄우고 현재 작업을 유지한다.
+    const bogus = new Option('없는 작업', 'missing')
+    picker.append(bogus)
+    pick('missing')
+    await until(alertBox)
+    await shown('보고서 초안')
+    bogus.remove()
+    if (picker.value !== newId) return 'Failed selection moved the picker'
+
+    // 전환 중에 제출한 생성은 무시한다.
+    form.elements.title.value = '끼어든 작업'
+    pick(tripId)
+    form.requestSubmit()
+    await shown('부산 여행 준비')
+    if (alertBox()) return 'Error remained after selection'
+    if (!hasExample()) return 'Example briefing is missing'
+    let state = await window.ieoon.getState()
+    if (state.workId !== tripId || state.works.length !== count) return 'Create ran during selection'
+
+    pick(newId)
+    await shown('보고서 초안')
+    if (hasExample()) return 'Previous briefing remained'
+
+    // 생성 중에 고른 작업은 무시한다.
+    form.elements.title.value = '여행 후기'
+    form.requestSubmit()
+    pick(tripId)
+    await shown('여행 후기')
+    state = await window.ieoon.getState()
+    if (state.works.length !== count + 1 || state.workId !== state.works[count].id ||
+      picker.value !== state.workId) return 'Selection ran during create'
+    return null
+  })()`)
+  if (uiError) throw new Error(uiError)
+}
 
 async function openWindow() {
   const win = new BrowserWindow({
@@ -22,30 +175,89 @@ async function openWindow() {
   if (smoke) {
     const ok = await win.webContents.executeJavaScript(`new Promise(resolve => {
       const check = () => {
-        if (!document.querySelector('h1')) return requestAnimationFrame(check)
-        resolve(document.title === '이어온' && window.ieoon.platform === ${JSON.stringify(process.platform)} && typeof require === 'undefined')
+        if (document.querySelector('[role="alert"]')) return resolve(false)
+        if (document.querySelector('h1')?.textContent !== '부산 여행 준비') return requestAnimationFrame(check)
+        const text = document.querySelector('section')?.textContent ?? ''
+        resolve(text.includes('예시 데이터') &&
+          text.includes(${JSON.stringify(mockState.briefing?.summary[0].text)}) &&
+          text.includes(${JSON.stringify(mockState.briefing?.suggestions[0].action)}) &&
+          document.title === '이어온' && window.ieoon.platform === ${JSON.stringify(process.platform)} && typeof require === 'undefined')
       }
       check()
     })`)
     if (!ok) throw new Error('Renderer or preload check failed')
-    console.log('PASS: Electron, preload, React')
+    const state = await win.webContents.executeJavaScript('window.ieoon.getState()')
+    if (!isDeepStrictEqual(state, mockState)) throw new Error('Unexpected IPC state')
+    await checkCreateWork(win)
+    await checkSelectWork(win)
+    await checkSelectFiles(win, dataDir)
+    await checkStorage(win, dataDir, async () => {
+      store = undefined
+      const loaded = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()))
+      win.webContents.reload()
+      await loaded
+    })
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, selectFiles, storage, React')
     app.exit(0)
   }
 }
 
-if (smoke) setTimeout(() => app.exit(1), 15000)
 function start() {
-  openWindow().catch(error => {
-    console.error(error)
-    app.exit(1)
-  })
+  openWindow().catch(fail)
 }
-app.whenReady().then(() => {
+function fail(error: unknown) {
+  console.error(error)
+  app.exit(1)
+}
+function assertMainFrame(event: IpcMainInvokeEvent) {
+  if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid frame')
+}
+
+async function main() {
+  await app.whenReady()
+  ipcMain.handle('state:get', event => {
+    assertMainFrame(event)
+    return getStore().getState()
+  })
+  ipcMain.handle('work:create', (event, title: unknown) => {
+    assertMainFrame(event)
+    return getStore().createWork(title)
+  })
+  ipcMain.handle('work:select', (event, id: unknown) => {
+    assertMainFrame(event)
+    return getStore().selectWork(id)
+  })
+  ipcMain.handle('files:select', async (event, id: unknown) => {
+    assertMainFrame(event)
+    getStore().requireRecording(id)
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) throw new Error('Window is closed')
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: '이 작업의 자료 선택', buttonLabel: '등록',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Markdown, 텍스트, CSV', extensions: fileExtensions }]
+    })
+    return canceled ? getStore().getState() : getStore().addFiles(id, filePaths)
+  })
   start()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) start()
   })
-})
+  app.on('second-instance', () => {
+    const [win] = BrowserWindow.getAllWindows()
+    if (!win) return start()
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  })
+}
+
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
+if (smoke) setTimeout(() => app.exit(1), 15000)
+// 잠금은 userData 폴더 단위다. 두 프로세스가 같은 파일을 서로 덮어쓰지 않게 한다.
+if (app.requestSingleInstanceLock()) main().catch(fail)
+else {
+  console.log('이어온이 이미 실행 중이에요.')
+  app.quit()
+}

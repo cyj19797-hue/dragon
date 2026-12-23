@@ -1,5 +1,12 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { WorkState } from '../shared/state'
 
-const api = { platform: process.platform }
+const api = {
+  platform: process.platform,
+  getState: (): Promise<WorkState> => ipcRenderer.invoke('state:get'),
+  createWork: (title: string): Promise<WorkState> => ipcRenderer.invoke('work:create', title),
+  selectWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:select', workId),
+  selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId)
+}
 contextBridge.exposeInMainWorld('ieoon', api)
 export type Ieoon = typeof api

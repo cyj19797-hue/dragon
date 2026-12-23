@@ -1,16 +1,144 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import type { WorkState } from '../shared/state'
+
 export default function App() {
+  const [state, setState] = useState<WorkState | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [selectingId, setSelectingId] = useState<string | null>(null)
+  const [pickingFiles, setPickingFiles] = useState(false)
+  const [error, setError] = useState<{ from: 'create' | 'select' | 'files'; message: string } | null>(null)
+  // 생성, 전환, 파일 등록은 한 번에 하나만 실행해 늦은 응답이 화면을 덮지 않게 한다.
+  // state는 다음 렌더링부터 반영되므로 연속 입력은 ref로 막는다.
+  const busy = useRef(false)
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      try {
+        const result = await window.ieoon.getState()
+        if (!Array.isArray(result?.works)) throw new Error('Invalid work list')
+        if (active) setState(result)
+      } catch {
+        if (active) setFailed(true)
+      }
+    }
+    void load()
+    return () => { active = false }
+  }, [])
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy.current) return
+    const form = event.currentTarget
+    const title = String(new FormData(form).get('title') ?? '').trim()
+    if (!title) {
+      setError({ from: 'create', message: '작업명을 입력해 주세요.' })
+      return
+    }
+    busy.current = true
+    setCreating(true)
+    setError(null)
+    try {
+      setState(await window.ieoon.createWork(title))
+      form.reset()
+    } catch {
+      setError({ from: 'create', message: '작업을 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.' })
+    } finally {
+      busy.current = false
+      setCreating(false)
+    }
+  }
+
+  async function handleSelect(id: string) {
+    if (busy.current) return
+    busy.current = true
+    setSelectingId(id)
+    setError(null)
+    try {
+      setState(await window.ieoon.selectWork(id))
+    } catch {
+      setError({ from: 'select', message: '작업을 바꾸지 못했어요. 저장 파일이 손상됐거나 저장 공간이 부족할 수 있어요.' })
+    } finally {
+      busy.current = false
+      setSelectingId(null)
+    }
+  }
+
+  async function handleFiles(id: string) {
+    if (busy.current) return
+    busy.current = true
+    setPickingFiles(true)
+    setError(null)
+    try {
+      setState(await window.ieoon.selectFiles(id))
+    } catch {
+      setError({ from: 'files', message: '파일을 등록하지 못했어요. 읽을 수 있는 .md, .txt, .csv 파일인지, 자료가 20개를 넘지 않는지, 저장 공간이 충분한지 확인해 주세요.' })
+    } finally {
+      busy.current = false
+      setPickingFiles(false)
+    }
+  }
+
+  const pending = creating || pickingFiles || selectingId !== null
+  const createError = error?.from === 'create' ? error.message : ''
+  const selectError = error?.from === 'select' ? error.message : ''
+  const filesError = error?.from === 'files' ? error.message : ''
+  const shownId = selectingId ?? state?.workId
+  const work = state?.works.find(item => item.id === shownId)
+  const briefing = state?.briefing
+  const current = briefing && briefing.workId === state.workId &&
+    briefing.revision === state.revision && briefing.tasksRevision === state.tasksRevision
   return (
     <main>
-      <strong>이어온</strong>
+      <header>
+        <strong>이어온</strong>
+        {state && state.works.length > 0 && <div>
+          <label htmlFor="work-select">작업 선택</label>
+          <select id="work-select" value={shownId ?? ''} aria-disabled={pending}
+            aria-invalid={!!selectError} aria-describedby={selectError ? 'select-error' : undefined}
+            onChange={event => void handleSelect(event.target.value)}>
+            {!shownId && <option value="">작업을 선택하세요</option>}
+            {state.works.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+          </select>
+          {selectError && <p id="select-error" role="alert">{selectError}</p>}
+        </div>}
+      </header>
       <section>
         <svg width="104" height="54" viewBox="0 0 104 54" aria-hidden="true">
           <path d="M4 28 Q26 -16 52 28 T100 28" fill="none" stroke="#126557" strokeWidth="7" strokeLinecap="round"/>
           <circle cx="52" cy="28" r="9" fill="#ffc339"/>
         </svg>
-        <h1>어제의 나에게<br/>인수인계받다.</h1>
-        <p>아직 저장된 작업이 없어요.</p>
+        <h1>{work?.title ?? '어제의 나에게 인수인계받다.'}</h1>
+        {failed ? <p role="alert">저장된 작업을 불러오지 못했어요. 기존 파일은 그대로 두었으니 저장 폴더를 확인한 뒤 앱을 다시 실행해 주세요.</p>
+          : !state || selectingId ? <p>작업을 불러오는 중이에요.</p>
+          : !work ? <p>{state.works.length ? '열 수 있는 작업이 없어요. 새 작업을 만들어 주세요.' : '아직 저장된 작업이 없어요.'}</p>
+          : <>
+            {state.mode === 'mock' && <small>예시 데이터</small>}
+            {current && briefing.summary.length
+              ? briefing.summary.map(({ text }, index) => <p key={index}>{text}</p>)
+              : <p>아직 이 작업의 최신 요약이 없어요.</p>}
+            {current && briefing.suggestions[0] && <p>먼저 할 일 · {briefing.suggestions[0].action}</p>}
+            <div className="sources">
+              {state.sources.map(({ id, kind, title, evidence }) => <details key={id}>
+                <summary>{kind === 'file' ? '파일' : '웹'} · {title}</summary>
+                <p>{evidence || '내용이 비어 있어요.'}</p>
+              </details>)}
+              <button type="button" disabled={pending || state.paused}
+                aria-describedby={filesError ? 'files-error' : undefined}
+                onClick={() => void handleFiles(work.id)}>{pickingFiles ? '고르는 중' : '파일 선택'}</button>
+              {filesError && <p id="files-error" role="alert">{filesError}</p>}
+            </div>
+          </>}
+        {state && <form onSubmit={handleCreate}>
+          <label htmlFor="work-title">작업명</label>
+          <input id="work-title" name="title" autoComplete="off" readOnly={creating}
+            aria-invalid={!!createError} aria-describedby={createError ? 'create-error' : undefined}/>
+          <button type="submit" disabled={pending}>{creating ? '만드는 중' : '작업 만들기'}</button>
+          {createError && <p id="create-error" role="alert">{createError}</p>}
+        </form>}
       </section>
-      <footer>이어온 데스크톱 · {window.ieoon.platform === 'darwin' ? 'macOS' : window.ieoon.platform}</footer>
+      <footer>이어온 데스크톱 · {window.ieoon?.platform === 'darwin' ? 'macOS' : window.ieoon?.platform}</footer>
     </main>
   )
 }
