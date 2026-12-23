@@ -3,6 +3,8 @@ import type { Briefing, TaskPatch, WorkState } from '../shared/state'
 export interface WorkData extends Omit<WorkState, 'works' | 'workId'> {
   /** 파일 자료의 실제 경로와 줄별 지문. Main에만 두고 화면에는 보내지 않는다. 이전 버전이 저장한 파일에는 없다. */
   files?: { id: string; path: string; lines?: string[] }[]
+  /** 앱 자료를 다시 열 때 쓰는 앱 식별자. */
+  apps?: { id: string; bundle: string }[]
 }
 export interface WorkIndex extends Pick<WorkState, 'works' | 'workId'> {
   version: 1
@@ -41,8 +43,9 @@ const checkBriefing = shape({
 
 const checkData = shape({
   ...version, paused: isFlag, origins: list(isText), updatedAt: nullable(isText),
-  sources: list(shape({ id: isText, kind: oneOf('file', 'web'), title: isText, evidence: isText })),
+  sources: list(shape({ id: isText, kind: oneOf('file', 'web', 'app'), title: isText, evidence: isText })),
   files: optional(list(shape({ id: isText, path: isText, lines: optional(list(isText)) }))),
+  apps: optional(list(shape({ id: isText, bundle: isText }))), lastActiveAt: optional(isText),
   tasks: list(shape({
     key: isText, action: isText, evidenceHash: isText,
     status: oneOf('open', 'done', 'dismissed'), userEdited: isFlag

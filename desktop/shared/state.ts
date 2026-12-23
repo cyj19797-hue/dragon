@@ -34,12 +34,29 @@ export interface WorkState extends Omit<Version, 'workId'> {
   paused: boolean
   origins: string[]
   updatedAt: string | null
-  sources: { id: string; kind: 'file' | 'web'; title: string; evidence: string }[]
+  sources: { id: string; kind: 'file' | 'web' | 'app'; title: string; evidence: string }[]
   tasks: Task[]
   answers: { questionId: string; sourceId: string }[]
   briefingAt: string | null
   mode: 'mock' | 'live' | null
   briefing: Briefing | null
+  /** 자동 기록에서 이 작업을 마지막으로 한 시각. */
+  lastActiveAt?: string
+}
+
+/** 활동 자동 기록의 상태. */
+export interface ActivityStatus {
+  /** 창 제목을 읽을 수 있는 운영체제인지. 지금은 macOS만 된다. */
+  supported: boolean
+  consented: boolean
+  /** macOS 손쉬운 사용 권한이 있는지. */
+  allowed: boolean
+  paused: boolean
+  count: number
+  /** 정리를 마친 기록의 마지막 시각. */
+  handledUntil: string | null
+  running: boolean
+  error: string | null
 }
 
 /** 최근에 자주 쓴 파일. 전체 경로는 Main에만 두고 바로 위 폴더 이름만 보낸다. */

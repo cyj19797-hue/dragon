@@ -15,7 +15,7 @@ export default function Sources({ api, state, open, ask, files, failedIds, runni
           <p className="why">{evidence || '내용이 비어 있어요.'}</p>
         </details>
         {/* 웹 자료는 Main이 아직 주소를 저장하지 않아 열 수 없다. */}
-        {kind === 'file' && <button onClick={() => open([id])} aria-label={`${title} 열기`}>열기 ↗</button>}
+        {kind !== 'web' && <button onClick={() => open([id])} aria-label={`${title} 열기`}>열기 ↗</button>}
         {failedIds.includes(id) && <p className="error">열지 못했어요. 자료가 옮겨졌거나 지워졌을 수 있어요.</p>}
       </li>)}
     </ul> : <>

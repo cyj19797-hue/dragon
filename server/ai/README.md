@@ -1,6 +1,6 @@
 # AI 분석 모듈
 
-`server/app`이 `live` 모드에서 `briefing.py`의 `generate_briefing(context)`를 요청마다 한 번 호출합니다. 입력과 출력 형식은 `server/app/schemas.py`를 따릅니다.
+`server/app`이 `live` 모드에서 `briefing.py`의 `generate_briefing(context)`를 요청마다 한 번 호출합니다. 활동 기록을 작업별로 묶는 요청은 `grouping.py`의 `group_activities(request)`가 처리합니다. 입력과 출력 형식은 `server/app/schemas.py`를 따릅니다.
 
 모든 명령은 저장소 최상위 폴더에서 실행합니다. `server/app`이 같은 브랜치에 있어야 합니다.
 

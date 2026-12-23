@@ -1,0 +1,204 @@
+import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { redact } from './redact'
+import { writeJson } from './workStore'
+
+const run = promisify(execFile)
+const sampleMs = 5000
+const idleSeconds = 90
+const keepMs = 7 * 24 * 60 * 60 * 1000
+const maxEntries = 1000
+
+export interface Sample {
+  app: string
+  bundle: string
+  title: string
+  /** 창이 연 파일의 실제 경로. Main 밖으로 보내지 않는다. */
+  path?: string
+}
+export interface Entry extends Sample {
+  /** 밀리초 시각. */
+  from: number
+  to: number
+}
+interface Saved {
+  version: 1
+  consentAt: string | null
+  paused: boolean
+  /** 이 시각까지의 기록은 이미 정리했다. */
+  handledUntil: number
+  entries: Entry[]
+}
+
+// 대화, 메일, 비밀번호를 다루는 앱과 작업 내용을 알 수 없는 앱. 창 제목을 읽기 전에 거른다.
+const excludedApps = [
+  'com.kakao.', 'com.hnc.Discord', 'com.tinyspeck.', 'com.apple.MobileSMS', 'com.apple.mail', 'com.apple.FaceTime',
+  'com.microsoft.Outlook', 'com.microsoft.teams', 'ru.keepcoder.Telegram', 'org.telegram.', 'net.whatsapp.', 'jp.naver.line',
+  'com.facebook.', 'us.zoom.', 'com.1password.', 'com.agilebits.', 'com.bitwarden.', 'com.lastpass.', 'com.apple.Passwords',
+  'com.apple.keychainaccess', 'com.apple.systempreferences', 'com.apple.loginwindow', 'com.apple.finder', 'com.apple.dock',
+  'com.apple.ActivityMonitor', 'com.apple.SecurityAgent', 'com.github.Electron', 'com.electron.', 'com.ieoon.'
+]
+// 브라우저 제목으로만 알 수 있는 민감한 화면과 비공개 창.
+const privateTitle = /시크릿|사생활 보호|개인정보 보호 브라우징|incognito|inprivate|private brows|로그인|log ?in\b|sign ?in\b|결제|비밀번호|password|은행|뱅킹|bank|메일|mail\b|받은편지함|inbox|messenger|whatsapp/i
+// 제목 끝의 브라우저 이름 뒤에는 프로필 이름이 붙을 수 있어 끝까지 뗀다. 예: '숙소 비교 - Chrome - 홍길동 (내 Chrome)'
+const browsers = /chrome|chromium|safari|firefox|edgemac|brave|whale|thebrowser/i
+const browserSuffix = /\s+[-–—]\s+(?:(?:Google )?Chrome|Chromium|(?:Microsoft )?Edge|Brave|Whale|네이버 웨일|(?:Mozilla )?Firefox|Safari|Arc)(?:\s*[-–—(].*)?$/
+
+const script = `
+ObjC.import('AppKit')
+function run(argv) {
+  const front = $.NSWorkspace.sharedWorkspace.frontmostApplication
+  const bundle = ObjC.unwrap(front.bundleIdentifier) || ''
+  if (!bundle || argv.some(name => bundle.startsWith(name))) return 'null'
+  const process = Application('System Events').processes.whose({ unixId: front.processIdentifier })[0]
+  const win = process.attributes.byName('AXFocusedWindow').value()
+  const read = name => { try { return win.attributes.byName(name).value() } catch (e) { return null } }
+  return JSON.stringify({ app: ObjC.unwrap(front.localizedName), bundle, title: read('AXTitle'), doc: read('AXDocument') })
+}`
+
+/** 화면 맨 앞 창의 앱, 제목, 열린 파일 위치만 읽는다. 화면을 찍거나 창 안의 내용을 읽지 않는다. */
+export async function readFrontWindow(): Promise<Sample | null> {
+  const { stdout } = await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script, ...excludedApps], { timeout: 4000 })
+  const value = JSON.parse(stdout) as { app: string; bundle: string; title: string | null; doc: string | null } | null
+  if (!value?.title) return null
+  let path: string | undefined
+  if (value.doc?.startsWith('file://')) {
+    try {
+      path = fileURLToPath(value.doc)
+    } catch { /* 다른 컴퓨터의 주소는 쓰지 않는다. */ }
+  }
+  return { app: value.app, bundle: value.bundle, title: value.title, ...(path && { path }) }
+}
+
+/** 저장해도 되는 기록만 남긴다. 알림 개수나 편집 표시처럼 자주 바뀌는 부분은 떼어 같은 창으로 센다. */
+export function cleanSample(sample: Sample): Sample | null {
+  if (excludedApps.some(name => sample.bundle.startsWith(name)) || privateTitle.test(sample.title.normalize('NFC'))) return null
+  const raw = sample.title.normalize('NFC')
+  const title = redact((browsers.test(sample.bundle) ? raw.replace(browserSuffix, '') : raw)
+    .replace(/^(?:\(\d+\+?\)|[●•*])\s*/, '').replace(/\s*[-–—]\s*(?:편집됨|Edited)$/, '').replace(/\s+/g, ' ').trim())
+  if (!title || title === '[가림]') return null
+  return { ...sample, app: redact(sample.app).slice(0, 100), title: Array.from(title).slice(0, 200).join('') }
+}
+
+const isEntry = (value: unknown): value is Entry => {
+  const entry = value as Entry
+  return typeof entry === 'object' && entry !== null &&
+    [entry.app, entry.bundle, entry.title].every(text => typeof text === 'string') &&
+    (entry.path === undefined || typeof entry.path === 'string') && Number.isFinite(entry.from) && Number.isFinite(entry.to)
+}
+
+interface Options {
+  file: string
+  sample?: () => Promise<Sample | null>
+  /** 자리를 비운 시간(초). 잠겼으면 Infinity. */
+  idle: () => number
+  now?: () => number
+}
+
+/** 동의한 뒤에만 기록한다. 기록은 이 PC의 파일 하나에만 둔다. */
+export function createActivity({ file, sample = readFrontWindow, idle, now = Date.now }: Options) {
+  let saved: Saved = { version: 1, consentAt: null, paused: false, handledUntil: 0, entries: [] }
+  try {
+    const value = JSON.parse(readFileSync(file, 'utf8')) as Saved
+    if (value.version === 1 && Array.isArray(value.entries) && value.entries.every(isEntry)) saved = { ...saved, ...value }
+  } catch { /* 없거나 손상됐으면 동의부터 다시 받는다. */ }
+  let timer: NodeJS.Timeout | undefined
+  let current: Entry | undefined
+  let reading = false
+  let dirty = false
+  let ticks = 0
+  // 읽는 사이에 멈추거나 지웠으면 그 결과를 버린다.
+  let generation = 0
+
+  function save(next: Partial<Saved> = {}) {
+    const value = { ...saved, ...next }
+    value.entries = value.entries.filter(({ to }) => to > now() - keepMs).slice(-maxEntries)
+    writeJson(file, value)
+    saved = value
+    dirty = false
+  }
+  const recording = () => !!saved.consentAt && !saved.paused
+
+  async function tick() {
+    if (!recording() || reading) return
+    if (idle() >= idleSeconds) {
+      current = undefined
+      return
+    }
+    reading = true
+    const started = generation
+    try {
+      const raw = await sample()
+      if (started !== generation) return
+      const found = raw && cleanSample(raw)
+      const time = now()
+      if (!found) current = undefined
+      else if (current && current.bundle === found.bundle && current.title === found.title && time - current.to < sampleMs * 4) {
+        current.to = time
+        if (found.path) current.path = found.path
+        dirty = true
+      } else {
+        current = { ...found, from: time, to: time }
+        saved.entries.push(current)
+        dirty = true
+      }
+    } catch {
+      // 창이 닫히는 중이거나 권한이 없다. 다음 차례에 다시 읽는다.
+      current = undefined
+    } finally {
+      reading = false
+    }
+    if (++ticks % 6 === 0) flush()
+  }
+
+  function flush() {
+    if (!dirty) return
+    try {
+      save()
+    } catch (error) {
+      console.warn('활동 기록을 저장하지 못했어요. 다음에 다시 시도해요.', error)
+    }
+  }
+  function reset() {
+    generation += 1
+    current = undefined
+  }
+
+  return {
+    tick, flush,
+    start() {
+      timer ??= setInterval(() => void tick(), sampleMs)
+    },
+    stop() {
+      clearInterval(timer)
+      timer = undefined
+      flush()
+    },
+    consent() {
+      save({ consentAt: new Date(now()).toISOString(), paused: false })
+    },
+    setPaused(paused: boolean) {
+      reset()
+      save({ paused })
+    },
+    /** 활동 기록만 지운다. 이미 만든 작업과 원본 파일은 그대로다. */
+    clear() {
+      reset()
+      save({ entries: [] })
+    },
+    status: () => ({ consented: !!saved.consentAt, paused: saved.paused, count: saved.entries.length, handledUntil: saved.handledUntil }),
+    /** 아직 정리하지 않은 기록. */
+    pending: () => saved.entries.filter(({ to }) => to > saved.handledUntil)
+      .map(entry => ({ ...entry, from: Math.max(entry.from, saved.handledUntil) })),
+    /** 멈추거나 지울 때마다 바뀐다. 정리 도중에 바뀌었으면 결과를 버린다. */
+    generation: () => generation,
+    handled(until: number) {
+      save({ handledUntil: until })
+      // 같은 창을 계속 써도 다음 정리에는 새로 쓴 시간만 넣는다.
+      current = undefined
+    }
+  }
+}
+export type Activity = ReturnType<typeof createActivity>

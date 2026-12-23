@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { WorkState } from '../shared/state'
+import Activity from './Activity'
 import type { IeoonApi } from './bridge'
 import { listItems } from './briefing'
 import Handover from './Handover'
@@ -173,6 +174,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
       <h1>어제의 나에게<br />인수인계받다.</h1>
       <p>이어 갈 작업의 이름을 정하고 자료를 고르면 기록을 시작해요.</p>
       {createForm}
+      <Activity />
     </div>
   } else {
     // 섹션 화면으로 돌아가도 보던 화면과 진행 중인 분석이 남도록 작업 화면은 숨기기만 한다.
@@ -182,6 +184,7 @@ export default function App({ api, missing, widget }: { api: IeoonApi; missing: 
           apply={apply} onHome={() => setOpened(false)} resume={resume && inside} onResumed={() => setResume(false)} />
       </div>}
       {!inside && <>
+        <Activity />
         <Works state={state} all={all} openingId={selectingId} disabled={pending} onOpen={(id, resume) => void handleOpen(id, resume)} />
         {selectError && <p className="toast error" role="alert">{selectError}</p>}
       </>}

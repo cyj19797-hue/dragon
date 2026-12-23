@@ -1,16 +1,19 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, systemPreferences, type IpcMainInvokeEvent } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { WorkState } from '../shared/state'
+import type { ActivityStatus, WorkState } from '../shared/state'
+import { createActivity } from './activity'
 import { createAnalysis } from './analysis'
 import { startBackground } from './background'
+import { createHandover } from './handover'
 import { mockState } from './mockState'
 import { openSources } from './openSources'
 import { fileSearch, suggestedPaths, suggestFiles } from './recentFiles'
 import { checkSelectFiles } from './smokeFiles'
 import { checkAnalysis } from './smokeAnalysis'
+import { checkActivity } from './smokeActivity'
 import { checkBackground } from './smokeBackground'
 import { checkOpenSources } from './smokeOpen'
 import { checkTasks } from './smokeTasks'
@@ -63,6 +66,33 @@ function refresh(paths?: string[]) {
 const analysis = createAnalysis(getStore, () => ({
   url: process.env.IEOON_SERVER_URL ?? 'http://127.0.0.1:8000', token: process.env.IEOON_ACCESS_TOKEN ?? ''
 }))
+
+const canReadWindows = process.platform === 'darwin'
+const allowed = () => canReadWindows && systemPreferences.isTrustedAccessibilityClient(false)
+const activity = createActivity({
+  file: join(dataDir, 'activity.json'),
+  // 권한이 없거나 잠겼으면 창을 읽지 않는다.
+  idle: () => !allowed() || powerMonitor.getSystemIdleState(60) === 'locked' ? Infinity : powerMonitor.getSystemIdleTime()
+})
+const handover = createHandover({
+  activity, getStore, group: analysis.group, analyze: analysis.analyzeWork,
+  notify: () => {
+    if (!store) return
+    syncWatcher(store.watchedPaths())
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send('state:changed', store.getState())
+      win.webContents.send('activity:changed', activityStatus())
+    }
+  }
+})
+function activityStatus(): ActivityStatus {
+  const { consented, paused, count, handledUntil } = activity.status()
+  return {
+    supported: canReadWindows, consented, paused, count, ...handover.status(),
+    allowed: allowed(),
+    handledUntil: handledUntil ? new Date(handledUntil).toISOString() : null
+  }
+}
 
 function registerFiles(id: unknown, paths: string[]) {
   const state = getStore().addFiles(id, paths)
@@ -267,7 +297,8 @@ async function openWindow() {
     await checkTasks(win, dataDir, reopen)
     await checkAnalysis(win, dataDir, reopen, (id, action) => getStore().updateTask(mockState.workId, id, { action }))
     await checkStorage(win, dataDir, reopen)
-    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, updateTask, analyze, storage, React')
+    await checkActivity(dirname(dataDir))
+    console.log('PASS: Electron, preload, getState, createWork, selectWork, getAllStates, selectFiles, suggestFiles, openSources, onChange, background, updateTask, analyze, storage, activity, React')
     // 트레이의 종료 메뉴로 끝낸다. 창이 종료를 막으면 제한 시간을 넘겨 실패한다.
     background.menu.getMenuItemById('quit')?.click()
   }
@@ -338,9 +369,33 @@ async function main() {
   })
   ipcMain.handle('sources:open', (event, id: unknown, sourceIds: unknown) => {
     assertMainFrame(event)
-    return openSources(getStore().getFiles(id), sourceIds)
+    return openSources(getStore().getFiles(id), getStore().getApps(id), sourceIds)
+  })
+  ipcMain.handle('activity:get', event => {
+    assertMainFrame(event)
+    return activityStatus()
+  })
+  ipcMain.handle('activity:do', async (event, action: unknown) => {
+    assertMainFrame(event)
+    if (action === 'consent') activity.consent()
+    else if (action === 'pause') activity.setPaused(true)
+    else if (action === 'resume') activity.setPaused(false)
+    else if (action === 'clear') activity.clear()
+    else if (action === 'summarize') await handover.run(true)
+    else if (action !== 'allow') throw new Error('Unknown action')
+    // 권한이 없으면 macOS가 설정 화면으로 안내한다.
+    if (canReadWindows && !smoke && (action === 'consent' || action === 'allow')) systemPreferences.isTrustedAccessibilityClient(true)
+    return activityStatus()
   })
   start()
+  if (canReadWindows && !smoke) {
+    // 지난번에 켜 두었을 때의 기록을 정리한다. 새 기록은 다음 정리에 들어간다.
+    void handover.run()
+    activity.start()
+    powerMonitor.on('lock-screen', activity.flush)
+    powerMonitor.on('unlock-screen', () => void handover.run())
+    app.on('before-quit', activity.stop)
+  }
   // 감지를 놓쳤거나 폴더가 다시 생긴 경우를 위해 창으로 돌아올 때 한 번 더 확인한다.
   app.on('browser-window-focus', () => refresh())
 }

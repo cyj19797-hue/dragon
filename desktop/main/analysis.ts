@@ -31,8 +31,8 @@ export interface ServerConfig {
 }
 
 /** 토큰과 자료를 보내므로 HTTPS만 쓴다. 개발용으로 이 PC의 서버만 예외로 둔다. */
-function endpoint(base: string) {
-  const url = new URL('/api/briefing', base)
+function endpoint(base: string, path: string) {
+  const url = new URL(path, base)
   const local = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
   if (url.protocol !== 'https:' && !local) throw new Error('HTTPS 주소가 필요해요.')
   return url.href
@@ -70,8 +70,7 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
   let sent = 0
   const savedOrder = new Map<string, number>()
 
-  function preview(target: unknown, sourceIds: unknown): Preview {
-    pending = undefined
+  function build(target: unknown, sourceIds: unknown): AnalysisPayload {
     const { id, title, data } = getStore().getWork(target)
     if (!Array.isArray(sourceIds) || !sourceIds.length) throw new Error('보낼 자료를 골라 주세요.')
     const sources = data.sources.filter(source => sourceIds.includes(source.id))
@@ -88,8 +87,38 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
         .map(({ questionId, sourceId }) => ({ questionId, sourceId }))
     }
     if (Buffer.byteLength(JSON.stringify(payload)) > maxBody) throw new Error('보낼 내용이 너무 많아요. 자료를 줄여 주세요.')
-    pending = { previewId: randomUUID(), payload }
+    return payload
+  }
+
+  function preview(target: unknown, sourceIds: unknown): Preview {
+    pending = undefined
+    pending = { previewId: randomUUID(), payload: build(target, sourceIds) }
     return pending
+  }
+
+  /** 서버에 보내고 응답 본문을 읽는다. 오류 객체에는 서버 주소가 들어 있을 수 있어 종류만 구분한다. */
+  async function post(path: string, value: unknown): Promise<{ body: unknown; mode: 'mock' | 'live' } | AnalysisError> {
+    const { url, token } = getConfig()
+    if (!token) return fail('UNAUTHORIZED')
+    try {
+      const response = await net.fetch(endpoint(url, path), {
+        method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(value), signal: AbortSignal.timeout(timeoutMs)
+      })
+      if (response.status !== 200) return fail(codeByStatus[response.status] ?? 'AI_UNAVAILABLE')
+      const mode = response.headers.get('X-Briefing-Mode')
+      const text = await response.text()
+      // 고정 응답인지 실제 AI인지 모르면 구분해 표시할 수 없으므로 쓰지 않는다.
+      if (mode !== 'mock' && mode !== 'live') return fail('INVALID_MODEL_OUTPUT')
+      try {
+        return { body: JSON.parse(text) as unknown, mode }
+      } catch {
+        return fail('INVALID_MODEL_OUTPUT')
+      }
+    } catch (error) {
+      return fail(error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'AI_UNAVAILABLE')
+    }
   }
 
   const isCurrent = ({ workId, revision, tasksRevision }: AnalysisPayload) => {
@@ -106,34 +135,17 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
     if (!pending || pending.previewId !== previewId) return fail('OUTDATED')
     const { payload } = pending
     pending = undefined
-    if (!isCurrent(payload)) return fail('OUTDATED')
-    const { url, token } = getConfig()
-    if (!token) return fail('UNAUTHORIZED')
+    return send(payload)
+  }
 
+  async function send(payload: AnalysisPayload): Promise<Briefing | AnalysisError> {
+    if (!isCurrent(payload)) return fail('OUTDATED')
     const order = ++sent
-    let mode: string | null
-    let body: unknown
-    try {
-      const response = await net.fetch(endpoint(url), {
-        method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs)
-      })
-      if (response.status !== 200) return fail(codeByStatus[response.status] ?? 'AI_UNAVAILABLE')
-      mode = response.headers.get('X-Briefing-Mode')
-      const text = await response.text()
-      try {
-        body = JSON.parse(text)
-      } catch {
-        return fail('INVALID_MODEL_OUTPUT')
-      }
-    } catch (error) {
-      // 오류 객체에는 서버 주소가 들어 있을 수 있어 종류만 구분한다.
-      return fail(error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'AI_UNAVAILABLE')
-    }
-    const briefing = checkBriefing(body, payload)
-    // 고정 응답인지 실제 AI인지 모르면 구분해 표시할 수 없으므로 쓰지 않는다.
-    if (!briefing || (mode !== 'mock' && mode !== 'live')) return fail('INVALID_MODEL_OUTPUT')
+    const response = await post('/api/briefing', payload)
+    if ('error' in response) return response
+    const { mode } = response
+    const briefing = checkBriefing(response.body, payload)
+    if (!briefing) return fail('INVALID_MODEL_OUTPUT')
     // 기다리는 동안 자료나 할 일이 바뀌었거나 작업이 지워졌으면 늦은 응답이다.
     if (!isCurrent(payload) || (savedOrder.get(payload.workId) ?? 0) > order) return fail('OUTDATED')
     try {
@@ -145,5 +157,16 @@ export function createAnalysis(getStore: () => WorkStore, getConfig: () => Serve
     return briefing
   }
 
-  return { preview, analyze }
+  /** 자동 기록에 동의한 작업을 확인 화면 없이 분석한다. 자료를 가리는 규칙은 같다. */
+  async function analyzeWork(workId: string) {
+    let payload: AnalysisPayload
+    try {
+      payload = build(workId, getStore().getWork(workId).data.sources.map(({ id }) => id))
+    } catch {
+      return fail('INVALID_INPUT')
+    }
+    return send(payload)
+  }
+
+  return { preview, analyze, analyzeWork, group: (body: unknown) => post('/api/activity-groups', body) }
 }

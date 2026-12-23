@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AnalysisError, Briefing, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
+import type { ActivityStatus, AnalysisError, Briefing, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
   platform: process.platform,
@@ -16,6 +16,15 @@ const api = {
     ipcRenderer.invoke('task:update', workId, key, patch),
   preview: (workId: string, sourceIds: string[]): Promise<Preview> => ipcRenderer.invoke('analysis:preview', workId, sourceIds),
   analyze: (previewId: string): Promise<Briefing | AnalysisError> => ipcRenderer.invoke('analysis:run', previewId),
+  /** 활동 자동 기록의 상태를 읽고 바꾼다. */
+  getActivity: (): Promise<ActivityStatus> => ipcRenderer.invoke('activity:get'),
+  setActivity: (action: 'consent' | 'allow' | 'pause' | 'resume' | 'clear' | 'summarize'): Promise<ActivityStatus> =>
+    ipcRenderer.invoke('activity:do', action),
+  onActivity: (listener: (status: ActivityStatus) => void) => {
+    const handle = (_event: unknown, status: ActivityStatus) => listener(status)
+    ipcRenderer.on('activity:changed', handle)
+    return () => { ipcRenderer.removeListener('activity:changed', handle) }
+  },
   /** 자료가 바뀔 때마다 최신 상태를 받는다. 반환한 함수를 부르면 구독을 해제한다. */
   onChange: (listener: (state: WorkState) => void) => {
     const handle = (_event: unknown, state: WorkState) => listener(state)
