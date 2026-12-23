@@ -7,7 +7,7 @@ function assert(ok: boolean, message: string): asserts ok {
 const popups = () => BrowserWindow.getAllWindows().filter(isPopup)
 const settle = () => new Promise(resolve => setTimeout(resolve, 150))
 
-/** 자료를 열 때 뜨는 팝업이 하나만 뜨고, 포커스를 빼앗지 않고, 누르면 사라지는지 확인한다. */
+/** 자료를 열 때 뜨는 팝업이 하나만 뜨고, 포커스를 빼앗지 않고, ×를 누를 때만 사라지는지 확인한다. */
 export async function checkPopup(win: BrowserWindow, menu: Menu) {
   const wasVisible = win.isVisible()
   const showWindow = win.show
@@ -32,10 +32,21 @@ export async function checkPopup(win: BrowserWindow, menu: Menu) {
     const last: string = await popups()[0].webContents.executeJavaScript('document.body.innerText')
     assert(last.includes('둘') && !last.includes('먼저 할 일'), 'Unexpected last popup')
 
-    // 누르면 사라지고 앱 창은 숨은 채로 있다.
-    for (const type of ['mouseDown', 'mouseUp'] as const) popups()[0].webContents.sendInputEvent({ type, x: 30, y: 20, button: 'left', clickCount: 1 })
-    await settle()
-    assert(!popups().length && !win.isVisible(), 'Click did not close the popup')
+    // 내용을 눌러도 남아 있고, ×를 누르면 사라진다. 앱 창은 숨은 채로 있다.
+    const click = async (x: number, y: number) => {
+      for (const type of ['mouseDown', 'mouseUp'] as const) popups()[0].webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 })
+      await settle()
+    }
+    const { x, y, regions } = await popups()[0].webContents.executeJavaScript(`(() => {
+      const button = document.querySelector('button'), box = button.getBoundingClientRect()
+      const region = item => getComputedStyle(item).getPropertyValue('app-region')
+      return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), regions: [region(document.documentElement), region(button)].join() }
+    })()`)
+    assert(regions === 'drag,no-drag', 'Popup cannot be dragged')
+    await click(30, 20)
+    assert(popups().length === 1, 'Popup closed without the close button')
+    await click(x, y)
+    assert(!popups().length && !win.isVisible(), 'Close button did not close the popup')
 
     // 앱을 다시 열면 팝업 대신 앱 창이 나온다.
     await showPopup({ title: '셋' })

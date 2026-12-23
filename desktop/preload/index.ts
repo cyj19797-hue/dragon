@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ArchiveItem, Category } from '../shared/archive'
 import type { ActivityStatus, AnalysisError, Briefing, FileSuggestion, OpenResult, Preview, TaskPatch, WorkState } from '../shared/state'
 
 const api = {
@@ -12,6 +13,12 @@ const api = {
   setPaused: (workId: string, paused: boolean): Promise<WorkState> => ipcRenderer.invoke('work:pause', workId, paused),
   /** 작업과 그 활동 기록을 지운다. 원본 파일은 그대로 둔다. */
   deleteWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:delete', workId),
+  /** 끝낸 작업을 보관함으로 옮기거나 되돌린다. 요약과 할 일은 남는다. */
+  archiveWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:archive', workId),
+  restoreWork: (workId: string): Promise<WorkState> => ipcRenderer.invoke('work:restore', workId),
+  setCategory: (workId: string, category: Category | null): Promise<WorkState> => ipcRenderer.invoke('work:category', workId, category),
+  /** 보관한 작업과 완료한 할 일. */
+  getArchive: (): Promise<ArchiveItem[]> => ipcRenderer.invoke('archive:get'),
   selectFiles: (workId: string): Promise<WorkState> => ipcRenderer.invoke('files:select', workId),
   suggestFiles: (workId: string): Promise<FileSuggestion[]> => ipcRenderer.invoke('files:suggest', workId),
   addSuggested: (workId: string, ids: string[]): Promise<WorkState> => ipcRenderer.invoke('files:add-suggested', workId, ids),

@@ -44,6 +44,11 @@ def test_merges_repeated_work_and_drops_empty_groups(monkeypatch):
     assert [(w.workId, w.activityIds) for w in works] == [("w", ["a", "b"])]
 
 
+def test_keeps_known_categories_only(monkeypatch):
+    works = group(monkeypatch, [{**item(["A1"]), "category": "여행"}, {**item(["A2"]), "category": "이상함"}])
+    assert [w.category for w in works] == ["여행", None]
+
+
 def client(grouper=None):
     access = AccessControl({TOKEN: datetime.now(UTC) + timedelta(hours=1)})
     return TestClient(create_app(access=access, grouper=grouper, mode="mock"), headers={"Authorization": f"Bearer {TOKEN}"})

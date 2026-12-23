@@ -152,3 +152,114 @@ export async function checkDelete(win: BrowserWindow, base: string) {
   })()`)
   assert(problem === null, problem ?? '')
 }
+
+export async function checkArchive(win: BrowserWindow, base: string) {
+  const dir = mkdtempSync(join(base, 'archive-'))
+  const storeDir = join(dir, 'store')
+  const refuses = (job: () => unknown) => {
+    try { job() } catch { return true }
+    return false
+  }
+  const store = openStore(storeDir)
+  const id = store.createWork('자료구조 과제').workId!
+  const note = join(dir, '메모.md')
+  writeFileSync(note, '과제')
+  store.addFiles(id, [note])
+  const suggest = (evidenceHash: string) => store.saveBriefing({
+    workId: id, revision: 1, tasksRevision: 0, question: null, summary: [{ text: '과제를 적었어요.', sourceIds: [] }],
+    suggestions: [{ key: 'k', action: '제출하기', evidenceHash, reason: '', sourceIds: [] }]
+  }, 'mock')
+  const tasks = () => store.getArchive().filter(item => item.workId === id && item.kind === 'task')
+
+  // 완료한 일은 시각과 함께 남고, 되돌리면 빠진다. 근거가 바뀌어 다시 끝낸 일은 따로 남는다.
+  suggest('h1')
+  store.updateTask(id, 'k', { status: 'done' })
+  assert(tasks().length === 1 && !!tasks()[0].at, 'Finished task was not archived')
+  assert(!('done' in store.getState()), 'Archive data leaked into the state')
+  store.updateTask(id, 'k', { status: 'open' })
+  assert(!tasks().length, 'Reopened task stayed in the archive')
+  store.updateTask(id, 'k', { status: 'done' })
+  suggest('h2')
+  store.updateTask(id, 'k', { status: 'done' })
+  assert(tasks().length === 2, 'Earlier finished task was lost')
+
+  // 보관한 작업은 첫 화면과 감시에서 빠지고, 다시 켜도 보관함에 남는다.
+  for (const value of ['missing', '', 1, null]) assert(refuses(() => store.archiveWork(value)), 'Invalid work was archived')
+  for (const value of ['공부', 1, undefined]) assert(refuses(() => store.setCategory(id, value)), 'Invalid category was saved')
+  store.setCategory(id, '학업')
+  const hidden = store.archiveWork(id)
+  assert(hidden.workId !== id && hidden.works.every(work => work.id !== id && !('category' in work)), 'Archived work was still listed')
+  assert(!store.watchedPaths().length && refuses(() => store.selectWork(id)) && refuses(() => store.addFiles(id, [note])), 'Archived work was still recording')
+  const kept = openStore(storeDir).getArchive().find(item => item.id === id)
+  assert(kept?.category === '학업' && kept.summary === '과제를 적었어요.' && !!kept.at, 'Archive was not kept')
+
+  // 보관하기 전의 활동으로는 작업을 다시 만들지 않는다. (정리에 쓰는 기록은 1시간 전 것이다)
+  const count = store.getState().works.length
+  const old = await summarize(dir, store, { workId: id, title: '자료구조 과제', activityIds: ['a1'] })
+  assert(old.sent.includes(id) && !old.analyzed.length && store.getState().works.length === count, 'Archived work came back')
+  // 자동 정리가 준 카테고리는 저장하되, 이미 정한 카테고리는 바꾸지 않고 모르는 값은 버린다.
+  const categoryOf = (target: string) => {
+    store.archiveWork(target)
+    return store.getArchive().find(item => item.id === target)?.category
+  }
+  const trip = (await summarize(dir, store, { workId: null, title: '제주', activityIds: ['a1'], category: '여행' })).analyzed[0]
+  await summarize(dir, store, { workId: trip, title: '제주', activityIds: ['a1'], category: '쇼핑' })
+  const odd = (await summarize(dir, store, { workId: null, title: '모름', activityIds: ['a1'], category: '이상함' })).analyzed[0]
+  assert(categoryOf(trip) === '여행' && categoryOf(odd) === null, 'Unexpected category')
+  assert(store.restoreWork(id).works.some(work => work.id === id) && store.watchedPaths().length === 1, 'Work was not restored')
+  store.deleteWork(id)
+  assert(!store.getArchive().some(item => item.workId === id), 'Deleted work stayed in the archive')
+
+  // 화면에서 보관하고, 카테고리를 바꾸고, 두 가지로 보고, 되돌린다.
+  const problem: string | null = await win.webContents.executeJavaScript(`(async () => {
+    const until = async test => { while (!await test()) await new Promise(resolve => setTimeout(resolve, 20)) }
+    const button = (area, name) => [...document.querySelectorAll(area + ' button')].find(item => item.textContent === name)
+    const { works, workId } = await window.ieoon.getState()
+    if (document.querySelector('.back')?.checkVisibility()) document.querySelector('.back').click()
+    await until(() => document.querySelector('.works'))
+    const form = document.querySelector('form:has([name="title"])')
+    form.elements.title.value = '화면에서 보관할 작업'
+    form.requestSubmit()
+    await until(() => document.querySelector('h1')?.textContent === '화면에서 보관할 작업')
+    button('.delete', '완료하고 보관').click()
+    await until(() => document.querySelector('.works') && !document.querySelector('.back')?.checkVisibility())
+    if ((await window.ieoon.getState()).works.length !== works.length) return 'Archived work was listed'
+    button('.controls', '보관함').click()
+    const row = () => [...document.querySelectorAll('.archive li')].find(item => item.textContent.includes('화면에서 보관할 작업'))
+    const folder = key => [...document.querySelectorAll('.archive-folder')].find(item => item.dataset.group === key)
+    const openFolder = key => folder(key).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await until(() => folder(''))
+    if (row() || !folder('학업')) return 'Expected category folders without archive rows'
+    button('.archive', '월별').click()
+    const now = new Date()
+    const month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')
+    await until(() => folder(month))
+    folder(month).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await until(row)
+    if (row().closest('section').dataset.group !== month) return 'Not grouped by month'
+    button('.archive', '카테고리별').click()
+    await until(() => folder(''))
+    openFolder('')
+    await until(() => row()?.closest('section').dataset.group === '')
+    const select = row().querySelector('select')
+    select.value = '업무'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await until(() => !row())
+    document.querySelector('.archive .back').click()
+    await until(() => folder('업무'))
+    openFolder('업무')
+    await until(() => row()?.closest('section').dataset.group === '업무')
+    ;[...row().querySelectorAll('button')].find(item => item.textContent === '되돌리기').click()
+    await until(() => !row())
+    document.querySelector('.archive .back').click()
+    await until(() => folder('학업'))
+    document.querySelector('.archive .back').click()
+    await until(() => document.querySelector('.works'))
+    const restored = (await window.ieoon.getState()).works.find(({ title }) => title === '화면에서 보관할 작업')
+    if (!restored) return 'Work was not restored'
+    await window.ieoon.deleteWork(restored.id)
+    const left = (await window.ieoon.selectWork(workId)).works
+    return JSON.stringify(left) === JSON.stringify(works) ? null : 'Unexpected works after restore'
+  })()`)
+  assert(problem === null, problem ?? '')
+}

@@ -11,6 +11,9 @@ export default function DeleteWork({ run, title }: Pick<FlowProps, 'run'> & { ti
         <button className="danger" onClick={() => void run((api, id) => api.deleteWork(id))}>지우기</button>
         <button autoFocus onClick={() => setConfirming(false)}>취소</button>
       </div>
-    </> : <button autoFocus={confirming === false} onClick={() => setConfirming(true)}>작업 삭제</button>}
+    </> : <div className="row">
+      <button onClick={() => void run((api, id) => api.archiveWork(id))} title="첫 화면에서 빼고 보관함에 남겨요">완료하고 보관</button>
+      <button autoFocus={confirming === false} onClick={() => setConfirming(true)}>작업 삭제</button>
+    </div>}
   </div>
 }

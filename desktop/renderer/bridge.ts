@@ -1,3 +1,4 @@
+import type { ArchiveItem, Category } from '../shared/archive'
 import type { Briefing, FileSuggestion, OpenResult, TaskPatch, AnalysisPayload, WorkState } from '../shared/state'
 import { createExample } from './example'
 
@@ -24,6 +25,10 @@ export interface IeoonApi {
   answer(workId: string, questionId: string, sourceId: string): Promise<WorkState>
   openSources(workId: string, sourceIds: string[]): Promise<OpenResult>
   deleteWork(workId: string): Promise<WorkState>
+  archiveWork(workId: string): Promise<WorkState>
+  restoreWork(workId: string): Promise<WorkState>
+  setCategory(workId: string, category: Category | null): Promise<WorkState>
+  getArchive(): Promise<ArchiveItem[]>
   onChange(listener: (state: WorkState) => void): () => void
 }
 
